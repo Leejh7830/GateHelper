@@ -236,7 +236,7 @@ namespace GateHelper.Dashboard
         {
             var stats = DashboardManager.Stats;
             TimeSpan sessionTime = DashboardManager.GetSessionUptime();
-            double totalMinutes = stats.TotalUptimeMinutes + sessionTime.TotalMinutes;
+            double totalMinutes = DashboardManager.GetEffectiveTotalUptimeMinutes();
 
             int totalHours = (int)(totalMinutes / 60);
             int remainMins = (int)(totalMinutes % 60);

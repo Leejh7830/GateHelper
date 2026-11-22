@@ -109,7 +109,7 @@ namespace GateHelper.Dashboard
             // 
             // timerRefresh
             // 
-            this.timerRefresh.Interval = 1200;
+            this.timerRefresh.Interval = 1000;
             this.timerRefresh.Tick += new System.EventHandler(this.TimerRefresh_Tick);
             // 
             // pnlTopCards
