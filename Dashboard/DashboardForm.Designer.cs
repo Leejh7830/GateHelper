@@ -30,10 +30,6 @@ namespace GateHelper.Dashboard
             this.lblHealthSub = new System.Windows.Forms.Label();
             this.lblHealthMain = new System.Windows.Forms.Label();
             this.lblHealthTitle = new System.Windows.Forms.Label();
-            this.cardSandbox = new System.Windows.Forms.Panel();
-            this.lblSandboxSub = new System.Windows.Forms.Label();
-            this.lblSandboxMain = new System.Windows.Forms.Label();
-            this.lblSandboxTitle = new System.Windows.Forms.Label();
             this.tabControlMain = new MaterialSkin.Controls.MaterialTabControl();
             this.tpResource = new System.Windows.Forms.TabPage();
             this.pnlResourceContent = new System.Windows.Forms.Panel();
@@ -58,16 +54,6 @@ namespace GateHelper.Dashboard
             this.gaugeAutoLogin = new GateHelper.Dashboard.CircularProgressControl();
             this.chartServerDonut = new GateHelper.Dashboard.DonutChartControl();
             this.heatmapHourly = new GateHelper.Dashboard.HourlyHeatmapControl();
-            this.tpSandbox = new System.Windows.Forms.TabPage();
-            this.pnlSandboxContent = new System.Windows.Forms.Panel();
-            this.bannerMastery = new GateHelper.Dashboard.MasteryBannerControl();
-            this.dgvAchievements = new System.Windows.Forms.DataGridView();
-            this.colAchStatus = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.colAchCategory = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.colAchTitle = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.colAchDesc = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.colAchProgress = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.colAchPoints = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.tpLogs = new System.Windows.Forms.TabPage();
             this.pnlLogContent = new System.Windows.Forms.Panel();
             this.lblLogTabGuide = new System.Windows.Forms.Label();
@@ -89,7 +75,6 @@ namespace GateHelper.Dashboard
             this.cardUptime.SuspendLayout();
             this.cardActivity.SuspendLayout();
             this.cardHealth.SuspendLayout();
-            this.cardSandbox.SuspendLayout();
             this.tabControlMain.SuspendLayout();
             this.tpResource.SuspendLayout();
             this.pnlResourceContent.SuspendLayout();
@@ -98,9 +83,6 @@ namespace GateHelper.Dashboard
             this.tpServer.SuspendLayout();
             this.pnlServerContent.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.dgvTopServers)).BeginInit();
-            this.tpSandbox.SuspendLayout();
-            this.pnlSandboxContent.SuspendLayout();
-            ((System.ComponentModel.ISupportInitialize)(this.dgvAchievements)).BeginInit();
             this.tpLogs.SuspendLayout();
             this.pnlLogContent.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.dgvRecentLogs)).BeginInit();
@@ -117,7 +99,6 @@ namespace GateHelper.Dashboard
             this.pnlTopCards.Controls.Add(this.cardUptime);
             this.pnlTopCards.Controls.Add(this.cardActivity);
             this.pnlTopCards.Controls.Add(this.cardHealth);
-            this.pnlTopCards.Controls.Add(this.cardSandbox);
             this.pnlTopCards.Location = new System.Drawing.Point(12, 72);
             this.pnlTopCards.Name = "pnlTopCards";
             this.pnlTopCards.Size = new System.Drawing.Size(796, 92);
@@ -132,7 +113,7 @@ namespace GateHelper.Dashboard
             this.cardUptime.Controls.Add(this.lblUptimeTitle);
             this.cardUptime.Location = new System.Drawing.Point(3, 4);
             this.cardUptime.Name = "cardUptime";
-            this.cardUptime.Size = new System.Drawing.Size(192, 82);
+            this.cardUptime.Size = new System.Drawing.Size(260, 82);
             this.cardUptime.TabIndex = 0;
             // 
             // lblUptimeSub
@@ -141,7 +122,7 @@ namespace GateHelper.Dashboard
             this.lblUptimeSub.ForeColor = System.Drawing.Color.Silver;
             this.lblUptimeSub.Location = new System.Drawing.Point(6, 57);
             this.lblUptimeSub.Name = "lblUptimeSub";
-            this.lblUptimeSub.Size = new System.Drawing.Size(178, 20);
+            this.lblUptimeSub.Size = new System.Drawing.Size(245, 20);
             this.lblUptimeSub.TabIndex = 2;
             this.lblUptimeSub.Text = "이번 세션: 00:00:00";
             // 
@@ -151,7 +132,7 @@ namespace GateHelper.Dashboard
             this.lblUptimeMain.ForeColor = System.Drawing.Color.DeepSkyBlue;
             this.lblUptimeMain.Location = new System.Drawing.Point(6, 26);
             this.lblUptimeMain.Name = "lblUptimeMain";
-            this.lblUptimeMain.Size = new System.Drawing.Size(178, 28);
+            this.lblUptimeMain.Size = new System.Drawing.Size(245, 28);
             this.lblUptimeMain.TabIndex = 1;
             this.lblUptimeMain.Text = "0시간 0분";
             // 
@@ -173,9 +154,9 @@ namespace GateHelper.Dashboard
             this.cardActivity.Controls.Add(this.lblActivitySub);
             this.cardActivity.Controls.Add(this.lblActivityMain);
             this.cardActivity.Controls.Add(this.lblActivityTitle);
-            this.cardActivity.Location = new System.Drawing.Point(201, 4);
+            this.cardActivity.Location = new System.Drawing.Point(268, 4);
             this.cardActivity.Name = "cardActivity";
-            this.cardActivity.Size = new System.Drawing.Size(192, 82);
+            this.cardActivity.Size = new System.Drawing.Size(260, 82);
             this.cardActivity.TabIndex = 1;
             // 
             // lblActivitySub
@@ -184,7 +165,7 @@ namespace GateHelper.Dashboard
             this.lblActivitySub.ForeColor = System.Drawing.Color.Silver;
             this.lblActivitySub.Location = new System.Drawing.Point(6, 57);
             this.lblActivitySub.Name = "lblActivitySub";
-            this.lblActivitySub.Size = new System.Drawing.Size(178, 20);
+            this.lblActivitySub.Size = new System.Drawing.Size(245, 20);
             this.lblActivitySub.TabIndex = 2;
             this.lblActivitySub.Text = "서버 접속: 0회";
             // 
@@ -194,7 +175,7 @@ namespace GateHelper.Dashboard
             this.lblActivityMain.ForeColor = System.Drawing.Color.LightGreen;
             this.lblActivityMain.Location = new System.Drawing.Point(6, 26);
             this.lblActivityMain.Name = "lblActivityMain";
-            this.lblActivityMain.Size = new System.Drawing.Size(178, 28);
+            this.lblActivityMain.Size = new System.Drawing.Size(245, 28);
             this.lblActivityMain.TabIndex = 1;
             this.lblActivityMain.Text = "0 회";
             // 
@@ -216,9 +197,9 @@ namespace GateHelper.Dashboard
             this.cardHealth.Controls.Add(this.lblHealthSub);
             this.cardHealth.Controls.Add(this.lblHealthMain);
             this.cardHealth.Controls.Add(this.lblHealthTitle);
-            this.cardHealth.Location = new System.Drawing.Point(399, 4);
+            this.cardHealth.Location = new System.Drawing.Point(533, 4);
             this.cardHealth.Name = "cardHealth";
-            this.cardHealth.Size = new System.Drawing.Size(192, 82);
+            this.cardHealth.Size = new System.Drawing.Size(260, 82);
             this.cardHealth.TabIndex = 2;
             // 
             // lblHealthSub
@@ -227,7 +208,7 @@ namespace GateHelper.Dashboard
             this.lblHealthSub.ForeColor = System.Drawing.Color.Silver;
             this.lblHealthSub.Location = new System.Drawing.Point(6, 57);
             this.lblHealthSub.Name = "lblHealthSub";
-            this.lblHealthSub.Size = new System.Drawing.Size(178, 20);
+            this.lblHealthSub.Size = new System.Drawing.Size(245, 20);
             this.lblHealthSub.TabIndex = 2;
             this.lblHealthSub.Text = "누적 에러: 0건";
             // 
@@ -237,7 +218,7 @@ namespace GateHelper.Dashboard
             this.lblHealthMain.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(100)))), ((int)(((byte)(220)))), ((int)(((byte)(100)))));
             this.lblHealthMain.Location = new System.Drawing.Point(6, 26);
             this.lblHealthMain.Name = "lblHealthMain";
-            this.lblHealthMain.Size = new System.Drawing.Size(178, 28);
+            this.lblHealthMain.Size = new System.Drawing.Size(245, 28);
             this.lblHealthMain.TabIndex = 1;
             this.lblHealthMain.Text = "Clean ✨";
             // 
@@ -252,54 +233,10 @@ namespace GateHelper.Dashboard
             this.lblHealthTitle.TabIndex = 0;
             this.lblHealthTitle.Text = "🛡️ 시스템 헬스";
             // 
-            // cardSandbox
-            // 
-            this.cardSandbox.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(45)))), ((int)(((byte)(45)))), ((int)(((byte)(48)))));
-            this.cardSandbox.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
-            this.cardSandbox.Controls.Add(this.lblSandboxSub);
-            this.cardSandbox.Controls.Add(this.lblSandboxMain);
-            this.cardSandbox.Controls.Add(this.lblSandboxTitle);
-            this.cardSandbox.Location = new System.Drawing.Point(597, 4);
-            this.cardSandbox.Name = "cardSandbox";
-            this.cardSandbox.Size = new System.Drawing.Size(192, 82);
-            this.cardSandbox.TabIndex = 3;
-            // 
-            // lblSandboxSub
-            // 
-            this.lblSandboxSub.Font = new System.Drawing.Font("맑은 고딕", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(129)));
-            this.lblSandboxSub.ForeColor = System.Drawing.Color.Silver;
-            this.lblSandboxSub.Location = new System.Drawing.Point(6, 57);
-            this.lblSandboxSub.Name = "lblSandboxSub";
-            this.lblSandboxSub.Size = new System.Drawing.Size(178, 20);
-            this.lblSandboxSub.TabIndex = 2;
-            this.lblSandboxSub.Text = "미스터리 추리 / 트렌드";
-            // 
-            // lblSandboxMain
-            // 
-            this.lblSandboxMain.Font = new System.Drawing.Font("맑은 고딕", 13.5F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(129)));
-            this.lblSandboxMain.ForeColor = System.Drawing.Color.Gold;
-            this.lblSandboxMain.Location = new System.Drawing.Point(6, 26);
-            this.lblSandboxMain.Name = "lblSandboxMain";
-            this.lblSandboxMain.Size = new System.Drawing.Size(178, 28);
-            this.lblSandboxMain.TabIndex = 1;
-            this.lblSandboxMain.Text = "0 회 클리어";
-            // 
-            // lblSandboxTitle
-            // 
-            this.lblSandboxTitle.AutoSize = true;
-            this.lblSandboxTitle.Font = new System.Drawing.Font("맑은 고딕", 9.5F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(129)));
-            this.lblSandboxTitle.ForeColor = System.Drawing.Color.White;
-            this.lblSandboxTitle.Location = new System.Drawing.Point(6, 6);
-            this.lblSandboxTitle.Name = "lblSandboxTitle";
-            this.lblSandboxTitle.Size = new System.Drawing.Size(97, 15);
-            this.lblSandboxTitle.TabIndex = 0;
-            this.lblSandboxTitle.Text = "🏆 샌드박스 정복";
-            // 
             // tabControlMain
             // 
             this.tabControlMain.Controls.Add(this.tpResource);
             this.tabControlMain.Controls.Add(this.tpServer);
-            this.tabControlMain.Controls.Add(this.tpSandbox);
             this.tabControlMain.Controls.Add(this.tpLogs);
             this.tabControlMain.Depth = 0;
             this.tabControlMain.Location = new System.Drawing.Point(12, 208);
@@ -573,102 +510,6 @@ namespace GateHelper.Dashboard
             this.heatmapHourly.Size = new System.Drawing.Size(758, 74);
             this.heatmapHourly.TabIndex = 3;
             // 
-            // tpSandbox
-            // 
-            this.tpSandbox.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(30)))), ((int)(((byte)(30)))), ((int)(((byte)(30)))));
-            this.tpSandbox.Controls.Add(this.pnlSandboxContent);
-            this.tpSandbox.Location = new System.Drawing.Point(4, 22);
-            this.tpSandbox.Name = "tpSandbox";
-            this.tpSandbox.Size = new System.Drawing.Size(788, 364);
-            this.tpSandbox.TabIndex = 2;
-            this.tpSandbox.Text = "🎮 샌드박스 & 업적";
-            // 
-            // pnlSandboxContent
-            // 
-            this.pnlSandboxContent.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(37)))), ((int)(((byte)(37)))), ((int)(((byte)(38)))));
-            this.pnlSandboxContent.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
-            this.pnlSandboxContent.Controls.Add(this.dgvAchievements);
-            this.pnlSandboxContent.Controls.Add(this.bannerMastery);
-            this.pnlSandboxContent.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.pnlSandboxContent.Location = new System.Drawing.Point(0, 0);
-            this.pnlSandboxContent.Name = "pnlSandboxContent";
-            this.pnlSandboxContent.Size = new System.Drawing.Size(788, 364);
-            this.pnlSandboxContent.TabIndex = 0;
-            // 
-            // bannerMastery
-            // 
-            this.bannerMastery.Location = new System.Drawing.Point(15, 10);
-            this.bannerMastery.Name = "bannerMastery";
-            this.bannerMastery.Size = new System.Drawing.Size(755, 116);
-            this.bannerMastery.TabIndex = 0;
-            // 
-            // dgvAchievements
-            // 
-            this.dgvAchievements.AllowUserToAddRows = false;
-            this.dgvAchievements.AllowUserToDeleteRows = false;
-            this.dgvAchievements.AutoSizeColumnsMode = System.Windows.Forms.DataGridViewAutoSizeColumnsMode.Fill;
-            this.dgvAchievements.BackgroundColor = System.Drawing.Color.FromArgb(((int)(((byte)(30)))), ((int)(((byte)(30)))), ((int)(((byte)(30)))));
-            this.dgvAchievements.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-            this.dgvAchievements.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] {
-            this.colAchStatus,
-            this.colAchCategory,
-            this.colAchTitle,
-            this.colAchDesc,
-            this.colAchProgress,
-            this.colAchPoints});
-            this.dgvAchievements.Font = new System.Drawing.Font("맑은 고딕", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(129)));
-            this.dgvAchievements.Location = new System.Drawing.Point(15, 134);
-            this.dgvAchievements.MultiSelect = false;
-            this.dgvAchievements.Name = "dgvAchievements";
-            this.dgvAchievements.ReadOnly = true;
-            this.dgvAchievements.RowHeadersVisible = false;
-            this.dgvAchievements.RowTemplate.Height = 28;
-            this.dgvAchievements.SelectionMode = System.Windows.Forms.DataGridViewSelectionMode.FullRowSelect;
-            this.dgvAchievements.Size = new System.Drawing.Size(755, 218);
-            this.dgvAchievements.TabIndex = 1;
-            // 
-            // colAchStatus
-            // 
-            this.colAchStatus.FillWeight = 38F;
-            this.colAchStatus.HeaderText = "상태";
-            this.colAchStatus.Name = "colAchStatus";
-            this.colAchStatus.ReadOnly = true;
-            // 
-            // colAchCategory
-            // 
-            this.colAchCategory.FillWeight = 55F;
-            this.colAchCategory.HeaderText = "분야";
-            this.colAchCategory.Name = "colAchCategory";
-            this.colAchCategory.ReadOnly = true;
-            // 
-            // colAchTitle
-            // 
-            this.colAchTitle.FillWeight = 85F;
-            this.colAchTitle.HeaderText = "도전과제 명칭";
-            this.colAchTitle.Name = "colAchTitle";
-            this.colAchTitle.ReadOnly = true;
-            // 
-            // colAchDesc
-            // 
-            this.colAchDesc.FillWeight = 135F;
-            this.colAchDesc.HeaderText = "달성 조건";
-            this.colAchDesc.Name = "colAchDesc";
-            this.colAchDesc.ReadOnly = true;
-            // 
-            // colAchProgress
-            // 
-            this.colAchProgress.FillWeight = 65F;
-            this.colAchProgress.HeaderText = "진척도";
-            this.colAchProgress.Name = "colAchProgress";
-            this.colAchProgress.ReadOnly = true;
-            // 
-            // colAchPoints
-            // 
-            this.colAchPoints.FillWeight = 42F;
-            this.colAchPoints.HeaderText = "보상";
-            this.colAchPoints.Name = "colAchPoints";
-            this.colAchPoints.ReadOnly = true;
-            // 
             // tpLogs
             // 
             this.tpLogs.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(30)))), ((int)(((byte)(30)))), ((int)(((byte)(30)))));
@@ -933,8 +774,6 @@ namespace GateHelper.Dashboard
             this.cardActivity.PerformLayout();
             this.cardHealth.ResumeLayout(false);
             this.cardHealth.PerformLayout();
-            this.cardSandbox.ResumeLayout(false);
-            this.cardSandbox.PerformLayout();
             this.tabControlMain.ResumeLayout(false);
             this.tpResource.ResumeLayout(false);
             this.pnlResourceContent.ResumeLayout(false);
@@ -945,9 +784,6 @@ namespace GateHelper.Dashboard
             this.tpServer.ResumeLayout(false);
             this.pnlServerContent.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)(this.dgvTopServers)).EndInit();
-            this.tpSandbox.ResumeLayout(false);
-            this.pnlSandboxContent.ResumeLayout(false);
-            ((System.ComponentModel.ISupportInitialize)(this.dgvAchievements)).EndInit();
             this.tpLogs.ResumeLayout(false);
             this.pnlLogContent.ResumeLayout(false);
             this.pnlLogContent.PerformLayout();
@@ -972,14 +808,9 @@ namespace GateHelper.Dashboard
         private System.Windows.Forms.Label lblHealthSub;
         private System.Windows.Forms.Label lblHealthMain;
         private System.Windows.Forms.Label lblHealthTitle;
-        private System.Windows.Forms.Panel cardSandbox;
-        private System.Windows.Forms.Label lblSandboxSub;
-        private System.Windows.Forms.Label lblSandboxMain;
-        private System.Windows.Forms.Label lblSandboxTitle;
         private MaterialSkin.Controls.MaterialTabControl tabControlMain;
         private System.Windows.Forms.TabPage tpResource;
         private System.Windows.Forms.TabPage tpServer;
-        private System.Windows.Forms.TabPage tpSandbox;
         private System.Windows.Forms.TabPage tpLogs;
         private MaterialSkin.Controls.MaterialTabSelector tabSelectorMain;
         private System.Windows.Forms.Panel pnlResourceContent;
@@ -1003,15 +834,6 @@ namespace GateHelper.Dashboard
         private System.Windows.Forms.DataGridViewTextBoxColumn colServerName;
         private System.Windows.Forms.DataGridViewTextBoxColumn colAccessCount;
         private System.Windows.Forms.DataGridViewTextBoxColumn colLastConnected;
-        private System.Windows.Forms.Panel pnlSandboxContent;
-        private MasteryBannerControl bannerMastery;
-        private System.Windows.Forms.DataGridView dgvAchievements;
-        private System.Windows.Forms.DataGridViewTextBoxColumn colAchStatus;
-        private System.Windows.Forms.DataGridViewTextBoxColumn colAchCategory;
-        private System.Windows.Forms.DataGridViewTextBoxColumn colAchTitle;
-        private System.Windows.Forms.DataGridViewTextBoxColumn colAchDesc;
-        private System.Windows.Forms.DataGridViewTextBoxColumn colAchProgress;
-        private System.Windows.Forms.DataGridViewTextBoxColumn colAchPoints;
         private System.Windows.Forms.Panel pnlLogContent;
         private System.Windows.Forms.DataGridView dgvRecentLogs;
         private System.Windows.Forms.DataGridViewTextBoxColumn colLogTime;

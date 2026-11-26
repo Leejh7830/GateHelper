@@ -27,7 +27,6 @@ namespace GateHelper.Dashboard
 
         private void DashboardForm_Load(object sender, EventArgs e)
         {
-            lblSandboxMain.Font = new Font("맑은 고딕", 11F, FontStyle.Bold);
             ApplyThemeColors();
             SetupCardInteractions();
             UpdateAllViews();
@@ -74,15 +73,6 @@ namespace GateHelper.Dashboard
                     UpdateRecentLogsView();
                     tabControlMain.SelectedTab = tpLogs;
                 };
-            }
-
-            // 4. 샌드박스 & 업적 카드 클릭 시 샌드박스 탭으로 즉시 이동
-            string sandboxTip = "클릭 시 스팀 스타일 도전과제 & 샌드박스 마스터리 탭으로 이동합니다.";
-            foreach (Control c in new Control[] { cardSandbox, lblSandboxTitle, lblSandboxMain, lblSandboxSub })
-            {
-                c.Cursor = Cursors.Hand;
-                tip.SetToolTip(c, sandboxTip);
-                c.Click += (s, ev) => tabControlMain.SelectedTab = tpSandbox;
             }
         }
 
@@ -132,10 +122,6 @@ namespace GateHelper.Dashboard
             {
                 UpdateServerAccessView();
             }
-            else if (tabControlMain.SelectedTab == tpSandbox)
-            {
-                UpdateSandboxView();
-            }
             else if (tabControlMain.SelectedTab == tpLogs)
             {
                 UpdateRecentLogsView();
@@ -165,7 +151,7 @@ namespace GateHelper.Dashboard
             Color dgvCellText = isDark ? Color.Gainsboro : Color.Black;
 
             // 상단 카드 테마 적용
-            foreach (Panel card in new[] { cardUptime, cardActivity, cardHealth, cardSandbox, pnlNetworkCard, pnlDriverCard })
+            foreach (Panel card in new[] { cardUptime, cardActivity, cardHealth, pnlNetworkCard, pnlDriverCard })
             {
                 card.BackColor = cardBg;
                 card.BorderStyle = BorderStyle.FixedSingle;
@@ -173,11 +159,10 @@ namespace GateHelper.Dashboard
 
             pnlResourceContent.BackColor = contentBg;
             pnlServerContent.BackColor = contentBg;
-            pnlSandboxContent.BackColor = contentBg;
             pnlLogContent.BackColor = contentBg;
 
-            // 데이터그리드뷰 테마 스타일 (도전과제 dgvAchievements 포함)
-            foreach (DataGridView dgv in new[] { dgvTopServers, dgvRecentLogs, dgvAchievements })
+            // 데이터그리드뷰 테마 스타일
+            foreach (DataGridView dgv in new[] { dgvTopServers, dgvRecentLogs })
             {
                 dgv.BackgroundColor = dgvBg;
                 dgv.DefaultCellStyle.BackColor = dgvBg;
@@ -226,7 +211,6 @@ namespace GateHelper.Dashboard
             UpdateTopKpiCards();
             UpdateResourceAndUptimeViews();
             UpdateServerAccessView();
-            UpdateSandboxView();
             UpdateRecentLogsView();
         }
 
@@ -277,11 +261,6 @@ namespace GateHelper.Dashboard
                 lblHealthMain.ForeColor = Color.FromArgb(255, 120, 90);
                 lblHealthSub.Text = $"미확인 에러 {unackedErrors}건 · 클릭하여 로그 확인";
             }
-
-            // 샌드박스 & 업적
-            var mastery = DashboardManager.GetMasteryTierInfo();
-            lblSandboxMain.Text = mastery.TierName;
-            lblSandboxSub.Text = $"AP {mastery.TotalEarnedPoints}점 · 달성 {mastery.UnlockedCount}/{mastery.TotalCount}개";
         }
 
         #endregion
@@ -436,61 +415,7 @@ namespace GateHelper.Dashboard
 
         #endregion
 
-        #region [ 4. 샌드박스 & 업적 (스팀 스타일 도전과제 & 2단 HUD 배너) ]
-
-        private void UpdateSandboxView()
-        {
-            var mastery = DashboardManager.GetMasteryTierInfo();
-            var catTiers = DashboardManager.GetCategoryTiers();
-            var achievements = DashboardManager.GetAchievements();
-
-            // 1. 상단 2단 와이드 마스터리 배너 갱신
-            bannerMastery.SetData(mastery, catTiers);
-
-            // 2. 스팀 스타일 도전과제 DataGridView 갱신
-            dgvAchievements.Rows.Clear();
-
-            bool isDark = _materialSkinManager.Theme == MaterialSkinManager.Themes.DARK;
-            Color unlockedFore = isDark ? Color.FromArgb(255, 215, 0) : Color.FromArgb(180, 120, 0); // 골드
-            Color lockedFore = isDark ? Color.DarkGray : Color.Gray;
-
-            foreach (var ach in achievements)
-            {
-                string statusText = ach.IsUnlocked ? "🏆 달성" : "🔒 잠김";
-                string progressText = ach.IsUnlocked 
-                    ? $"완료 ({ach.CurrentCount}/{ach.RequiredCount})" 
-                    : $"{ach.CurrentCount} / {ach.RequiredCount} ({ach.ProgressPercent:F0}%)";
-
-                int rowIndex = dgvAchievements.Rows.Add(
-                    statusText,
-                    ach.CategoryName,
-                    ach.Title,
-                    ach.Description,
-                    progressText,
-                    $"{ach.Points} AP"
-                );
-
-                var row = dgvAchievements.Rows[rowIndex];
-                if (ach.IsUnlocked)
-                {
-                    row.DefaultCellStyle.ForeColor = unlockedFore;
-                    row.DefaultCellStyle.Font = _gridBoldFont;
-                }
-                else
-                {
-                    row.DefaultCellStyle.ForeColor = lockedFore;
-                }
-            }
-
-            if (dgvAchievements.Rows.Count > 0)
-            {
-                dgvAchievements.ClearSelection();
-            }
-        }
-
-        #endregion
-
-        #region [ 5. 최근 중요 로그 ]
+        #region [ 4. 최근 중요 로그 ]
 
         private void UpdateRecentLogsView()
         {
