@@ -26,6 +26,7 @@ namespace GateHelper.AiTrend
             this.ClientSize = new System.Drawing.Size(1260, 800);
             this.MinimumSize = new System.Drawing.Size(1080, 680);
             this.Name = "AiTrendForm";
+            this.Padding = new System.Windows.Forms.Padding(3, 64, 3, 3);
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
             this.Text = "AI Trends & Daily Briefing";
             this.ResumeLayout(false);

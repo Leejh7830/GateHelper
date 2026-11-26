@@ -23,12 +23,6 @@ namespace GateHelper.AiTrend
             _aiTrendControl.Dock = DockStyle.Fill;
             this.Controls.Add(_aiTrendControl);
 
-            // 뒤로가기 버튼 클릭 시 창 닫기
-            _aiTrendControl.btnBack.Click += (s, e) =>
-            {
-                this.Close();
-            };
-
             // 창 크기 조절 시 안전 대응
             this.ResizeRedraw = true;
         }

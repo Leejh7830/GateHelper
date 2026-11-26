@@ -69,7 +69,6 @@ namespace GateHelper
             // [] 메인 UI 진입점 ]
             Application.Run(new MainUI());
             // Application.Run(new LogValidatorMain());
-            // Application.Run(new SandBox("AiTrend"));
         }
     }
 }

@@ -804,27 +804,35 @@ namespace GateHelper.AiTrend
             }
 
             // 요약 표시 (2줄 구조: 1줄 핵심 정의/팩트, 2줄 실무/시사점 포인트 - 세로 여백 최적화)
+            btnConfigApiKey.Visible = true;
+            bool hasKey = _service.HasApiKey;
+            if (!hasKey)
+            {
+                btnConfigApiKey.Text = "🔑 API 등록";
+                btnConfigApiKey.BackColor = Color.FromArgb(255, 236, 179); // 골드 옐로우 강조
+                btnConfigApiKey.ForeColor = Color.FromArgb(33, 33, 33);
+            }
+            else
+            {
+                btnConfigApiKey.Text = "🔑 API 설정";
+                btnConfigApiKey.BackColor = _isDarkMode ? Color.FromArgb(50, 52, 58) : Color.FromArgb(240, 242, 245);
+                btnConfigApiKey.ForeColor = _isDarkMode ? Color.White : Color.FromArgb(33, 33, 33);
+            }
+
             if (_lastResult != null && _lastResult.IsStarterPack)
             {
-                btnConfigApiKey.Visible = false; // 스타터 팩은 이미 최고 품질 한국어 해설이 완비됨
                 txtDetailSummary.Text = $"📌 [핵심 요약] {item.AiSummary}\r\n🚀 [실무 활용] {item.PracticalTip}";
             }
             else
             {
-                btnConfigApiKey.Visible = true;
-                bool hasKey = _service.HasApiKey;
                 if (!hasKey)
                 {
-                    btnConfigApiKey.Text = "🔑 API 등록";
-                    btnConfigApiKey.BackColor = Color.FromArgb(255, 236, 179); // 골드 옐로우 강조
                     txtDetailSummary.Text = isNews
                         ? "💡 [Gemini API Key 미등록]\r\n우측 상단의 '🔑 API 등록' 버튼을 눌러 무료 키를 등록하시면 기사의 핵심 사실과 주요 시사점을 2줄로 브리핑해 드립니다."
                         : "💡 [Gemini API Key 미등록]\r\n우측 상단의 '🔑 API 등록' 버튼을 눌러 무료 키를 등록하시면 각 도구의 핵심 역할과 실무 활용 팁을 2줄로 요약해 드립니다.";
                 }
                 else
                 {
-                    btnConfigApiKey.Text = "🔑 API 설정";
-                    btnConfigApiKey.BackColor = _isDarkMode ? Color.FromArgb(50, 52, 58) : Color.FromArgb(240, 242, 245);
 
                     if (!string.IsNullOrWhiteSpace(item.PracticalTip))
                     {
