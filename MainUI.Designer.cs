@@ -69,7 +69,7 @@ namespace GateHelper
             this.tabPage3 = new System.Windows.Forms.TabPage();
             this.groupBox1 = new System.Windows.Forms.GroupBox();
             this.flowLayoutPanel_DropZone = new System.Windows.Forms.FlowLayoutPanel();
-            this.btnSandBox = new MaterialSkin.Controls.MaterialButton();
+            this.btnAiTrend = new MaterialSkin.Controls.MaterialButton();
             this.BtnWorkLog1 = new MaterialSkin.Controls.MaterialButton();
             this.dummyControlOutsideTab = new MaterialSkin.Controls.MaterialButton();
             this.BtnOpenImages1 = new MaterialSkin.Controls.MaterialButton();
@@ -697,7 +697,7 @@ namespace GateHelper
             // tabPage3
             // 
             this.tabPage3.Controls.Add(this.groupBox1);
-            this.tabPage3.Controls.Add(this.btnSandBox);
+            this.tabPage3.Controls.Add(this.btnAiTrend);
             this.tabPage3.Controls.Add(this.BtnWorkLog1);
             this.tabPage3.Controls.Add(this.dummyControlOutsideTab);
             this.tabPage3.Controls.Add(this.BtnOpenImages1);
@@ -733,26 +733,26 @@ namespace GateHelper
             this.flowLayoutPanel_DropZone.Size = new System.Drawing.Size(169, 279);
             this.flowLayoutPanel_DropZone.TabIndex = 106;
             // 
-            // btnSandBox
+            // btnAiTrend
             // 
-            this.btnSandBox.AutoSize = false;
-            this.btnSandBox.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.btnSandBox.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
-            this.btnSandBox.Depth = 0;
-            this.btnSandBox.HighEmphasis = true;
-            this.btnSandBox.Icon = null;
-            this.btnSandBox.Location = new System.Drawing.Point(259, 310);
-            this.btnSandBox.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
-            this.btnSandBox.MouseState = MaterialSkin.MouseState.HOVER;
-            this.btnSandBox.Name = "btnSandBox";
-            this.btnSandBox.NoAccentTextColor = System.Drawing.Color.Empty;
-            this.btnSandBox.Size = new System.Drawing.Size(89, 40);
-            this.btnSandBox.TabIndex = 103;
-            this.btnSandBox.Text = "SandBox";
-            this.btnSandBox.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
-            this.btnSandBox.UseAccentColor = false;
-            this.btnSandBox.UseVisualStyleBackColor = true;
-            this.btnSandBox.Click += new System.EventHandler(this.btnSandBox_Click);
+            this.btnAiTrend.AutoSize = false;
+            this.btnAiTrend.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+            this.btnAiTrend.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
+            this.btnAiTrend.Depth = 0;
+            this.btnAiTrend.HighEmphasis = true;
+            this.btnAiTrend.Icon = null;
+            this.btnAiTrend.Location = new System.Drawing.Point(259, 310);
+            this.btnAiTrend.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
+            this.btnAiTrend.MouseState = MaterialSkin.MouseState.HOVER;
+            this.btnAiTrend.Name = "btnAiTrend";
+            this.btnAiTrend.NoAccentTextColor = System.Drawing.Color.Empty;
+            this.btnAiTrend.Size = new System.Drawing.Size(95, 40);
+            this.btnAiTrend.TabIndex = 103;
+            this.btnAiTrend.Text = "AI Trend";
+            this.btnAiTrend.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
+            this.btnAiTrend.UseAccentColor = false;
+            this.btnAiTrend.UseVisualStyleBackColor = true;
+            this.btnAiTrend.Click += new System.EventHandler(this.btnAiTrend_Click);
             // 
             // BtnWorkLog1
             // 
@@ -1389,7 +1389,7 @@ namespace GateHelper
         private MaterialSkin.Controls.MaterialButton BtnOpenLog2;
         private MaterialSkin.Controls.MaterialButton BtnWorkLog1;
         private System.Windows.Forms.NotifyIcon notifyIcon1;
-        private MaterialSkin.Controls.MaterialButton btnSandBox;
+        private MaterialSkin.Controls.MaterialButton btnAiTrend;
         private MaterialSkin.Controls.MaterialButton BtnStartManagement;
         private System.Windows.Forms.GroupBox GroupManagement1;
         private MaterialSkin.Controls.MaterialButton BtnMoveVariable;

@@ -108,7 +108,7 @@ namespace GateHelper.AiTrend
             this.btnBack.Name = "btnBack";
             this.btnBack.Size = new System.Drawing.Size(75, 34);
             this.btnBack.TabIndex = 0;
-            this.btnBack.Text = "◀ 뒤로";
+            this.btnBack.Text = "✕ 닫기";
             this.btnBack.UseVisualStyleBackColor = false;
             this.btnBack.Click += new System.EventHandler(this.btnBack_Click);
             // 

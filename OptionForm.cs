@@ -248,7 +248,7 @@ namespace GateHelper
                 currentKey = Util_Option.LoadUserOptions()?.GeminiApiKey ?? "";
             }
 
-            using (var form = new GateHelper.MysteryTime.MysteryApiKeyForm(currentKey))
+            using (var form = new GateHelper.AiTrend.GeminiApiKeyForm(currentKey))
             {
                 if (form.ShowDialog(this) == DialogResult.OK)
                 {

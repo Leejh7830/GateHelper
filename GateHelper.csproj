@@ -234,13 +234,6 @@
       <DependentUpon>ExcelAnalyzerForm.cs</DependentUpon>
     </Compile>
     <Compile Include="Mgmt\Util_MgmtElement.cs" />
-    <Compile Include="SandBox\1. BitFlip\BitFlipControl.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="SandBox\1. BitFlip\BitFlipControl.Designer.cs">
-      <DependentUpon>BitFlipControl.cs</DependentUpon>
-    </Compile>
-    <Compile Include="SandBox\1. BitFlip\BitFlipModel.cs" />
     <Compile Include="ChromeDriverManager.cs" />
     <Compile Include="Config.cs" />
     <Compile Include="ConfigManager.cs" />
@@ -250,128 +243,34 @@
     <Compile Include="OptionForm.Designer.cs">
       <DependentUpon>OptionForm.cs</DependentUpon>
     </Compile>
-    <Compile Include="SandBox\1. BitFlip\Gimmicks.cs" />
-    <Compile Include="SandBox\2. SignalLink\SignalLinkControl.cs">
+    <Compile Include="AiTrend\AiTrendModel.cs" />
+    <Compile Include="AiTrend\AiTrendService.cs" />
+    <Compile Include="AiTrend\AiTrendControl.cs">
       <SubType>UserControl</SubType>
     </Compile>
-    <Compile Include="SandBox\2. SignalLink\SignalLinkControl.Designer.cs">
-      <DependentUpon>SignalLinkControl.cs</DependentUpon>
-    </Compile>
-    <Compile Include="SandBox\2. SignalLink\SignalManager.cs" />
-    <Compile Include="SandBox\2. SignalLink\SignalNode.cs" />
-    <Compile Include="SandBox\3. MysteryTime\MysteryModel.cs" />
-    <Compile Include="SandBox\3. MysteryTime\MysteryCaseRepository.cs" />
-    <Compile Include="SandBox\3. MysteryTime\MysteryAiEngine.cs" />
-    <Compile Include="SandBox\3. MysteryTime\MysteryTimeControl.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="SandBox\3. MysteryTime\MysteryTimeControl.Designer.cs">
-      <DependentUpon>MysteryTimeControl.cs</DependentUpon>
-    </Compile>
-    <Compile Include="SandBox\3. MysteryTime\MysteryApiKeyForm.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="SandBox\3. MysteryTime\MysteryApiKeyForm.Designer.cs">
-      <DependentUpon>MysteryApiKeyForm.cs</DependentUpon>
-    </Compile>
-    <Compile Include="SandBox\4. AiTrend\AiTrendModel.cs" />
-    <Compile Include="SandBox\4. AiTrend\AiTrendService.cs" />
-    <Compile Include="SandBox\4. AiTrend\AiTrendControl.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="SandBox\4. AiTrend\AiTrendControl.Designer.cs">
+    <Compile Include="AiTrend\AiTrendControl.Designer.cs">
       <DependentUpon>AiTrendControl.cs</DependentUpon>
     </Compile>
-    <Compile Include="SandBox\4. AiTrend\CustomKeywordDialog.cs">
+    <Compile Include="AiTrend\CustomKeywordDialog.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="SandBox\4. AiTrend\KeywordGuideDialog.cs">
+    <Compile Include="AiTrend\KeywordGuideDialog.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="SandBox\4. AiTrend\AiTrendPreviewDialog.cs">
+    <Compile Include="AiTrend\AiTrendPreviewDialog.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="SandBox\5. ServerTycoon\ServerTycoonModel.cs" />
-    <Compile Include="SandBox\5. ServerTycoon\ServerTycoonControl.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="SandBox\5. ServerTycoon\ServerTycoonControl.Designer.cs">
-      <DependentUpon>ServerTycoonControl.cs</DependentUpon>
-    </Compile>
-    <Compile Include="SandBox\5. ServerTycoon\ServerTycoonControl.Render.cs">
-      <DependentUpon>ServerTycoonControl.cs</DependentUpon>
-    </Compile>
-    <Compile Include="SandBox\5. ServerTycoon\ServerTycoonControl.Tabs.cs">
-      <DependentUpon>ServerTycoonControl.cs</DependentUpon>
-    </Compile>
-    <Compile Include="SandBox\5. ServerTycoon\ServerTycoonControl.Input.cs">
-      <DependentUpon>ServerTycoonControl.cs</DependentUpon>
-    </Compile>
-    <Compile Include="SandBox\6. DataFlip\DataFlipEntities.cs" />
-    <Compile Include="SandBox\6. DataFlip\DataFlipModel.cs" />
-    <Compile Include="SandBox\6. DataFlip\DataFlipModel.Cards.cs">
-      <DependentUpon>DataFlipModel.cs</DependentUpon>
-    </Compile>
-    <Compile Include="SandBox\6. DataFlip\DataFlipModel.Ai.cs">
-      <DependentUpon>DataFlipModel.cs</DependentUpon>
-    </Compile>
-    <Compile Include="SandBox\6. DataFlip\DataFlipControl.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="SandBox\6. DataFlip\DataFlipControl.Designer.cs">
-      <DependentUpon>DataFlipControl.cs</DependentUpon>
-    </Compile>
-    <Compile Include="SandBox\6. DataFlip\DataFlipControl.Render.cs">
-      <DependentUpon>DataFlipControl.cs</DependentUpon>
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="SandBox\6. DataFlip\DataFlipControl.Modals.cs">
-      <DependentUpon>DataFlipControl.cs</DependentUpon>
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="SandBox\6. DataFlip\DataFlipControl.Inspector.cs">
-      <DependentUpon>DataFlipControl.cs</DependentUpon>
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="SandBox\7. PocketFarm\PocketFarmEntities.cs" />
-    <Compile Include="SandBox\7. PocketFarm\PocketFarmWeather.cs">
-      <DependentUpon>PocketFarmModel.cs</DependentUpon>
-    </Compile>
-    <Compile Include="SandBox\7. PocketFarm\PocketFarmAchievements.cs">
-      <DependentUpon>PocketFarmModel.cs</DependentUpon>
-    </Compile>
-    <Compile Include="SandBox\7. PocketFarm\PocketFarmContracts.cs">
-      <DependentUpon>PocketFarmModel.cs</DependentUpon>
-    </Compile>
-    <Compile Include="SandBox\7. PocketFarm\PocketFarmModel.cs" />
-    <Compile Include="SandBox\7. PocketFarm\PocketFarmModel.Actions.cs">
-      <DependentUpon>PocketFarmModel.cs</DependentUpon>
-    </Compile>
-    <Compile Include="SandBox\7. PocketFarm\PocketFarmControl.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="SandBox\7. PocketFarm\PocketFarmControl.Designer.cs">
-      <DependentUpon>PocketFarmControl.cs</DependentUpon>
-    </Compile>
-    <Compile Include="SandBox\7. PocketFarm\PocketFarmControl.Render.cs">
-      <DependentUpon>PocketFarmControl.cs</DependentUpon>
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="SandBox\7. PocketFarm\PocketFarmControl.Modals.cs">
-      <DependentUpon>PocketFarmControl.cs</DependentUpon>
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="SandBox\GameListControl.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="SandBox\GameListControl.Designer.cs">
-      <DependentUpon>GameListControl.cs</DependentUpon>
-    </Compile>
-    <Compile Include="SandBox\SandBox.cs">
+    <Compile Include="AiTrend\GeminiApiKeyForm.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="SandBox\SandBox.Designer.cs">
-      <DependentUpon>SandBox.cs</DependentUpon>
+    <Compile Include="AiTrend\GeminiApiKeyForm.Designer.cs">
+      <DependentUpon>GeminiApiKeyForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="AiTrend\AiTrendForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="AiTrend\AiTrendForm.Designer.cs">
+      <DependentUpon>AiTrendForm.cs</DependentUpon>
     </Compile>
     <Compile Include="ShortcutManager.cs" />
     <Compile Include="ThemeManager.cs" />
@@ -439,9 +338,6 @@
     <EmbeddedResource Include="Mgmt\ExcelAnalyzer\ExcelAnalyzerForm.resx">
       <DependentUpon>ExcelAnalyzerForm.cs</DependentUpon>
     </EmbeddedResource>
-    <EmbeddedResource Include="SandBox\1. BitFlip\BitFlipControl.resx">
-      <DependentUpon>BitFlipControl.cs</DependentUpon>
-    </EmbeddedResource>
     <EmbeddedResource Include="MainUI.resx">
       <DependentUpon>MainUI.cs</DependentUpon>
     </EmbeddedResource>
@@ -453,23 +349,14 @@
       <SubType>Designer</SubType>
       <LastGenOutput>Resources.Designer.cs</LastGenOutput>
     </EmbeddedResource>
-    <EmbeddedResource Include="SandBox\2. SignalLink\SignalLinkControl.resx">
-      <DependentUpon>SignalLinkControl.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="SandBox\GameListControl.resx">
-      <DependentUpon>GameListControl.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="SandBox\SandBox.resx">
-      <DependentUpon>SandBox.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="SandBox\3. MysteryTime\MysteryTimeControl.resx">
-      <DependentUpon>MysteryTimeControl.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="SandBox\3. MysteryTime\MysteryApiKeyForm.resx">
-      <DependentUpon>MysteryApiKeyForm.cs</DependentUpon>
-    </EmbeddedResource>
-    <EmbeddedResource Include="SandBox\4. AiTrend\AiTrendControl.resx">
+    <EmbeddedResource Include="AiTrend\AiTrendControl.resx">
       <DependentUpon>AiTrendControl.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="AiTrend\GeminiApiKeyForm.resx">
+      <DependentUpon>GeminiApiKeyForm.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="AiTrend\AiTrendForm.resx">
+      <DependentUpon>AiTrendForm.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="WorkLog\WorkLogForm.resx">
       <DependentUpon>WorkLogForm.cs</DependentUpon>

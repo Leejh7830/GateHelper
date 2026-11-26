@@ -1039,7 +1039,7 @@ namespace GateHelper.AiTrend
         {
             string currentKey = _service.GetGeminiApiKey();
 
-            using (var form = new GateHelper.MysteryTime.MysteryApiKeyForm(currentKey))
+            using (var form = new GeminiApiKeyForm(currentKey))
             {
                 if (form.ShowDialog(this) == DialogResult.OK)
                 {
@@ -1102,10 +1102,7 @@ namespace GateHelper.AiTrend
 
         private void btnBack_Click(object sender, EventArgs e)
         {
-            if (this.ParentForm is SandBox sb)
-            {
-                sb.BackToList();
-            }
+            this.FindForm()?.Close();
         }
 
         private void TriggerBackgroundPreloadIfIdle()

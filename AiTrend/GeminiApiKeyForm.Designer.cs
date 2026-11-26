@@ -1,6 +1,6 @@
-namespace GateHelper.MysteryTime
+namespace GateHelper.AiTrend
 {
-    partial class MysteryApiKeyForm
+    partial class GeminiApiKeyForm
     {
         private System.ComponentModel.IContainer components = null;
 
@@ -45,7 +45,7 @@ namespace GateHelper.MysteryTime
             this.lblDesc.Name = "lblDesc";
             this.lblDesc.Size = new System.Drawing.Size(430, 36);
             this.lblDesc.TabIndex = 1;
-            this.lblDesc.Text = "Google AI Studio에서 무료 발급받은 개인 API 키를 입력하세요.\r\n(키를 등록하지 않으면 오프라인 기본 문제 팩으로 자동 동작합니다.)";
+            this.lblDesc.Text = "Google AI Studio에서 무료 발급받은 개인 API 키를 입력하세요.\r\n(키를 등록하지 않으면 오프라인 기본 스타터팩 모드로 동작합니다.)";
             // 
             // txtApiKey
             // 
@@ -98,16 +98,15 @@ namespace GateHelper.MysteryTime
             this.btnOpenAiStudio.Name = "btnOpenAiStudio";
             this.btnOpenAiStudio.Size = new System.Drawing.Size(130, 30);
             this.btnOpenAiStudio.TabIndex = 6;
-            this.btnOpenAiStudio.Text = "🌐 무료 발급 사이트";
+            this.btnOpenAiStudio.Text = "API Key 무료 발급 ↗";
             this.btnOpenAiStudio.UseVisualStyleBackColor = true;
             this.btnOpenAiStudio.Click += new System.EventHandler(this.btnOpenAiStudio_Click);
             // 
-            // MysteryApiKeyForm
+            // GeminiApiKeyForm
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 12F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.BackColor = System.Drawing.Color.WhiteSmoke;
-            this.ClientSize = new System.Drawing.Size(465, 172);
+            this.ClientSize = new System.Drawing.Size(464, 171);
             this.Controls.Add(this.btnOpenAiStudio);
             this.Controls.Add(this.btnCancel);
             this.Controls.Add(this.btnClear);
@@ -118,10 +117,9 @@ namespace GateHelper.MysteryTime
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
             this.MinimizeBox = false;
-            this.Name = "MysteryApiKeyForm";
-            this.ShowInTaskbar = false;
+            this.Name = "GeminiApiKeyForm";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterParent;
-            this.Text = "Gemini API 설정";
+            this.Text = "Gemini API Key 설정";
             this.ResumeLayout(false);
             this.PerformLayout();
 

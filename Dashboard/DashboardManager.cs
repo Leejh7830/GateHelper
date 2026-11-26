@@ -952,126 +952,9 @@ namespace GateHelper.Dashboard
         public static List<AchievementItem> GetAchievements()
         {
             var list = new List<AchievementItem>();
-            int bf = Stats.BitFlipWins;
-            int sl = Stats.SignalLinkWins;
-            int mt = Stats.MysterySolves;
             int at = GetAiTrendScrapCount();
 
-            // 1. BitFlip
-            list.Add(new AchievementItem
-            {
-                Id = "BF_1",
-                Category = AchievementCategory.BitFlip,
-                CategoryName = "BitFlip",
-                Title = "첫 번째 플립",
-                Description = "BitFlip 첫 번째 퍼즐 클리어",
-                Points = 20,
-                RequiredCount = 1,
-                CurrentCount = bf,
-                IconSymbol = "🧩"
-            });
-            list.Add(new AchievementItem
-            {
-                Id = "BF_2",
-                Category = AchievementCategory.BitFlip,
-                CategoryName = "BitFlip",
-                Title = "이진법 탐구자",
-                Description = "BitFlip 누적 3회 클리어",
-                Points = 30,
-                RequiredCount = 3,
-                CurrentCount = bf,
-                IconSymbol = "💡"
-            });
-            list.Add(new AchievementItem
-            {
-                Id = "BF_3",
-                Category = AchievementCategory.BitFlip,
-                CategoryName = "BitFlip",
-                Title = "양자 비트 마스터",
-                Description = "BitFlip 누적 7회 클리어",
-                Points = 50,
-                RequiredCount = 7,
-                CurrentCount = bf,
-                IconSymbol = "👑"
-            });
-
-            // 2. SignalLink
-            list.Add(new AchievementItem
-            {
-                Id = "SL_1",
-                Category = AchievementCategory.SignalLink,
-                CategoryName = "SignalLink",
-                Title = "신호 수신 완료",
-                Description = "SignalLink 첫 번째 회로 연결 성공",
-                Points = 20,
-                RequiredCount = 1,
-                CurrentCount = sl,
-                IconSymbol = "⚡"
-            });
-            list.Add(new AchievementItem
-            {
-                Id = "SL_2",
-                Category = AchievementCategory.SignalLink,
-                CategoryName = "SignalLink",
-                Title = "패킷 라우터",
-                Description = "SignalLink 누적 3회 클리어",
-                Points = 30,
-                RequiredCount = 3,
-                CurrentCount = sl,
-                IconSymbol = "📡"
-            });
-            list.Add(new AchievementItem
-            {
-                Id = "SL_3",
-                Category = AchievementCategory.SignalLink,
-                CategoryName = "SignalLink",
-                Title = "광섬유 회로망",
-                Description = "SignalLink 누적 7회 클리어",
-                Points = 50,
-                RequiredCount = 7,
-                CurrentCount = sl,
-                IconSymbol = "🌐"
-            });
-
-            // 3. MysteryTime
-            list.Add(new AchievementItem
-            {
-                Id = "MT_1",
-                Category = AchievementCategory.MysteryTime,
-                CategoryName = "MysteryTime",
-                Title = "사건 파일 개봉",
-                Description = "MysteryTime 첫 번째 사건 해결",
-                Points = 20,
-                RequiredCount = 1,
-                CurrentCount = mt,
-                IconSymbol = "🔍"
-            });
-            list.Add(new AchievementItem
-            {
-                Id = "MT_2",
-                Category = AchievementCategory.MysteryTime,
-                CategoryName = "MysteryTime",
-                Title = "타임라인 수사관",
-                Description = "MysteryTime 누적 3회 사건 해결",
-                Points = 30,
-                RequiredCount = 3,
-                CurrentCount = mt,
-                IconSymbol = "🕵️"
-            });
-            list.Add(new AchievementItem
-            {
-                Id = "MT_3",
-                Category = AchievementCategory.MysteryTime,
-                CategoryName = "MysteryTime",
-                Title = "명탐정의 직관",
-                Description = "MysteryTime 누적 7회 사건 해결",
-                Points = 50,
-                RequiredCount = 7,
-                CurrentCount = mt,
-                IconSymbol = "🎖️"
-            });
-
-            // 4. AI TREND
+            // 1. AI TREND 업적
             list.Add(new AchievementItem
             {
                 Id = "AT_1",
@@ -1109,49 +992,19 @@ namespace GateHelper.Dashboard
                 IconSymbol = "🚀"
             });
 
-            // 5. Special / All-rounder
-            int anyCount = (bf > 0 ? 1 : 0) + (sl > 0 ? 1 : 0) + (mt > 0 ? 1 : 0) + (at > 0 ? 1 : 0);
-            int gameCount = (bf > 0 ? 1 : 0) + (sl > 0 ? 1 : 0) + (mt > 0 ? 1 : 0);
-
+            // 2. Special 마일스톤
             list.Add(new AchievementItem
             {
                 Id = "SP_1",
                 Category = AchievementCategory.Special,
                 CategoryName = "스페셜",
                 Title = "호기심의 시작",
-                Description = "샌드박스 4대 분야 중 아무거나 1개 이상 달성",
+                Description = "AI 트렌드 관심 프로젝트 찜 1개 이상 달성",
                 Points = 20,
                 RequiredCount = 1,
-                CurrentCount = anyCount,
+                CurrentCount = at >= 1 ? 1 : 0,
                 IconSymbol = "✨"
             });
-            list.Add(new AchievementItem
-            {
-                Id = "SP_2",
-                Category = AchievementCategory.Special,
-                CategoryName = "스페셜",
-                Title = "트리플 플레이어",
-                Description = "미니게임 3종(비트플립, 신호링크, 미스터리) 각 1회 클리어",
-                Points = 50,
-                RequiredCount = 3,
-                CurrentCount = gameCount,
-                IconSymbol = "🎯"
-            });
-            list.Add(new AchievementItem
-            {
-                Id = "SP_3",
-                Category = AchievementCategory.Special,
-                CategoryName = "스페셜",
-                Title = "샌드박스 정복자",
-                Description = "4대 분야(미니게임 3종 + AI 찜) 모두 1개 이상 달성",
-                Points = 50,
-                RequiredCount = 4,
-                CurrentCount = anyCount,
-                IconSymbol = "🏆"
-            });
-
-            // 6. CoreFront (SandBox 6)
-            list.AddRange(GetCoreFrontAchievements());
 
             return list;
         }
@@ -1181,40 +1034,40 @@ namespace GateHelper.Dashboard
                 TotalCount = achs.Count
             };
 
-            // 5단계 티어 분류
-            if (totalEarned >= 450)
+            // 5단계 티어 분류 (AI Trend 기준)
+            if (totalEarned >= 100)
             {
                 info.TierLevel = 5;
-                info.TierName = "★ Tier 5: Gate Mastermind";
-                info.TierTitle = "샌드박스의 모든 규칙을 정복한 최고 권위자";
+                info.TierName = "★ Tier 5: AI Tech Lead";
+                info.TierTitle = "글로벌 AI 동향과 기술 인텔리전스를 완벽히 정복한 리더";
                 info.AccentColor = Color.FromArgb(186, 85, 211); // Orchid Purple
             }
-            else if (totalEarned >= 300)
+            else if (totalEarned >= 70)
             {
                 info.TierLevel = 4;
-                info.TierName = "★ Tier 4: Cyber Architect";
-                info.TierTitle = "시스템 아키텍처와 논리를 자유자재로 다루는 설계자";
+                info.TierName = "★ Tier 4: Insight Hunter";
+                info.TierTitle = "최신 AI 기술과 오픈소스를 날카롭게 분석하는 큐레이터";
                 info.AccentColor = Color.FromArgb(0, 220, 255); // Cyan Neon
             }
-            else if (totalEarned >= 180)
+            else if (totalEarned >= 40)
             {
                 info.TierLevel = 3;
-                info.TierName = "★ Tier 3: Logic Breaker";
-                info.TierTitle = "복잡한 문제의 해답을 찾아내는 숙련된 요원";
+                info.TierName = "★ Tier 3: Tech Explorer";
+                info.TierTitle = "다양한 AI 프로젝트를 탐색하며 지식을 축적하는 요원";
                 info.AccentColor = Color.FromArgb(255, 215, 0); // Gold
             }
-            else if (totalEarned >= 80)
+            else if (totalEarned >= 20)
             {
                 info.TierLevel = 2;
-                info.TierName = "★ Tier 2: Code Explorer";
-                info.TierTitle = "시스템 곳곳의 숨겨진 기능을 탐색하는 탐험가";
+                info.TierName = "★ Tier 2: Trend Reader";
+                info.TierTitle = "AI 동향의 첫 페이지를 열어젖힌 독자";
                 info.AccentColor = Color.FromArgb(192, 192, 210); // Silver
             }
             else
             {
                 info.TierLevel = 1;
                 info.TierName = "★ Tier 1: Novice";
-                info.TierTitle = "샌드박스의 문을 두드린 호기심 많은 입문자";
+                info.TierTitle = "AI Trend의 문을 두드린 입문자";
                 info.AccentColor = Color.FromArgb(205, 127, 50); // Bronze
             }
 
@@ -1225,235 +1078,16 @@ namespace GateHelper.Dashboard
         {
             var result = new List<CategoryTierInfo>();
 
-            int bf = Stats.BitFlipWins;
-            int sl = Stats.SignalLinkWins;
-            int mt = Stats.MysterySolves;
             int at = GetAiTrendScrapCount();
-
-            result.Add(EvaluateCategoryTier(AchievementCategory.BitFlip, "BitFlip", bf,
-                new[] { "미입문", "Lv.1 비트 연산자", "Lv.2 바이트 조작자", "Lv.3 게이트스미스", "Lv.4 퀀텀 마스터" }));
-
-            result.Add(EvaluateCategoryTier(AchievementCategory.SignalLink, "SignalLink", sl,
-                new[] { "미입문", "Lv.1 와이어 스플라이서", "Lv.2 패킷 라우터", "Lv.3 서킷 위버", "Lv.4 제로 레이턴시" }));
-
-            result.Add(EvaluateCategoryTier(AchievementCategory.MysteryTime, "MysteryTime", mt,
-                new[] { "미입문", "Lv.1 견습 수사관", "Lv.2 팩트 체커", "Lv.3 타임 프로파일러", "Lv.4 패러독스 솔버" }));
-
             result.Add(EvaluateCategoryTier(AchievementCategory.AiTrend, "AI TREND", at,
                 new[] { "미입문", "Lv.1 테크 리더", "Lv.2 큐레이터", "Lv.3 인사이트 헌터", "Lv.4 퓨처리스트" }));
-
-            int cf = Stats.CoreFrontWins;
-            result.Add(EvaluateCategoryTier(AchievementCategory.CoreFront, "CoreFront", cf,
-                new[] { "미입문", "Lv.1 현장 오퍼레이터", "Lv.2 전선 전략가", "Lv.3 연합 사령관", "Lv.4 코어 마스터마인드" }));
 
             return result;
         }
 
         public static List<AchievementItem> GetCoreFrontAchievements()
         {
-            var list = new List<AchievementItem>();
-            int cfWins = Stats.CoreFrontWins;
-            var unlocked = Stats.CoreFrontUnlockedAchievements ?? new List<string>();
-
-            bool IsDone(string id) => unlocked.Contains(id);
-
-            // 1. [작전 개시] (쉬움)
-            list.Add(new AchievementItem
-            {
-                Id = "CF_FIRST_WIN",
-                Category = AchievementCategory.CoreFront,
-                CategoryName = "CoreFront",
-                Title = "작전 개시",
-                Description = "Core Front 첫 번째 작전 승리 달성",
-                Points = 20,
-                RequiredCount = 1,
-                CurrentCount = Math.Min(1, cfWins),
-                IconSymbol = "🚩"
-            });
-
-            // 2. [전선의 사령관] (보통)
-            list.Add(new AchievementItem
-            {
-                Id = "CF_VETERAN",
-                Category = AchievementCategory.CoreFront,
-                CategoryName = "CoreFront",
-                Title = "전선의 사령관",
-                Description = "Core Front 누적 5회 승리 달성",
-                Points = 40,
-                RequiredCount = 5,
-                CurrentCount = cfWins,
-                IconSymbol = "🎖️"
-            });
-
-            // 3. [작전 사후 강평] (쉬움) - 유저 지정
-            list.Add(new AchievementItem
-            {
-                Id = "CF_REPLAY_FIRST",
-                Category = AchievementCategory.CoreFront,
-                CategoryName = "CoreFront",
-                Title = "작전 사후 강평",
-                Description = "게임 종료 후 시네마틱 리플레이 뷰어를 최초 1회 재생",
-                Points = 20,
-                RequiredCount = 1,
-                CurrentCount = IsDone("CF_REPLAY_FIRST") ? 1 : 0,
-                IconSymbol = "🎬"
-            });
-
-            // 4. [보병의 돌격] (어려움) - 유저 지정
-            list.Add(new AchievementItem
-            {
-                Id = "CF_ONLY_INFANTRY",
-                Category = AchievementCategory.CoreFront,
-                CategoryName = "CoreFront",
-                Title = "보병의 돌격",
-                Description = "보병(Vanguard) 외 유닛을 생산하지 않고 승리",
-                Points = 50,
-                RequiredCount = 1,
-                CurrentCount = IsDone("CF_ONLY_INFANTRY") ? 1 : 0,
-                IconSymbol = "👥"
-            });
-
-            // 5. [무정전 작전] (어려움) - 유저 지정
-            list.Add(new AchievementItem
-            {
-                Id = "CF_NO_POWERPLANT",
-                Category = AchievementCategory.CoreFront,
-                CategoryName = "CoreFront",
-                Title = "무정전 작전",
-                Description = "게임 진행 중 발전소를 추가 건설하지 않고 승리",
-                Points = 50,
-                RequiredCount = 1,
-                CurrentCount = IsDone("CF_NO_POWERPLANT") ? 1 : 0,
-                IconSymbol = "⚡"
-            });
-
-            // 6. [공세 일변도] (어려움) - 유저 지정
-            list.Add(new AchievementItem
-            {
-                Id = "CF_NO_TURRET",
-                Category = AchievementCategory.CoreFront,
-                CategoryName = "CoreFront",
-                Title = "공세 일변도",
-                Description = "방어 포탑(Turret)을 건설하지 않고 승리",
-                Points = 50,
-                RequiredCount = 1,
-                CurrentCount = IsDone("CF_NO_TURRET") ? 1 : 0,
-                IconSymbol = "⚔️"
-            });
-
-            // 7. [순수 군략] (어려움) - 유저 지정
-            list.Add(new AchievementItem
-            {
-                Id = "CF_NO_UNIT_CARDS",
-                Category = AchievementCategory.CoreFront,
-                CategoryName = "CoreFront",
-                Title = "순수 군략",
-                Description = "유닛 증원/버프 카드를 선택하지 않고 승리",
-                Points = 45,
-                RequiredCount = 1,
-                CurrentCount = IsDone("CF_NO_UNIT_CARDS") ? 1 : 0,
-                IconSymbol = "📜"
-            });
-
-            // 8. [천문학적 군자금] (매우 어려움) - 유저 지정
-            list.Add(new AchievementItem
-            {
-                Id = "CF_GOLD_600",
-                Category = AchievementCategory.CoreFront,
-                CategoryName = "CoreFront",
-                Title = "천문학적 군자금",
-                Description = "단일 작전에서 누적 총 600G 이상의 크레딧 획득",
-                Points = 60,
-                RequiredCount = 1,
-                CurrentCount = IsDone("CF_GOLD_600") ? 1 : 0,
-                IconSymbol = "💰"
-            });
-
-            // 9. [피말리는 지구전] (어려움) - 유저 지정
-            list.Add(new AchievementItem
-            {
-                Id = "CF_TIME_10MIN",
-                Category = AchievementCategory.CoreFront,
-                CategoryName = "CoreFront",
-                Title = "피말리는 지구전",
-                Description = "작전 소요 시간 10분(600초)을 초과한 사투 끝에 승리",
-                Points = 50,
-                RequiredCount = 1,
-                CurrentCount = IsDone("CF_TIME_10MIN") ? 1 : 0,
-                IconSymbol = "⏱️"
-            });
-
-            // 10. [최전선 교두보] (보통)
-            list.Add(new AchievementItem
-            {
-                Id = "CF_FORWARD_BASE",
-                Category = AchievementCategory.CoreFront,
-                CategoryName = "CoreFront",
-                Title = "최전선 교두보",
-                Description = "아군 전진 공장(Factory)의 전방 교두보에서 유닛 급파(스폰)",
-                Points = 30,
-                RequiredCount = 1,
-                CurrentCount = IsDone("CF_FORWARD_BASE") ? 1 : 0,
-                IconSymbol = "🏭"
-            });
-
-            // 11. [10열 총력전] (보통~어려움)
-            list.Add(new AchievementItem
-            {
-                Id = "CF_HUGE_TOTAL_WAR",
-                Category = AchievementCategory.CoreFront,
-                CategoryName = "CoreFront",
-                Title = "10열 총력전",
-                Description = "초대형 전장(20×10 Huge 맵)에서 승리",
-                Points = 40,
-                RequiredCount = 1,
-                CurrentCount = IsDone("CF_HUGE_TOTAL_WAR") ? 1 : 0,
-                IconSymbol = "🌐"
-            });
-
-            // 12. [난공불락의 코어] (어려움)
-            list.Add(new AchievementItem
-            {
-                Id = "CF_FLAWLESS_CORE",
-                Category = AchievementCategory.CoreFront,
-                CategoryName = "CoreFront",
-                Title = "난공불락의 코어",
-                Description = "아군 코어 피해 없이(25/25 완벽 방어) 승리",
-                Points = 45,
-                RequiredCount = 1,
-                CurrentCount = IsDone("CF_FLAWLESS_CORE") ? 1 : 0,
-                IconSymbol = "🛡️"
-            });
-
-            // 13. [8턴 전격전] (어려움)
-            list.Add(new AchievementItem
-            {
-                Id = "CF_BLITZKRIEG",
-                Category = AchievementCategory.CoreFront,
-                CategoryName = "CoreFront",
-                Title = "8턴 전격전",
-                Description = "8턴 이내에 적 메인프레임 코어를 함락하고 승리",
-                Points = 45,
-                RequiredCount = 1,
-                CurrentCount = IsDone("CF_BLITZKRIEG") ? 1 : 0,
-                IconSymbol = "⚡"
-            });
-
-            // 14. [궤도 폭격 승인] (보통)
-            list.Add(new AchievementItem
-            {
-                Id = "CF_TACTICAL_STRIKE",
-                Category = AchievementCategory.CoreFront,
-                CategoryName = "CoreFront",
-                Title = "궤도 폭격 승인",
-                Description = "전술 스킬 '궤도 폭격'으로 적 건물 또는 서버 랙 완파",
-                Points = 30,
-                RequiredCount = 1,
-                CurrentCount = IsDone("CF_TACTICAL_STRIKE") ? 1 : 0,
-                IconSymbol = "☄️"
-            });
-
-            return list;
+            return new List<AchievementItem>();
         }
 
         private static CategoryTierInfo EvaluateCategoryTier(AchievementCategory cat, string name, int count, string[] rankNames)

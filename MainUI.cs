@@ -72,8 +72,8 @@ namespace GateHelper
         // [WorkLog] 관리용
         private WorkLogForm _workLogForm;
 
-        // [SandBox] 관리용
-        private SandBox _sandbox = null;
+        // [AI Trend] 관리용
+        private GateHelper.AiTrend.AiTrendForm _aiTrendForm = null;
 
         // [Dashboard] 관리용
         private DashboardForm _dashboardForm = null;
@@ -1460,18 +1460,18 @@ namespace GateHelper
             }
         }
 
-        private void btnSandBox_Click(object sender, EventArgs e)
+        private void btnAiTrend_Click(object sender, EventArgs e)
         {
             // 창이 없거나 닫혀서 메모리에서 해제된 경우 새로 생성
-            if (_sandbox == null || _sandbox.IsDisposed)
+            if (_aiTrendForm == null || _aiTrendForm.IsDisposed)
             {
-                _sandbox = new SandBox();
-                _sandbox.Show();
+                _aiTrendForm = new GateHelper.AiTrend.AiTrendForm();
+                _aiTrendForm.Show();
             }
             else
             {
                 // 이미 떠 있다면 앞으로 가져오기
-                _sandbox.BringToFront();
+                _aiTrendForm.BringToFront();
             }
         }
 

@@ -3,7 +3,7 @@
 이 문서는 Antigravity Agent가 모든 대화 세션에서 프로젝트의 핵심 규칙과 맥락을 100% 손실 없이(24KB 한도 내 초경량 유지) 파악하도록 설계된 최상위 규칙 문서입니다.
 - **폴더별 세부 아키텍처 규칙**: 해당 폴더 작업 시 자동으로 추가 로드됩니다:
   - 📋 [WorkLog/AGENTS.md](file:///c:/Users/LeeJH/source/repos/Leejh7830/GateHelper/WorkLog/AGENTS.md) — WorkLog Studio UI 좌표, 데이터 호환성 및 기능 수칙
-  - 🎮 [SandBox/AGENTS.md](file:///c:/Users/LeeJH/source/repos/Leejh7830/GateHelper/SandBox/AGENTS.md) — SandBox 7대 게임/시뮬레이션 GDI+ 렌더링 및 밸런스 수칙
+  - 🤖 [AiTrend/AGENTS.md](file:///c:/Users/LeeJH/source/repos/Leejh7830/GateHelper/AiTrend/AGENTS.md) — AI Trend & Daily Briefing 뷰어 및 백그라운드 프리로더 수칙
 - **과거 상세 개발 일지 아카이브**: [HISTORY.md](file:///c:/Users/LeeJH/source/repos/Leejh7830/GateHelper/.agents/HISTORY.md)에 안전하게 보존되어 있습니다.
 
 ---
@@ -82,13 +82,11 @@
 
 ---
 
-## 📊 4. 주력 모듈 현황 요약 (최종 업데이트: 2026-11-08)
+## 📊 4. 주력 모듈 현황 요약 (최종 업데이트: 2026-11-26)
 
 | 구분 | 모듈명 | 상태 | 핵심 아키텍처 요약 (세부 내역은 폴더별 `AGENTS.md` 참조) |
 | :---: | :--- | :---: | :--- |
 | **실무 주력** | **WorkLog Studio** | **고도화 완료** | • 마스터-디테일 스튜디오(스플리터 560px), 딥 줌 캡처 뷰어(`Ctrl+V`/드래그앤드롭/팝아웃 독립 비트맵).<br>• 좌측 목록 줌 버튼 우상단 고정, 트렌디 라운드 칩 뱃지 및 포커스 글로우 타이틀 박스.<br>• 한글 가독성 강화 본문 14pt 승격, 1열 뱃지(`X=1`)·2열 컨트롤(`X=75`) 픽셀 퍼펙트 정렬, 구버전 `WorkLog.json` 100% 하위 호환. |
-| **SandBox 1** | **비트 플립 (BitFlip)** | **100% 완료** | • 3×3~6×6 맵 선택, 6대 기믹, GF(2) 가우스 소거법 AI 힌트(`H`), 70ms 스내피 플립, 유휴 CPU 0%. |
-| **SandBox 2** | **시그널 링크 (SignalLink)** | **100% 완료** | • Bresenham 고속 드래그 보간, 10×10 스텔스 암기 모드, Warnsdorff + D4 대칭 미로 생성기. |
-| **SandBox 3~5** | **Mystery / AiTrend / ServerTycoon** | **안정 가동** | • 방탈출 퍼즐 / AI 트렌드 뷰어 / 서버실 경영 및 업비트 스타일 바이트코인(BYT) 투자 대시보드. |
-| **SandBox 6** | **데이터 플립 (Core Front)** | **초대형 완성** | • 5대 전장 테마, 6대 건물/유닛, 적응형 AI 페르소나(Rush/Siege/Tech), 시네마틱 리플레이 뷰어. |
-| **SandBox 7** | **포켓 팜 & 다이너 (PocketFarm)** | **100% 완료** | • 농장·낚시·목축·식당 4대 탭, 동적 기후, 10대 업적, 일일 의뢰, VIP 평론가, 5대 분야 트리형 연구소. |
+| **실무 주력** | **LogValidator** | **안정 가동** | • 대용량 통신 로그 검증 및 시나리오 테스트 툴. |
+| **실무 주력** | **ExcelAnalyzer** | **안정 가동** | • 스마트 엑셀 데이터 분석 및 리포팅. |
+| **AI 정보** | **AI Trend & Daily Briefing** | **독립 승격 완료** | • SandBox에서 독립 분리 승격 완료.<br>• GitHub/HackerNews 글로벌 트렌드 수집 + Gemini 실시간 한국어 요약/실무 팁 브리핑.<br>• 백그라운드 프리로딩 인터락 및 다이렉트 단독 폼(`AiTrendForm`) 구동, 자체 API Key 설정 내장. |
