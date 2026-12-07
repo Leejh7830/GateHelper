@@ -69,4 +69,12 @@
 - **증상**: 리얼타임 차트 등에서 모든 샘플 값이 동일하거나 0일 때 `(val - minVal) / (maxVal - minVal)` 계산에서 분모가 0이 되어 `NaN`이나 무한대(`Infinity`) 좌표가 생성되고 GDI+ `DrawCurve`/`DrawLine`에서 `OverflowException` 또는 렌더링 먹통 발생.
 - **해결 공식**: `float range = Math.Max(0.001f, maxVal - minVal);`와 같이 최소 보정값을 두어 0 나눗셈을 원천 방어할 것.
 
+---
+
+### 11. `MaterialSkin.2`의 `MaterialButton`에 연결한 `Paint` 이벤트가 호출되지 않는 함정
+- **증상**: `MaterialButton`의 `Paint` 이벤트에 커스텀 테두리/글로우 그리기 핸들러를 연결해도 화면에 아무것도 그려지지 않음.
+- **원인**: `MaterialSkin.2`의 `MaterialButton.OnPaint`는 `base.OnPaint(pevent)`를 호출하지 않고 자체 렌더링으로 종료하므로 외부 `Paint` 이벤트 구독자가 실행되지 않음.
+- **해결 공식**: `MaterialButton` 주변에 강조 테두리/네온 글로우를 그릴 때는 버튼 자신이 아니라 **부모 컨테이너(`GroupBox`/`Panel`)의 `Paint` 이벤트**에서 `button.Bounds` 외곽(`Inflate`)에 그릴 것.
+
+
 

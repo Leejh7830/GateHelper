@@ -7,45 +7,43 @@ namespace GateHelper
     {
         public enum Preset { None, A, B }
 
-        // µå¶óÀÌ¹ö Ã¼Å© ¾øÀÌ config °ª¸¸ È®ÀÎ
+        /// <summary>
+        /// í†µí•© ê³„ì • ì €ì¥ì†Œ(ServerCredentialManager)ì—ì„œ í”„ë¦¬ì…‹ A/Bë¥¼ ì½ì–´ ì ìš©í•©ë‹ˆë‹¤.
+        /// silent == trueì¸ ê²½ìš°(ì´ˆê¸° ìë™ ì ìš© ë“±) ë¯¸ì„¤ì •ì´ì–´ë„ íŒì—… ì•Œë¦¼ì„ ë„ìš°ì§€ ì•ŠìŠµë‹ˆë‹¤.
+        /// </summary>
         public static bool TryApplyPreset(
-            Config config,
             Preset preset,
             Control btnA,
             Control btnB,
             out string gateId,
-            out string gatePw)
+            out string gatePw,
+            bool silent = false)
         {
             gateId = null;
             gatePw = null;
 
-            if (config == null)
-            {
-                MessageBox.Show("config °ªÀÌ ¾ø½À´Ï´Ù.", "¾Ë¸²", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return false;
-            }
+            var entry = ServerCredentialManager.GetPreset(preset, decryptPassword: true);
+            string id = entry?.UserId;
+            string pw = entry?.Password;
 
-            string id = preset == Preset.A ? config.GateID_A : config.GateID_B;
-            string pw = preset == Preset.A ? config.GatePW_A : config.GatePW_B;
-
-            // A´Â ÇÊ¼ö: °ªÀÌ ¾øÀ¸¸é ¾È³»
-            if (preset == Preset.A && (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(pw)))
+            if (string.IsNullOrWhiteSpace(id) || string.IsNullOrEmpty(pw))
             {
-                MessageBox.Show("Preset A°¡ ¼³Á¤µÇÁö ¾Ê¾Ò½À´Ï´Ù. ¼³Á¤¿¡¼­ ID/PW¸¦ ÀÔ·ÂÇØ ÁÖ¼¼¿ä.", "¾Ë¸²", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return false;
-            }
-
-            // B´Â ¼±ÅÃ: °ªÀÌ ¾øÀ¸¸é ¾È³»
-            if (preset == Preset.B && (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(pw)))
-            {
-                MessageBox.Show("Preset BÀÇ ID/PW°¡ ¼³Á¤µÇ¾î ÀÖÁö ¾Ê½À´Ï´Ù.", "¾Ë¸²", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                if (!silent)
+                {
+                    string presetLabel = preset == Preset.A ? "Preset A" : "Preset B";
+                    MessageBox.Show(
+                        $"{presetLabel}ì˜ ID/PWê°€ ì„¤ì •ë˜ì–´ ìˆì§€ ì•ŠìŠµë‹ˆë‹¤.\n[ê³„ì • ê´€ë¦¬] ë²„íŠ¼ì—ì„œ ID/PWë¥¼ ì…ë ¥í•´ ì£¼ì„¸ìš”.",
+                        "ì•Œë¦¼",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                }
                 return false;
             }
 
             gateId = id;
             gatePw = pw;
 
-            // UI °»½ÅÀº Util_Control¿¡ À§ÀÓ
+            // UI ê°±ì‹ ì€ Util_Controlì— ìœ„ì„
             Util_Control.ApplyPresetSelection(btnA, btnB, preset == Preset.A, preset == Preset.B);
 
             LogMessage($"GateID/PW {preset} set.", Level.Info);

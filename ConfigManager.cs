@@ -71,16 +71,6 @@ namespace GateHelper
     <!-- 자동로그인 및 팝업제어용 GATEONE ID/PW -->
     <add key=""GateUserID"" value="""" />
     <add key=""GateUserPW"" value="""" />
-    
-    <!-- VM접속용 ID/PW Preset A -->
-    <add key=""GateName_A"" value="""" />
-    <add key=""GateID_A"" value="""" />
-    <add key=""GatePW_A"" value="""" />
-
-    <!-- VM접속용 ID/PW Preset B (선택) -->
-    <add key=""GateName_B"" value="""" />
-    <add key=""GateID_B"" value="""" />
-    <add key=""GatePW_B"" value="""" />
         
     <!-- Favorite 해당 값으로 검색 -->
     <add key=""Favorite1"" value=""Fav1"" />
@@ -179,9 +169,6 @@ namespace GateHelper
                 if (string.IsNullOrEmpty(config.AppSettings.Settings["EnportalURL"]?.Value)) missingFields.AppendLine("EnportalURL");
                 if (string.IsNullOrEmpty(config.AppSettings.Settings["GateUserID"]?.Value)) missingFields.AppendLine("GateUserID");
                 if (string.IsNullOrEmpty(config.AppSettings.Settings["GateUserPW"]?.Value)) missingFields.AppendLine("GateUserPW");
-                if (string.IsNullOrEmpty(config.AppSettings.Settings["GateName_A"]?.Value)) missingFields.AppendLine("GateName_A");
-                if (string.IsNullOrEmpty(config.AppSettings.Settings["GateID_A"]?.Value)) missingFields.AppendLine("GateID_A");
-                if (string.IsNullOrEmpty(config.AppSettings.Settings["GatePW_A"]?.Value)) missingFields.AppendLine("GatePW_A");
                 if (string.IsNullOrEmpty(config.AppSettings.Settings["ChromePath"]?.Value)) missingFields.AppendLine("ChromePath");
 
                 if (missingFields.Length > 0)

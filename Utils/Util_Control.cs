@@ -1,5 +1,7 @@
+using MaterialSkin.Controls;
 using OpenQA.Selenium;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Threading;
 using System.Windows.Forms;
 using static GateHelper.Util_Element;
@@ -126,28 +128,84 @@ namespace GateHelper
             }
         }
 
+        private static readonly Pen _presetNeonGlowPen = new Pen(Color.FromArgb(95, 0, 230, 118), 5f);
+        private static readonly Pen _presetNeonCorePen = new Pen(Color.FromArgb(0, 230, 118), 2f);
+        private static readonly Pen _presetDividerPen = new Pen(Color.FromArgb(110, 115, 125), 1f);
+        private static Control _selectedPresetButton;
+        private static int _presetDividerX = -1;
+
+        public static void ConfigurePresetGroupDivider(Control parentContainer, int dividerX)
+        {
+            if (parentContainer == null) return;
+            _presetDividerX = dividerX;
+            parentContainer.Paint -= PresetContainer_Paint;
+            parentContainer.Paint += PresetContainer_Paint;
+            parentContainer.Invalidate();
+        }
+
         public static void ApplyPresetSelection(Control btnA, Control btnB, bool isASelected, bool isBSelected)
         {
+            _selectedPresetButton = isASelected ? btnA : (isBSelected ? btnB : null);
+
+            ApplySinglePresetStyle(btnA, isASelected);
+            ApplySinglePresetStyle(btnB, isBSelected);
+
+            // MaterialButton은 OnPaint에서 base.OnPaint를 호출하지 않으므로 부모 컨테이너(GroupBox)에서 외부 네온 테두리를 그립니다.
+            var parent = btnA?.Parent ?? btnB?.Parent;
+            if (parent != null)
+            {
+                parent.Paint -= PresetContainer_Paint;
+                parent.Paint += PresetContainer_Paint;
+                parent.Invalidate();
+            }
+        }
+
+        private static void ApplySinglePresetStyle(Control btn, bool isSelected)
+        {
+            if (btn == null) return;
+
             try
             {
-                btnA.Enabled = true;
-                btnB.Enabled = true;
-                btnA.BackColor = SystemColors.Control;
-                btnB.BackColor = SystemColors.Control;
-                btnA.ForeColor = SystemColors.ControlText;
-                btnB.ForeColor = SystemColors.ControlText;
+                btn.Enabled = true;
+
+                if (btn is MaterialButton mb)
+                {
+                    mb.Type = isSelected
+                        ? MaterialButton.MaterialButtonType.Contained
+                        : MaterialButton.MaterialButtonType.Outlined;
+                }
+                else
+                {
+                    btn.BackColor = isSelected ? ColorTranslator.FromHtml("#2E7D32") : SystemColors.Control;
+                    btn.ForeColor = isSelected ? Color.White : SystemColors.ControlText;
+                }
+
+                btn.Invalidate();
             }
             catch { }
+        }
 
-            if (isASelected)
+        private static void PresetContainer_Paint(object sender, PaintEventArgs e)
+        {
+            if (!(sender is Control container)) return;
+
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+
+            // 1. 프리셋 버튼과 계정 관리 버튼 사이 세로 구분선
+            if (_presetDividerX > 0)
             {
-                try { btnA.BackColor = ColorTranslator.FromHtml("#4CAF50"); btnA.ForeColor = Color.White; } catch { }
-                btnA.Enabled = false;
+                e.Graphics.DrawLine(_presetDividerPen, _presetDividerX, 22, _presetDividerX, container.Height - 15);
             }
-            else if (isBSelected)
+
+            // 2. 선택된 프리셋 버튼 외곽 초록색 네온 글로우 테두리 (#00E676)
+            if (_selectedPresetButton != null && _selectedPresetButton.Parent == container && _selectedPresetButton.Visible)
             {
-                try { btnB.BackColor = ColorTranslator.FromHtml("#4CAF50"); btnB.ForeColor = Color.White; } catch { }
-                btnB.Enabled = false;
+                var r = _selectedPresetButton.Bounds;
+                var glowRect = new Rectangle(r.X - 2, r.Y - 2, r.Width + 3, r.Height + 3);
+                var coreRect = new Rectangle(r.X - 1, r.Y - 1, r.Width + 1, r.Height + 1);
+
+                e.Graphics.DrawRectangle(_presetNeonGlowPen, glowRect);
+                e.Graphics.DrawRectangle(_presetNeonCorePen, coreRect);
             }
         }
     }

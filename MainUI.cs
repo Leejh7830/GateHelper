@@ -97,6 +97,8 @@ namespace GateHelper
 
 
         private enum PresetSelection { None, A, B }
+        private PresetManager.Preset _currentPreset = PresetManager.Preset.None;
+        private Button _btnManageAccounts;
 
         public MainUI()
         {
@@ -108,6 +110,27 @@ namespace GateHelper
             LogMessage("========== Initialize ==========", Level.Info);
             DashboardManager.Initialize();
             InitializeComponent();
+
+            // [통합 계정 관리] 프리셋 A/B(X=14, 122)와 세로 구분선(X=234)을 두고 우측(X=246)에 독립 스타일로 배치
+            BtnPreset1.Location = new Point(14, 23);
+            BtnPreset2.Location = new Point(122, 23);
+
+            _btnManageAccounts = new Button
+            {
+                Name = "BtnManageAccounts",
+                Text = "⚙ 계정 관리",
+                Location = new Point(246, 23),
+                Size = new Size(97, 40),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("맑은 고딕", 8.8F, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                TabIndex = 16
+            };
+            _btnManageAccounts.FlatAppearance.BorderSize = 1;
+            _btnManageAccounts.Click += BtnManageAccounts_Click;
+            GroupPreset1.Controls.Add(_btnManageAccounts);
+            Util_Control.ConfigurePresetGroupDivider(GroupPreset1, 234);
+            ApplyManageAccountsButtonTheme(true);
 
             _config = configManager.LoadedConfig;
 
@@ -129,12 +152,24 @@ namespace GateHelper
                 contextMenuStrip.Items.Add(new ToolStripMenuItem("Favorite", null, MenuItem2_Favorite_Click));
             }
 
+            // 서버별 전용 ID/PW 설정 우클릭 메뉴 추가
+            if (!contextMenuStrip.Items.ContainsKey("MenuItem3_Credential"))
+            {
+                contextMenuStrip.Items.Add(new ToolStripSeparator());
+                var credMenuItem = new ToolStripMenuItem("전용 ID/PW 설정", null, MenuItem3_Credential_Click)
+                {
+                    Name = "MenuItem3_Credential"
+                };
+                contextMenuStrip.Items.Add(credMenuItem);
+            }
+
             // 실제 표시되는 메뉴 인스턴스에 테마 적용
             _themeManager = new ThemeManager(materialSkinManager, OlvServerList.ContextMenuStrip);
             _themeManager.ApplyContextMenuStripTheme(OlvServerList.ContextMenuStrip);
             materialSkinManager.ThemeChanged += (sender) => 
             {
                 _themeManager.ApplyContextMenuStripTheme(OlvServerList.ContextMenuStrip);
+                ApplyManageAccountsButtonTheme(materialSkinManager.Theme == MaterialSkinManager.Themes.DARK);
                 // MaterialSkin이 테마 변경 시 모든 컨트롤의 색상을 덮어씌우므로, 타이틀 바용 라벨들은 원상복구합니다.
                 lblVersion.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
                 LblResetUI.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
@@ -363,10 +398,11 @@ namespace GateHelper
                 // 3. 기존 실행 로직 진행
                 BtnReConfig1_Click(sender, e);
 
-                if (PresetManager.TryApplyPreset(_config, PresetManager.Preset.A, BtnPreset1, BtnPreset2, out var id, out var pw))
+                if (PresetManager.TryApplyPreset(PresetManager.Preset.A, BtnPreset1, BtnPreset2, out var id, out var pw, silent: true))
                 {
                     GateID = id;
                     GatePW = pw;
+                    _currentPreset = PresetManager.Preset.A;
                 }
 
                 // --- 새 로직: Start 클릭 시 (옵션에 따라) 평문 비밀번호 자동 암호화 시도 ---
@@ -712,9 +748,11 @@ namespace GateHelper
                     BtnFav2.Text = string.IsNullOrEmpty(_config.Fav2) ? "Fav2" : _config.Fav2;
                     BtnFav3.Text = string.IsNullOrEmpty(_config.Fav3) ? "Fav3" : _config.Fav3;
 
-                    // 프리셋 버튼 텍스트 설정
-                    BtnPreset1.Text = string.IsNullOrEmpty(_config.GateName_A) ? "Preset1" : _config.GateName_A;
-                    BtnPreset2.Text = string.IsNullOrEmpty(_config.GateName_B) ? "Preset2" : _config.GateName_B;
+                    // 기존 settings.config 프리셋이 있으면 통합 저장소로 1회 자동 이관
+                    ServerCredentialManager.MigrateFromLegacyConfigIfNeeded(_config);
+
+                    // 프리셋 버튼 텍스트 설정 (통합 계정 저장소 기준)
+                    RefreshPresetButtonTexts();
                     
                     // 백그라운드 모니터에 MGMT URL 동적 업데이트
                     _bgMonitor?.UpdateManagementUrl(_config.ManagementUrl);
@@ -999,11 +1037,24 @@ namespace GateHelper
             Util_ImageLoader.EnsureReferenceImagesFolderExists(); // ReferenceImages Folder Check
             Util_ImageLoader.LoadReferenceImages(flowLayoutPanel1); // Images Load
 
-            Util_ServerList.LoadServerDataFromFile(OlvServerList); // ServerData Load
-
-            // [UDP] OBJ 컬럼 이모지 설정
-            IsInUse.AspectGetter = rowObj => "🔍";
+            // [전용 계정] 기존 Use 열을 열쇠(Key) 열로 표시 (UDP 관련 기능 코드는 삭제하지 않고 보존)
+            this.IsInUse.Text = "Key";
+            this.IsInUse.TextAlign = HorizontalAlignment.Center;
             this.IsInUse.Name = "IsInUse";
+            IsInUse.AspectGetter = rowObj =>
+            {
+                if (rowObj is Util_ServerList.ServerInfo si && ServerCredentialManager.HasCredential(si.ServerName))
+                {
+                    return "🔑";
+                }
+                return string.Empty;
+            };
+
+            // [통합 계정 관리] 기존 settings.config 프리셋 1회 자동 이관 및 버튼 텍스트 초기 반영
+            ServerCredentialManager.MigrateFromLegacyConfigIfNeeded(_config);
+            RefreshPresetButtonTexts();
+
+            Util_ServerList.LoadServerDataFromFile(OlvServerList); // ServerData Load
 
             // 버전 텍스트 길이에 맞춰 원복 아이콘(LblResetUI)의 위치를 동적으로 자동 정렬합니다.
             lblVersion.SizeChanged += (s, ev) => 
@@ -1165,6 +1216,36 @@ namespace GateHelper
             }
         }
 
+        private void MenuItem3_Credential_Click(object sender, EventArgs e)
+        {
+            var selectedObject = this.OlvServerList.SelectedObject as Util_ServerList.ServerInfo;
+            if (selectedObject == null || string.IsNullOrWhiteSpace(selectedObject.ServerName))
+            {
+                MessageBox.Show(this, "전용 계정을 설정할 서버를 먼저 선택해 주세요.", "알림", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            ServerCredentialManager.TryGetCredential(selectedObject.ServerName, out string existingId, out string existingPw);
+
+            using (var dlg = new ServerCredentialDialog(selectedObject.ServerName, existingId, existingPw, _themeManager.IsDarkMode))
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+                if (dlg.ResultAction == CredentialDialogAction.Save)
+                {
+                    ServerCredentialManager.SaveCredential(selectedObject.ServerName, dlg.UserId, dlg.Password);
+                    this.OlvServerList.RefreshObject(selectedObject);
+                    LogMessage($"[전용 계정] '{selectedObject.ServerName}' 서버 전용 ID({dlg.UserId})가 저장되었습니다.", Level.Info);
+                }
+                else if (dlg.ResultAction == CredentialDialogAction.Remove)
+                {
+                    ServerCredentialManager.RemoveCredential(selectedObject.ServerName);
+                    this.OlvServerList.RefreshObject(selectedObject);
+                    LogMessage($"[전용 계정] '{selectedObject.ServerName}' 서버 전용 계정이 해제되었습니다.", Level.Info);
+                }
+            }
+        }
+
         private void ObjectListView1_FormatRow(object sender, BrightIdeasSoftware.FormatRowEventArgs e)
         {
             var serverInfo = e.Model as Util_ServerList.ServerInfo;
@@ -1199,21 +1280,104 @@ namespace GateHelper
             Util_ServerList.SaveServerDataToFile(OlvServerList);
         }
 
+        private void ApplyManageAccountsButtonTheme(bool isDark)
+        {
+            if (_btnManageAccounts == null) return;
+            _btnManageAccounts.BackColor = isDark ? Color.FromArgb(58, 61, 68) : Color.FromArgb(232, 236, 242);
+            _btnManageAccounts.ForeColor = isDark ? Color.FromArgb(225, 230, 238) : Color.FromArgb(40, 44, 52);
+            _btnManageAccounts.FlatAppearance.BorderColor = isDark ? Color.FromArgb(95, 100, 110) : Color.FromArgb(185, 192, 204);
+            _btnManageAccounts.FlatAppearance.MouseOverBackColor = isDark ? Color.FromArgb(72, 76, 86) : Color.FromArgb(215, 222, 232);
+        }
+
+        private void RefreshPresetButtonTexts()
+        {
+            var presetA = ServerCredentialManager.GetPreset(PresetManager.Preset.A, decryptPassword: false);
+            var presetB = ServerCredentialManager.GetPreset(PresetManager.Preset.B, decryptPassword: false);
+            BtnPreset1.Text = string.IsNullOrWhiteSpace(presetA?.Name) ? "Preset1" : presetA.Name;
+            BtnPreset2.Text = string.IsNullOrWhiteSpace(presetB?.Name) ? "Preset2" : presetB.Name;
+        }
+
         private void BtnPreset1_Click(object sender, EventArgs e)
         {
-            if (PresetManager.TryApplyPreset(_config, PresetManager.Preset.A, BtnPreset1, BtnPreset2, out var id, out var pw))
+            if (PresetManager.TryApplyPreset(PresetManager.Preset.A, BtnPreset1, BtnPreset2, out var id, out var pw))
             {
                 GateID = id;
                 GatePW = pw;
+                _currentPreset = PresetManager.Preset.A;
             }
         }
 
         private void BtnPreset2_Click(object sender, EventArgs e)
         {
-            if (PresetManager.TryApplyPreset(_config, PresetManager.Preset.B, BtnPreset1, BtnPreset2, out var id, out var pw))
+            if (PresetManager.TryApplyPreset(PresetManager.Preset.B, BtnPreset1, BtnPreset2, out var id, out var pw))
             {
                 GateID = id;
                 GatePW = pw;
+                _currentPreset = PresetManager.Preset.B;
+            }
+        }
+
+        private void BtnManageAccounts_Click(object sender, EventArgs e)
+        {
+            var knownServers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (OlvServerList.Objects != null)
+            {
+                foreach (var obj in OlvServerList.Objects.OfType<Util_ServerList.ServerInfo>())
+                {
+                    if (!string.IsNullOrWhiteSpace(obj.ServerName))
+                        knownServers.Add(obj.ServerName.Trim());
+                }
+            }
+            if (ComboBoxServerList1.Items != null)
+            {
+                foreach (var item in ComboBoxServerList1.Items)
+                {
+                    string s = item?.ToString();
+                    if (!string.IsNullOrWhiteSpace(s))
+                        knownServers.Add(s.Trim());
+                }
+            }
+
+            using (var form = new AccountManagerForm(knownServers, _themeManager.IsDarkMode))
+            {
+                form.ShowDialog(this);
+
+                if (form.PresetsChanged)
+                {
+                    RefreshPresetButtonTexts();
+
+                    if (_currentPreset == PresetManager.Preset.A)
+                    {
+                        var pA = ServerCredentialManager.GetPreset(PresetManager.Preset.A, decryptPassword: true);
+                        GateID = pA.UserId;
+                        GatePW = pA.Password;
+                        if (string.IsNullOrWhiteSpace(GateID) || string.IsNullOrEmpty(GatePW))
+                        {
+                            _currentPreset = PresetManager.Preset.None;
+                            Util_Control.ApplyPresetSelection(BtnPreset1, BtnPreset2, false, false);
+                        }
+                    }
+                    else if (_currentPreset == PresetManager.Preset.B)
+                    {
+                        var pB = ServerCredentialManager.GetPreset(PresetManager.Preset.B, decryptPassword: true);
+                        GateID = pB.UserId;
+                        GatePW = pB.Password;
+                        if (string.IsNullOrWhiteSpace(GateID) || string.IsNullOrEmpty(GatePW))
+                        {
+                            _currentPreset = PresetManager.Preset.None;
+                            Util_Control.ApplyPresetSelection(BtnPreset1, BtnPreset2, false, false);
+                        }
+                    }
+                }
+
+                if (form.CredentialsChanged && OlvServerList.Objects != null)
+                {
+                    var items = OlvServerList.Objects.Cast<object>().ToList();
+                    if (items.Count > 0)
+                    {
+                        OlvServerList.RefreshObjects(items);
+                    }
+                }
             }
         }
 
@@ -1265,9 +1429,15 @@ namespace GateHelper
         {
             if (e.Column != null && e.Column.Name == "IsInUse" && e.Model is Util_ServerList.ServerInfo info)
             {
+                if (ServerCredentialManager.TryGetCredential(info.ServerName, out string keyCredId, out _))
+                {
+                    e.Text = $"전용 계정 사용 중 (ID: {keyCredId})\n우클릭 → '전용 ID/PW 설정'에서 수정/해제";
+                    return;
+                }
+
                 if (string.IsNullOrEmpty(info.LastBroadcastMessage))
                 {
-                    e.Text = "최근 접속 이력 없음";
+                    e.Text = "전용 계정 미설정 (기본 프리셋 사용)";
                     return;
                 }
 
@@ -1326,6 +1496,17 @@ namespace GateHelper
                     e.Text = msg; // 예외 시 원문
                 }
             }
+            else if (e.Column != null && e.Column.Name == "ServerName" && e.Model is Util_ServerList.ServerInfo credInfo)
+            {
+                if (ServerCredentialManager.TryGetCredential(credInfo.ServerName, out string credId, out _))
+                {
+                    e.Text = $"전용 계정 사용 중 (ID: {credId})\n우클릭 → '전용 ID/PW 설정'에서 수정/해제";
+                }
+                else
+                {
+                    e.Text = null;
+                }
+            }
             else
             {
                 e.Text = null; // 툴팁 없음
@@ -1376,8 +1557,28 @@ namespace GateHelper
         {
             try
             {
+                string connectId = GateID;
+                string connectPw = GatePW;
+                if (ServerCredentialManager.TryGetCredential(targetServer, out string customId, out string customPw))
+                {
+                    connectId = customId;
+                    connectPw = customPw;
+                    LogMessage($"[전용 계정] '{targetServer}' 서버에 등록된 전용 ID({connectId})로 접속을 시도합니다.", Level.Info);
+                }
+
+                if (string.IsNullOrWhiteSpace(connectId) || string.IsNullOrEmpty(connectPw))
+                {
+                    MessageBox.Show(
+                        this,
+                        $"'{targetServer}' 서버에 접속할 ID/PW가 설정되어 있지 않습니다.\n[계정 관리]에서 기본 프리셋(A/B)을 설정하거나, 서버 우클릭 → '전용 ID/PW 설정'을 등록해 주세요.",
+                        "계정 미설정",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                    return;
+                }
+
                 StartRdpDetect(targetServer);
-                bool success = await Task.Run(() => Util_Connect.ConnectToServer(_driver, mainHandle, managementHandle, GateID, GatePW, targetServer, OlvServerList, _appSettings.RemoveDuplicates));
+                bool success = await Task.Run(() => Util_Connect.ConnectToServer(_driver, mainHandle, managementHandle, connectId, connectPw, targetServer, OlvServerList, _appSettings.RemoveDuplicates));
                 if (success)
                 {
                     DashboardManager.RecordServerConnect(targetServer);
