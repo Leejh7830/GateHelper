@@ -110,6 +110,7 @@ namespace GateHelper
             LogMessage("========== Initialize ==========", Level.Info);
             DashboardManager.Initialize();
             InitializeComponent();
+            BtnLogValidator.Visible = false;
 
             // [통합 계정 관리] 프리셋 A/B(X=14, 122)와 세로 구분선(X=234)을 두고 우측(X=246)에 독립 스타일로 배치
             BtnPreset1.Location = new Point(14, 23);

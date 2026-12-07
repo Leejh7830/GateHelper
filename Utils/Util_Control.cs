@@ -52,7 +52,10 @@ namespace GateHelper
             }
 
             Control leftPivot = btnDashboard ?? pictureBoxOption;
-            btnLogValidator.Location = new Point(leftPivot.Location.X - btnLogValidator.Width - iconSpacing, pictureBoxOption.Location.Y);
+            if (btnLogValidator != null && btnLogValidator.Visible)
+            {
+                btnLogValidator.Location = new Point(leftPivot.Location.X - btnLogValidator.Width - iconSpacing, pictureBoxOption.Location.Y);
+            }
 
             int quickY = pictureBoxOption.Location.Y - btnQuickConnect.Height - 8;
             btnQuickConnect.Location = new Point(pictureBoxOption.Location.X + pictureBoxOption.Width - btnQuickConnect.Width, quickY);

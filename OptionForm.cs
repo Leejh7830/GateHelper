@@ -66,15 +66,15 @@ namespace GateHelper
                 { CBox_AutoPreloadAiTrend, "프로그램 시작 시 AI 데일리 브리핑(관심 키워드/뉴스/오픈소스)을\n백그라운드에서 순차적으로 미리 분석하여 캐싱합니다." }
             };
 
-            // 설명 라벨을 동적으로 생성하여 폼 하단에 표시
+            // 설명 라벨을 동적으로 생성하여 ComboBox와 SAVE/CANCEL 버튼 사이에 배치
             if (_descriptionLabel == null)
             {
                 _descriptionLabel = new MaterialLabel
                 {
                     AutoSize = false,
-                    Size = new Size(this.ClientSize.Width - 34, 36),
-                    Location = new Point(17, this.ClientSize.Height - 80),
-                    Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom,
+                    Size = new Size(this.ClientSize.Width - 34, 38),
+                    Location = new Point(17, 502),
+                    Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
                     Font = new Font("Roboto", 11F, FontStyle.Regular), // 폰트조절안됨
                     Text = string.Empty
                 };
