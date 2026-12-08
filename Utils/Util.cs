@@ -176,7 +176,7 @@ namespace GateHelper
             string metaNotesPath = GetMetaPath("ReleaseNotes.txt");
             string content =
 @"
-v2.6.0 / 26.12.08 / Test Version
+v2.6.1 / 26.12.08 / Test Version
 - leejh7830@lgespartner.com
 - 비영리 목적으로 제작한 유틸리티입니다.
 
@@ -249,13 +249,14 @@ v2.4.4 / 26.07.27 신규 - Variable Excel 분석 탭 추가
 v2.4.5 / 26.07.29 개선 - UI 화면크기 윈도우 배율에 따라 화면 밖으로 밀려나가는 현상 수정 (화면 원복) / Region 포맷 통일
 v2.4.6 / 26.08.13 개선 - Excel Analyzer 고유/공통 변수 상호 배타 로직 및 우클릭 메뉴, 예외 처리 시각화(X 마크) 적용
 v2.4.7 / 26.09.10 신규 - EncryptCredentialsOnStart 기능 추가 (ID/PW 암호화 안전 저장)
-v2.4.8 / 26.10.07 신규 - SandBox - MysteryTime (Gemini API 기반 바다거북스프 AI 추리 게임) 추가
+v2.4.8 / 26.10.07 신규 - SandBox - MysteryTime (추리 게임) 추가
 v2.5.0 / 26.10.15 신규 - SandBox - AI TREND (GitHub 실시간 급상승 및 Gemini 한국어 심층 요약 분석기) 추가 및 안정화
-v2.5.1 / 26.10.18 개선 - AI TREND 5대 핵심 뉴스(IT/세계경제/국내경제/스포츠/E스포츠) 확장 및 사용자 관심 키워드 추가/관리 기능 구축, 2단계 점진적 초고속 렌더링(0.8초)
-v2.5.2 / 26.10.18 신규 - AI TREND 초경량 카드뉴스 퀵 뷰어(단축키 및 이전/다음 내비게이션), Gemini 3단 AI 심층 스토리 브리핑(DetailStory) 및 스크랩 실시간 동기화
+v2.5.1 / 26.10.18 개선 - AI TREND 5대 핵심 뉴스(IT/세계경제/국내경제/스포츠/E스포츠) 확장 및 사용자 관심 키워드 추가/관리 기능 구축, 2단계 점진적 초고속 렌더링
 v2.5.3 / 26.10.19 신규 - GateHelper Analytics & System Dashboard (_meta/dashboard 별도 관리, 실시간 리소스 모니터リング, 총 가동시간/접속통계, 샌드박스 업적 전당, 최근 에러 로그 타임라인)
-v2.5.5 / 26.10.25 밸런스&안정화 - Core Front 전술 스킬 5종 재편(치료광선 행단위 유닛+건물 +6HP 수복, 전역수리 카드화), 정예 코만도 및 공수 유닛 패시브 100% 누적 합산, 발전소(6G~)/공장(8G)/수리격납고(+2HP)/타이탄(HP10 Atk3) 밸런싱, 무언 종료 방어벽 및 턴 타임아웃 워치독 탑재
-v2.6.0 / 26.12.08 신규 - 통합 계정 관리 시스템 구축 (기본 프리셋 A/B 및 서버별 전용 ID/PW DPAPI 암호화 통합 관리, ListView Key 열·우클릭 설정 및 자동 우선 접속)
+v2.5.5 / 26.10.25 밸런스&안정화 - Core Front 전술 스킬 5종 재편
+
+v2.6.0 / 26.12.07 개선 - SandBox 분리
+v2.6.1 / 26.12.08 신규 - 통합계정관리 기능 추가 (기본 프리셋 A/B 및 서버별 전용 ID/PW 암호화 통합 관리, ListView Key 열·우클릭 설정 및 자동 우선 접속) - 테스트필요
         
 ";
             try

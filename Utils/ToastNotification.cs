@@ -16,11 +16,23 @@ namespace GateHelper
     {
         private static ToastNotification _activeToast;
 
+        // 정적 캐시 (토스트 반복 호출 시 Font/Bitmap GDI 누수 0화)
+        private static readonly Font FontTitle = new Font("Malgun Gothic", 10, FontStyle.Bold);
+        private static readonly Font FontMessage = new Font("Malgun Gothic", 9, FontStyle.Regular);
+        private static readonly Font FontHint = new Font("Malgun Gothic", 8, FontStyle.Regular);
+        private static readonly Bitmap IconWarning = SystemIcons.Warning.ToBitmap();
+        private static readonly Bitmap IconError = SystemIcons.Error.ToBitmap();
+        private static readonly Bitmap IconInfo = SystemIcons.Information.ToBitmap();
+        private static readonly Bitmap IconSuccess = SystemIcons.Asterisk.ToBitmap();
+
         private readonly Timer _animationTimer;
         private readonly Timer _autoCloseTimer;
         private readonly int _autoCloseMs;
         private bool _isClosing = false;
         private const double OpacityStep = 0.1;
+
+        // 토스트 표시 시 현재 작업 중인 창/입력칸의 키보드 포커스를 뺏지 않음
+        protected override bool ShowWithoutActivation => true;
 
         public ToastNotification(string message, string title, ToastIcon iconType, int autoCloseMs = 3000)
         {
@@ -58,16 +70,16 @@ namespace GateHelper
             switch (iconType)
             {
                 case ToastIcon.Warning:
-                    pbIcon.Image = SystemIcons.Warning.ToBitmap();
+                    pbIcon.Image = IconWarning;
                     break;
                 case ToastIcon.Error:
-                    pbIcon.Image = SystemIcons.Error.ToBitmap();
+                    pbIcon.Image = IconError;
                     break;
                 case ToastIcon.Info:
-                    pbIcon.Image = SystemIcons.Information.ToBitmap();
+                    pbIcon.Image = IconInfo;
                     break;
                 case ToastIcon.Success:
-                    pbIcon.Image = SystemIcons.Asterisk.ToBitmap();
+                    pbIcon.Image = IconSuccess;
                     break;
             }
 
@@ -75,7 +87,7 @@ namespace GateHelper
             Label lblTitle = new Label
             {
                 Text = $"[GateHelper] {title}",
-                Font = new Font("Malgun Gothic", 10, FontStyle.Bold),
+                Font = FontTitle,
                 Location = new Point(60, 15),
                 AutoSize = true,
                 ForeColor = Color.FromArgb(255, 215, 0)
@@ -85,7 +97,7 @@ namespace GateHelper
             Label lblMessage = new Label
             {
                 Text = message,
-                Font = new Font("Malgun Gothic", 9, FontStyle.Regular),
+                Font = FontMessage,
                 Location = new Point(60, 38),
                 Size = new Size(304, 45),
                 ForeColor = Color.FromArgb(220, 220, 220)
@@ -95,7 +107,7 @@ namespace GateHelper
             Label lblCloseHint = new Label
             {
                 Text = "클릭하여 닫기",
-                Font = new Font("Malgun Gothic", 8, FontStyle.Regular),
+                Font = FontHint,
                 ForeColor = Color.Gray,
                 AutoSize = true,
                 Location = new Point(this.Width - 85, 10)

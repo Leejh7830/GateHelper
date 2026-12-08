@@ -156,7 +156,7 @@ namespace GateHelper
 
             try
             {
-                List<ServerInfo> serverList = listView.Objects.Cast<ServerInfo>().ToList();
+                List<ServerInfo> serverList = (listView.Objects?.OfType<ServerInfo>() ?? Enumerable.Empty<ServerInfo>()).ToList();
 
                 // Ensure folder exists
                 var dir = Path.GetDirectoryName(_serverFilePath);
