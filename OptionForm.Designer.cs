@@ -155,7 +155,7 @@ namespace GateHelper
             this.materialButton1.DialogResult = System.Windows.Forms.DialogResult.OK;
             this.materialButton1.HighEmphasis = true;
             this.materialButton1.Icon = null;
-            this.materialButton1.Location = new System.Drawing.Point(173, 550);
+            this.materialButton1.Location = new System.Drawing.Point(173, 556);
             this.materialButton1.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.materialButton1.MouseState = MaterialSkin.MouseState.HOVER;
             this.materialButton1.Name = "materialButton1";
@@ -176,7 +176,7 @@ namespace GateHelper
             this.materialButton2.DialogResult = System.Windows.Forms.DialogResult.Cancel;
             this.materialButton2.HighEmphasis = true;
             this.materialButton2.Icon = null;
-            this.materialButton2.Location = new System.Drawing.Point(245, 550);
+            this.materialButton2.Location = new System.Drawing.Point(245, 556);
             this.materialButton2.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.materialButton2.MouseState = MaterialSkin.MouseState.HOVER;
             this.materialButton2.Name = "materialButton2";
@@ -358,7 +358,7 @@ namespace GateHelper
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 12F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(340, 602);
+            this.ClientSize = new System.Drawing.Size(340, 608);
             this.Controls.Add(this.CBox_AutoPreloadAiTrend);
             this.Controls.Add(this.CBox_EncryptCredentialsOnStart);
             this.Controls.Add(this.CBox_SaveOption);

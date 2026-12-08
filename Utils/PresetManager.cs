@@ -31,11 +31,10 @@ namespace GateHelper
                 if (!silent)
                 {
                     string presetLabel = preset == Preset.A ? "Preset A" : "Preset B";
-                    MessageBox.Show(
-                        $"{presetLabel}의 ID/PW가 설정되어 있지 않습니다.\n[계정 관리] 버튼에서 ID/PW를 입력해 주세요.",
+                    ToastNotification.Show(
+                        $"{presetLabel}의 ID/PW가 설정되어 있지 않습니다.\n[계정 관리] 버튼에서 입력해 주세요.",
                         "알림",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning);
+                        ToastIcon.Warning);
                 }
                 return false;
             }

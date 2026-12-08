@@ -52,8 +52,19 @@ namespace GateHelper
                 // 3) 옵션 생성
                 ChromeOptions options = ChromeDriverOptionSet(chromePath);
 
-                // 4) Selenium Manager만 사용: 서비스 경로 지정하지 않음
-                var service = ChromeDriverService.CreateDefaultService();
+                // 4) 실행 폴더에 로컬 chromedriver.exe가 있으면 Selenium Manager(외부 다운로드)를 우회해 최우선 실행
+                string localDriverDir = AppDomain.CurrentDomain.BaseDirectory;
+                string localDriverPath = Path.Combine(localDriverDir, "chromedriver.exe");
+                ChromeDriverService service;
+                if (File.Exists(localDriverPath))
+                {
+                    LogMessage($"[로컬 드라이버 우선] 실행 폴더의 chromedriver.exe를 직접 사용합니다: {localDriverPath}", Level.Info);
+                    service = ChromeDriverService.CreateDefaultService(localDriverDir);
+                }
+                else
+                {
+                    service = ChromeDriverService.CreateDefaultService();
+                }
                 service.HideCommandPromptWindow = true;
                 service.SuppressInitialDiagnosticInformation = true;
 

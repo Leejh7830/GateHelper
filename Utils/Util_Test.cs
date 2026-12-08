@@ -21,7 +21,7 @@ namespace GateHelper
             }
             else
             {
-                MessageBox.Show("테스트 모드가 취소되었습니다.", "알림", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                ToastNotification.Show("테스트 모드가 취소되었습니다.", "알림", ToastIcon.Info);
                 return false;
             }
         }
@@ -60,7 +60,7 @@ namespace GateHelper
                 }
                 else
                 {
-                    MessageBox.Show("테스트 모드가 아닙니다.", "알림", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    ToastNotification.Show("테스트 모드가 아닙니다.", "알림", ToastIcon.Warning);
                 }
             }
             catch (Exception ex)
@@ -84,7 +84,7 @@ namespace GateHelper
                 }
                 else
                 {
-                    MessageBox.Show("테스트 모드가 아닙니다.", "알림", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    ToastNotification.Show("테스트 모드가 아닙니다.", "알림", ToastIcon.Warning);
                 }
             }
             catch (Exception ex)

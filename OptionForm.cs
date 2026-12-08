@@ -52,18 +52,19 @@ namespace GateHelper
         {
             _descriptions = new Dictionary<Control, string>
             {
-                { CBox_RemoveDuplicate, "서버 목록에서 중복항목을 제거합니다." },
-                { CBox_ServerClickConnect, "서버 항목 더블클릭 시 해당 서버로 바로 연결합니다." },
-                { CBox_AutoScreenUnlock, "GateOne 화면잠금 감지.\n 30분 간격 팝업 비밀번호 자동 입력." },
-                { CBox_TestMode, "테스트 모드" },
-                { CBox_AutoLogin, "Config 정보로 자동 로그인합니다. ID/PW입력, 메일 인증번호 추출" },
-                { CBox_FavOneClickConnect, "즐겨찾기 클릭 시 해당 서버로 바로 연결합니다." },
-                { CBox_UseUDP, "사용자 간 서버접속현황을 송신/수신 합니다." },
-                { CBox_SaveOption, "체크하면 현재 설정된 옵션 상태를 저장하여 다음 프로그램 실행 시 그대로 불러옵니다." },
-                { CBox_EncryptCredentialsOnStart, "시작 시 설정 파일의 비밀번호를 자동 암호화합니다." },
+                { CBox_RemoveDuplicate, "서버 목록에서 중복 항목을 자동으로 제거합니다." },
+                { CBox_ServerClickConnect, "목록의 서버를 더블클릭하면 바로 접속됩니다." },
+                { CBox_AutoScreenUnlock, "GateOne 화면 잠금을 감지하여\n30분 간격 팝업 비밀번호를 자동 입력합니다." },
+                { CBox_TestMode, "실제 접속 없이 테스트 모드로 동작합니다." },
+                { CBox_AutoLogin, "Config 계정으로 자동 로그인하며,\n메일 인증번호(OTP)를 자동 입력합니다." },
+                { CBox_FavOneClickConnect, "즐겨찾기 버튼 클릭 시 해당 서버로\n바로 접속됩니다." },
+                { CBox_UseUDP, "사용자 간 서버 접속 현황을\n실시간으로 송수신합니다." },
+                { CBox_SaveOption, "현재 설정된 옵션을 저장하여\n다음 실행 시 그대로 적용됩니다." },
+                { CBox_EncryptCredentialsOnStart, "시작 시 설정 파일의 비밀번호를\n자동으로 암호화합니다." },
                 { BtnOpenMappingConfig, "서버 매핑 마스터 엑셀 설정 파일을 엽니다." },
-                { BtnGeminiApiKey, "Google Gemini AI API Key를 등록 및 관리합니다." },
-                { CBox_AutoPreloadAiTrend, "프로그램 시작 시 AI 데일리 브리핑(관심 키워드/뉴스/오픈소스)을\n백그라운드에서 순차적으로 미리 분석하여 캐싱합니다." }
+                { BtnGeminiApiKey, "Gemini AI API Key를 등록 및 관리합니다." },
+                { CBox_AutoPreloadAiTrend, "시작 시 AI 데일리 브리핑을\n백그라운드에서 미리 분석합니다." },
+                { ComboBoxGraceMs1, "화면 잠금 팝업 감지 주기를 설정합니다." }
             };
 
             // 설명 라벨을 동적으로 생성하여 ComboBox와 SAVE/CANCEL 버튼 사이에 배치
@@ -72,7 +73,7 @@ namespace GateHelper
                 _descriptionLabel = new MaterialLabel
                 {
                     AutoSize = false,
-                    Size = new Size(this.ClientSize.Width - 34, 38),
+                    Size = new Size(this.ClientSize.Width - 34, 44),
                     Location = new Point(17, 502),
                     Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
                     Font = new Font("Roboto", 11F, FontStyle.Regular), // 폰트조절안됨

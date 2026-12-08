@@ -14,12 +14,18 @@ namespace GateHelper
 
     public class ToastNotification : Form
     {
-        private Timer _animationTimer;
-        private bool _isClosing = false;
-        private const double OpacityStep = 0.08;
+        private static ToastNotification _activeToast;
 
-        public ToastNotification(string message, string title, ToastIcon iconType)
+        private readonly Timer _animationTimer;
+        private readonly Timer _autoCloseTimer;
+        private readonly int _autoCloseMs;
+        private bool _isClosing = false;
+        private const double OpacityStep = 0.1;
+
+        public ToastNotification(string message, string title, ToastIcon iconType, int autoCloseMs = 3000)
         {
+            _autoCloseMs = autoCloseMs;
+
             this.FormBorderStyle = FormBorderStyle.None;
             this.ShowInTaskbar = false;
             this.TopMost = true;
@@ -29,16 +35,26 @@ namespace GateHelper
             this.Size = new Size(380, 90);
             this.Opacity = 0.0;
             this.Padding = new Padding(15);
-            
-            // To make it rounded
-            this.Region = System.Drawing.Region.FromHrgn(CreateRoundRectRgn(0, 0, Width, Height, 15, 15));
+
+            // 둥근 모서리 리전 생성 후 GDI 핸들 즉시 해제
+            IntPtr hrgn = CreateRoundRectRgn(0, 0, Width, Height, 15, 15);
+            try
+            {
+                this.Region = Region.FromHrgn(hrgn);
+            }
+            finally
+            {
+                DeleteObject(hrgn);
+            }
 
             // Icon
-            PictureBox pbIcon = new PictureBox();
-            pbIcon.Size = new Size(32, 32);
-            pbIcon.Location = new Point(15, 29);
-            pbIcon.SizeMode = PictureBoxSizeMode.Zoom;
-            
+            PictureBox pbIcon = new PictureBox
+            {
+                Size = new Size(32, 32),
+                Location = new Point(15, 29),
+                SizeMode = PictureBoxSizeMode.Zoom
+            };
+
             switch (iconType)
             {
                 case ToastIcon.Warning:
@@ -51,41 +67,46 @@ namespace GateHelper
                     pbIcon.Image = SystemIcons.Information.ToBitmap();
                     break;
                 case ToastIcon.Success:
-                    // Using asterisk as a fallback for success if no specific icon exists
                     pbIcon.Image = SystemIcons.Asterisk.ToBitmap();
                     break;
             }
 
             // Title
-            Label lblTitle = new Label();
-            lblTitle.Text = $"[GateHelper] {title}";
-            lblTitle.Font = new Font("Malgun Gothic", 10, FontStyle.Bold);
-            lblTitle.Location = new Point(60, 15);
-            lblTitle.AutoSize = true;
-            lblTitle.ForeColor = Color.FromArgb(255, 215, 0); // Gold/Yellowish for visibility
+            Label lblTitle = new Label
+            {
+                Text = $"[GateHelper] {title}",
+                Font = new Font("Malgun Gothic", 10, FontStyle.Bold),
+                Location = new Point(60, 15),
+                AutoSize = true,
+                ForeColor = Color.FromArgb(255, 215, 0)
+            };
 
             // Message
-            Label lblMessage = new Label();
-            lblMessage.Text = message;
-            lblMessage.Font = new Font("Malgun Gothic", 9, FontStyle.Regular);
-            lblMessage.Location = new Point(60, 38);
-            lblMessage.Size = new Size(300, 45);
-            lblMessage.ForeColor = Color.FromArgb(220, 220, 220);
-            
+            Label lblMessage = new Label
+            {
+                Text = message,
+                Font = new Font("Malgun Gothic", 9, FontStyle.Regular),
+                Location = new Point(60, 38),
+                Size = new Size(304, 45),
+                ForeColor = Color.FromArgb(220, 220, 220)
+            };
+
             // Close Hint
-            Label lblCloseHint = new Label();
-            lblCloseHint.Text = "클릭하여 닫기";
-            lblCloseHint.Font = new Font("Malgun Gothic", 8, FontStyle.Regular);
-            lblCloseHint.ForeColor = Color.Gray;
-            lblCloseHint.AutoSize = true;
-            lblCloseHint.Location = new Point(this.Width - 85, 10);
+            Label lblCloseHint = new Label
+            {
+                Text = "클릭하여 닫기",
+                Font = new Font("Malgun Gothic", 8, FontStyle.Regular),
+                ForeColor = Color.Gray,
+                AutoSize = true,
+                Location = new Point(this.Width - 85, 10)
+            };
 
             this.Controls.Add(pbIcon);
             this.Controls.Add(lblTitle);
             this.Controls.Add(lblMessage);
             this.Controls.Add(lblCloseHint);
 
-            // Add click events to dismiss
+            // Add click events to dismiss immediately
             this.Click += ToastNotification_Click;
             pbIcon.Click += ToastNotification_Click;
             lblTitle.Click += ToastNotification_Click;
@@ -97,18 +118,34 @@ namespace GateHelper
             this.Location = new Point(workingArea.Right - this.Width - 20, workingArea.Bottom - this.Height - 20);
 
             // Animation Timer
-            _animationTimer = new Timer();
-            _animationTimer.Interval = 20; // 20ms
+            _animationTimer = new Timer { Interval = 20 };
             _animationTimer.Tick += AnimationTimer_Tick;
+
+            // Auto-Close Timer (기본 3초 후 자동 페이드아웃)
+            if (_autoCloseMs > 0)
+            {
+                _autoCloseTimer = new Timer { Interval = _autoCloseMs };
+                _autoCloseTimer.Tick += (s, e) =>
+                {
+                    _autoCloseTimer.Stop();
+                    StartFadeOut();
+                };
+            }
+        }
+
+        private void StartFadeOut()
+        {
+            if (!_isClosing && !this.IsDisposed)
+            {
+                _isClosing = true;
+                _autoCloseTimer?.Stop();
+                _animationTimer.Start();
+            }
         }
 
         private void ToastNotification_Click(object sender, EventArgs e)
         {
-            if (!_isClosing)
-            {
-                _isClosing = true;
-                _animationTimer.Start(); // Start fade out
-            }
+            StartFadeOut();
         }
 
         private void AnimationTimer_Tick(object sender, EventArgs e)
@@ -123,7 +160,8 @@ namespace GateHelper
                 else
                 {
                     this.Opacity = 1.0;
-                    _animationTimer.Stop(); // Stay visible until clicked
+                    _animationTimer.Stop();
+                    _autoCloseTimer?.Start();
                 }
             }
             else
@@ -147,26 +185,52 @@ namespace GateHelper
             _animationTimer.Start();
         }
 
-        // Must be called on UI thread
-        public static void Show(string message, string title = "알림", ToastIcon icon = ToastIcon.Info)
+        protected override void OnFormClosed(FormClosedEventArgs e)
         {
-            // Create and show it
-            // Normally Show() is non-blocking. If we are called from a background thread, 
-            // we might need Control.Invoke. But PerformGateOneAutoLogin is called directly from BtnStart2_Click (UI thread).
-            ToastNotification toast = new ToastNotification(message, title, icon);
+            _animationTimer?.Stop();
+            _animationTimer?.Dispose();
+            _autoCloseTimer?.Stop();
+            _autoCloseTimer?.Dispose();
+
+            if (ReferenceEquals(_activeToast, this))
+            {
+                _activeToast = null;
+            }
+            base.OnFormClosed(e);
+        }
+
+        /// <summary>
+        /// 우측 하단에 토스트 알림을 표시합니다. 기존 알림이 떠 있으면 겹치지 않도록 교체하고, 기본 3초 후 자동 닫힙니다.
+        /// </summary>
+        public static void Show(string message, string title = "알림", ToastIcon icon = ToastIcon.Info, int autoCloseMs = 3000)
+        {
+            if (Application.OpenForms.Count > 0)
+            {
+                var mainForm = Application.OpenForms[0];
+                if (mainForm != null && !mainForm.IsDisposed && mainForm.InvokeRequired)
+                {
+                    mainForm.BeginInvoke(new Action(() => Show(message, title, icon, autoCloseMs)));
+                    return;
+                }
+            }
+
+            // 기존 토스트가 떠 있으면 즉시 닫아 겹침 방지
+            if (_activeToast != null && !_activeToast.IsDisposed)
+            {
+                try { _activeToast.Close(); } catch { }
+                _activeToast = null;
+            }
+
+            var toast = new ToastNotification(message, title, icon, autoCloseMs);
+            _activeToast = toast;
             toast.Show();
         }
 
-        // P/Invoke for rounded corners
         [System.Runtime.InteropServices.DllImport("Gdi32.dll", EntryPoint = "CreateRoundRectRgn")]
-        private static extern IntPtr CreateRoundRectRgn
-        (
-            int nLeftRect,     // x-coordinate of upper-left corner
-            int nTopRect,      // y-coordinate of upper-left corner
-            int nRightRect,    // x-coordinate of lower-right corner
-            int nBottomRect,   // y-coordinate of lower-right corner
-            int nWidthEllipse, // width of ellipse
-            int nHeightEllipse // height of ellipse
-        );
+        private static extern IntPtr CreateRoundRectRgn(
+            int nLeftRect, int nTopRect, int nRightRect, int nBottomRect, int nWidthEllipse, int nHeightEllipse);
+
+        [System.Runtime.InteropServices.DllImport("Gdi32.dll", EntryPoint = "DeleteObject")]
+        private static extern bool DeleteObject(IntPtr hObject);
     }
 }

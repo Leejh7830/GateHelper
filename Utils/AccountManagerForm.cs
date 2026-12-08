@@ -389,7 +389,7 @@ namespace GateHelper
             var entry = GetSelectedEntry();
             if (entry == null)
             {
-                MessageBox.Show(this, "수정할 서버 항목을 목록에서 선택해 주세요.", "안내", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                ToastNotification.Show("수정할 서버 항목을 목록에서 선택해 주세요.", "안내", ToastIcon.Info);
                 return;
             }
 
@@ -421,7 +421,7 @@ namespace GateHelper
             var entry = GetSelectedEntry();
             if (entry == null)
             {
-                MessageBox.Show(this, "삭제할 서버 항목을 목록에서 선택해 주세요.", "안내", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                ToastNotification.Show("삭제할 서버 항목을 목록에서 선택해 주세요.", "안내", ToastIcon.Info);
                 return;
             }
 

@@ -386,7 +386,7 @@ namespace GateHelper
                     try
                     {
                         var title = _driver.Title; // 생존 확인
-                        MessageBox.Show("이미 브라우저가 실행 중입니다.", "알림", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        ToastNotification.Show("이미 브라우저가 실행 중입니다.", "알림", ToastIcon.Info);
                         Util_Control.MoveFormToTop(this);
                         return;
                     }
@@ -438,8 +438,20 @@ namespace GateHelper
             }
             catch (Exception ex)
             {
-                LogException(ex, Level.Error);
-                MessageBox.Show("브라우저 시작 중 오류가 발생했습니다.");
+                bool isWindowClosed = ex is NoSuchWindowException
+                    || (ex.Message != null && (ex.Message.IndexOf("target window already closed", StringComparison.OrdinalIgnoreCase) >= 0
+                                            || ex.Message.IndexOf("web view not found", StringComparison.OrdinalIgnoreCase) >= 0));
+
+                if (isWindowClosed)
+                {
+                    LogMessage("브라우저 창이 닫혀 시작 작업이 중단되었습니다.", Level.Warning);
+                    ToastNotification.Show("브라우저 창이 닫혀 시작 작업이 중단되었습니다.", "알림", ToastIcon.Warning);
+                }
+                else
+                {
+                    LogException(ex, Level.Error);
+                    MessageBox.Show($"브라우저 시작 중 오류가 발생했습니다.\n\n{ex.Message}", "오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             }
             finally
             {
@@ -615,7 +627,7 @@ namespace GateHelper
 
                 if (serverList.Count == 0)
                 {
-                    MessageBox.Show(this, "검색 결과가 없습니다.\n입력하신 내용을 다시 확인해 주세요.", "알림", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    ToastNotification.Show("검색 결과가 없습니다.\n입력하신 내용을 다시 확인해 주세요.", "알림", ToastIcon.Info);
                     LogMessage("검색 결과 없음.", Level.Info);
                 }
                 else
@@ -660,7 +672,7 @@ namespace GateHelper
 
             if (ComboBoxServerList1.SelectedItem == null)
             {
-                MessageBox.Show("서버를 선택해주세요.", "알림", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                ToastNotification.Show("접속할 서버를 먼저 선택해 주세요.", "알림", ToastIcon.Warning);
                 return;
             }
 
@@ -1223,7 +1235,7 @@ namespace GateHelper
             var selectedObject = this.OlvServerList.SelectedObject as Util_ServerList.ServerInfo;
             if (selectedObject == null || string.IsNullOrWhiteSpace(selectedObject.ServerName))
             {
-                MessageBox.Show(this, "전용 계정을 설정할 서버를 먼저 선택해 주세요.", "알림", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                ToastNotification.Show("전용 계정을 설정할 서버를 먼저 선택해 주세요.", "알림", ToastIcon.Info);
                 return;
             }
 
@@ -1587,7 +1599,7 @@ namespace GateHelper
                 }
                 else
                 {
-                    MessageBox.Show("자동 로그인 진행 중 시간 초과 또는 오류가 발생했습니다.\n로그 창을 확인해주세요.", "로그인 실패", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    ToastNotification.Show("자동 로그인 진행 중 시간 초과 또는 오류가 발생했습니다.\n로그 창을 확인해 주세요.", "로그인 실패", ToastIcon.Warning, 4000);
                 }
             }
             catch (Exception ex)
