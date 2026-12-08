@@ -273,6 +273,53 @@ namespace GateHelper
         }
 
 
+        /// <summary>
+        /// 현재 프레임과 모든 중첩 iframe/frame을 재귀 탐색하며 조건에 맞는 요소를 찾습니다. (성공 시 해당 프레임에 머무름)
+        /// </summary>
+        private static bool SearchFramesRecursively(IWebDriver driver, Func<IWebDriver, bool> matchInCurrentFrame)
+        {
+            try
+            {
+                if (matchInCurrentFrame(driver)) return true;
+            }
+            catch { }
+
+            var iframes = driver.FindElements(By.TagName("iframe"));
+            var frames = driver.FindElements(By.TagName("frame"));
+            int totalFrames = iframes.Count + frames.Count;
+
+            for (int i = 0; i < totalFrames; i++)
+            {
+                try
+                {
+                    driver.SwitchTo().Frame(i);
+                    if (SearchFramesRecursively(driver, matchInCurrentFrame)) return true;
+                    driver.SwitchTo().ParentFrame();
+                }
+                catch { }
+            }
+            return false;
+        }
+
+        private static IWebElement FindVisibleElementByIdInFrames(IWebDriver driver, string elementId)
+        {
+            IWebElement found = null;
+            driver.SwitchTo().DefaultContent();
+            SearchFramesRecursively(driver, d =>
+            {
+                foreach (var el in d.FindElements(By.Id(elementId)))
+                {
+                    if (el.Displayed)
+                    {
+                        found = el;
+                        return true;
+                    }
+                }
+                return false;
+            });
+            return found;
+        }
+
         public static bool AutoConnect_1_Step_IDPWInput(IWebDriver driver, Config _config, string mainHandle, out string errorMessage)
         {
             errorMessage = "";
@@ -286,53 +333,12 @@ namespace GateHelper
 
                 LogMessage("ID/PW 입력(백그라운드 제어)을 시작합니다...", Level.Info);
 
-                OpenQA.Selenium.IWebElement FindElementSafely(string id)
-                {
-                    OpenQA.Selenium.IWebElement found = null;
-                    bool SearchInCurrentFrame()
-                    {
-                        try
-                        {
-                            var elements = driver.FindElements(OpenQA.Selenium.By.Id(id));
-                            foreach (var el in elements)
-                            {
-                                if (el.Displayed)
-                                {
-                                    found = el;
-                                    return true;
-                                }
-                            }
-                        }
-                        catch { }
-
-                        var iframesChild = driver.FindElements(OpenQA.Selenium.By.TagName("iframe"));
-                        var framesChild = driver.FindElements(OpenQA.Selenium.By.TagName("frame"));
-                        int totalFrames = iframesChild.Count + framesChild.Count;
-
-                        for (int i = 0; i < totalFrames; i++)
-                        {
-                            try
-                            {
-                                driver.SwitchTo().Frame(i);
-                                if (SearchInCurrentFrame()) return true;
-                                driver.SwitchTo().ParentFrame();
-                            }
-                            catch { }
-                        }
-                        return false;
-                    }
-
-                    driver.SwitchTo().DefaultContent();
-                    if (SearchInCurrentFrame()) return found;
-                    return null;
-                }
-
-                OpenQA.Selenium.IWebElement idInput = null;
-                OpenQA.Selenium.IWebElement pwInput = null;
+                IWebElement idInput = null;
+                IWebElement pwInput = null;
 
                 for (int i = 0; i < 15; i++)
                 {
-                    idInput = FindElementSafely("USERID");
+                    idInput = FindVisibleElementByIdInFrames(driver, "USERID");
                     if (idInput != null) break;
                     Thread.Sleep(500);
                 }
@@ -344,7 +350,7 @@ namespace GateHelper
                     return false;
                 }
 
-                pwInput = FindElementSafely("PASSWD");
+                pwInput = FindVisibleElementByIdInFrames(driver, "PASSWD");
                 if (pwInput == null)
                 {
                     LogMessage("PASSWD 입력칸을 찾을 수 없습니다.", Level.Error);
@@ -379,45 +385,12 @@ namespace GateHelper
 
                 LogMessage("인증 팝업 및 버튼 로딩 대기 중...", Level.Info);
 
-                OpenQA.Selenium.IWebElement btn = null;
-
-                bool SearchInCurrentFrame()
-                {
-                    try
-                    {
-                        var elements = driver.FindElements(OpenQA.Selenium.By.Id("login_return"));
-                        foreach (var el in elements)
-                        {
-                            if (el.Displayed)
-                            {
-                                btn = el;
-                                return true;
-                            }
-                        }
-                    }
-                    catch { }
-
-                    var iframesChild = driver.FindElements(OpenQA.Selenium.By.TagName("iframe"));
-                    var framesChild = driver.FindElements(OpenQA.Selenium.By.TagName("frame"));
-                    int totalFrames = iframesChild.Count + framesChild.Count;
-
-                    for (int i = 0; i < totalFrames; i++)
-                    {
-                        try
-                        {
-                            driver.SwitchTo().Frame(i);
-                            if (SearchInCurrentFrame()) return true;
-                            driver.SwitchTo().ParentFrame();
-                        }
-                        catch { }
-                    }
-                    return false;
-                }
+                IWebElement btn = null;
 
                 for (int attempt = 0; attempt < 50; attempt++)
                 {
-                    driver.SwitchTo().DefaultContent();
-                    if (SearchInCurrentFrame()) break;
+                    btn = FindVisibleElementByIdInFrames(driver, "login_return");
+                    if (btn != null) break;
                     Thread.Sleep(200);
                 }
 
@@ -672,48 +645,27 @@ namespace GateHelper
 
                 OpenQA.Selenium.IWebElement targetMail = null;
 
-                OpenQA.Selenium.IWebElement SearchForMail(int waitSeconds)
+                IWebElement SearchForMail(int waitSeconds)
                 {
-                    OpenQA.Selenium.IWebElement foundMail = null;
-                    int maxAttempts = waitSeconds * 1000 / 300; 
+                    IWebElement foundMail = null;
+                    int maxAttempts = waitSeconds * 1000 / 300;
 
                     for (int attempt = 0; attempt < maxAttempts; attempt++)
                     {
-                        bool SearchInCurrentFrame()
+                        driver.SwitchTo().DefaultContent();
+                        bool matched = SearchFramesRecursively(driver, d =>
                         {
-                            try
+                            var mailItems = d.FindElements(By.CssSelector("li p[title*='GATEONE']"));
+                            if (mailItems.Count > 0)
                             {
-                                var mailItems = driver.FindElements(OpenQA.Selenium.By.CssSelector("li p[title*='GATEONE']"));
-                                if (mailItems.Count > 0)
-                                {
-                                    var liElement = mailItems[0].FindElement(OpenQA.Selenium.By.XPath(".."));
-                                    var clickableAreas = liElement.FindElements(OpenQA.Selenium.By.CssSelector("a.title-block"));
-                                    foundMail = clickableAreas.Count > 0 ? clickableAreas[0] : mailItems[0];
-                                    return true;
-                                }
-                            }
-                            catch { }
-
-                            var iframes = driver.FindElements(OpenQA.Selenium.By.TagName("iframe"));
-                            var frames = driver.FindElements(OpenQA.Selenium.By.TagName("frame"));
-                            int totalFrames = iframes.Count + frames.Count;
-
-                            for (int i = 0; i < totalFrames; i++)
-                            {
-                                try
-                                {
-                                    driver.SwitchTo().Frame(i);
-                                    if (SearchInCurrentFrame()) return true;
-                                    driver.SwitchTo().ParentFrame();
-                                }
-                                catch { }
+                                var liElement = mailItems[0].FindElement(By.XPath(".."));
+                                var clickableAreas = liElement.FindElements(By.CssSelector("a.title-block"));
+                                foundMail = clickableAreas.Count > 0 ? clickableAreas[0] : mailItems[0];
+                                return true;
                             }
                             return false;
-                        }
-
-                        driver.SwitchTo().DefaultContent();
-                        if (SearchInCurrentFrame()) break;
-
+                        });
+                        if (matched) break;
                         Thread.Sleep(300);
                     }
                     return foundMail;
@@ -813,44 +765,23 @@ namespace GateHelper
 
                 OpenQA.Selenium.IWebElement SearchForIframe(int waitSeconds)
                 {
-                    OpenQA.Selenium.IWebElement foundIframe = null;
-                    int maxAttempts = waitSeconds * 1000 / 300; 
+                    IWebElement foundIframe = null;
+                    int maxAttempts = waitSeconds * 1000 / 300;
 
                     for (int attempt = 0; attempt < maxAttempts; attempt++)
                     {
-                        bool SearchInCurrentFrame()
+                        driver.SwitchTo().DefaultContent();
+                        bool matched = SearchFramesRecursively(driver, d =>
                         {
-                            try
+                            var iframes = d.FindElements(By.Id("ctl00_CotPlaceContent_hifrMailContent"));
+                            if (iframes.Count > 0)
                             {
-                                var iframes = driver.FindElements(OpenQA.Selenium.By.Id("ctl00_CotPlaceContent_hifrMailContent"));
-                                if (iframes.Count > 0)
-                                {
-                                    foundIframe = iframes[0];
-                                    return true;
-                                }
-                            }
-                            catch { }
-
-                            var iframesChild = driver.FindElements(OpenQA.Selenium.By.TagName("iframe"));
-                            var framesChild = driver.FindElements(OpenQA.Selenium.By.TagName("frame"));
-                            int totalFrames = iframesChild.Count + framesChild.Count;
-
-                            for (int i = 0; i < totalFrames; i++)
-                            {
-                                try
-                                {
-                                    driver.SwitchTo().Frame(i);
-                                    if (SearchInCurrentFrame()) return true;
-                                    driver.SwitchTo().ParentFrame();
-                                }
-                                catch { }
+                                foundIframe = iframes[0];
+                                return true;
                             }
                             return false;
-                        }
-
-                        driver.SwitchTo().DefaultContent();
-                        if (SearchInCurrentFrame()) break;
-
+                        });
+                        if (matched) break;
                         Thread.Sleep(300);
                     }
                     return foundIframe;
@@ -904,52 +835,8 @@ namespace GateHelper
                     {
                         LogMessage("추출 완료된 인증번호 메일의 완전삭제를 시도합니다...", Level.Info);
                         
-                        OpenQA.Selenium.IWebElement FindDeleteBtn()
-                        {
-                            OpenQA.Selenium.IWebElement foundBtn = null;
-                            bool SearchInCurrentFrame()
-                            {
-                                try
-                                {
-                                    // 완전삭제 a 태그 또는 span 태그 ID를 찾습니다.
-                                    var btns = driver.FindElements(OpenQA.Selenium.By.Id("ctl00_CotPlaceButton_hbtnHardDelete"));
-                                    if (btns.Count == 0)
-                                        btns = driver.FindElements(OpenQA.Selenium.By.Id("ctl00_CotPlaceButton_hspanHardDelete"));
-
-                                    foreach (var btn in btns)
-                                    {
-                                        if (btn.Displayed)
-                                        {
-                                            foundBtn = btn;
-                                            return true;
-                                        }
-                                    }
-                                }
-                                catch { }
-
-                                var iframesChild = driver.FindElements(OpenQA.Selenium.By.TagName("iframe"));
-                                var framesChild = driver.FindElements(OpenQA.Selenium.By.TagName("frame"));
-                                int totalFrames = iframesChild.Count + framesChild.Count;
-
-                                for (int i = 0; i < totalFrames; i++)
-                                {
-                                    try
-                                    {
-                                        driver.SwitchTo().Frame(i);
-                                        if (SearchInCurrentFrame()) return true;
-                                        driver.SwitchTo().ParentFrame();
-                                    }
-                                    catch { }
-                                }
-                                return false;
-                            }
-
-                            driver.SwitchTo().DefaultContent();
-                            if (SearchInCurrentFrame()) return foundBtn;
-                            return null;
-                        }
-
-                        var deleteBtn = FindDeleteBtn();
+                        var deleteBtn = FindVisibleElementByIdInFrames(driver, "ctl00_CotPlaceButton_hbtnHardDelete")
+                                     ?? FindVisibleElementByIdInFrames(driver, "ctl00_CotPlaceButton_hspanHardDelete");
                         if (deleteBtn != null)
                         {
                             deleteBtn.Click();
@@ -1007,56 +894,32 @@ namespace GateHelper
                 driver.SwitchTo().Window(originalHandle);
                 LogMessage("원래 탭으로 복귀 완료. 인증번호 입력을 시작합니다.", Level.Info);
                 
-                OpenQA.Selenium.IWebElement SearchForOtpInput(int waitSeconds)
+                IWebElement SearchForOtpInput(int waitSeconds)
                 {
-                    OpenQA.Selenium.IWebElement foundInput = null;
-                    int maxAttempts = waitSeconds * 1000 / 300; 
+                    IWebElement foundInput = null;
+                    int maxAttempts = waitSeconds * 1000 / 300;
 
                     for (int attempt = 0; attempt < maxAttempts; attempt++)
                     {
-                        bool SearchInCurrentFrame()
+                        driver.SwitchTo().DefaultContent();
+                        bool matched = SearchFramesRecursively(driver, d =>
                         {
-                            try
+                            var inputs = d.FindElements(By.Id("vali_num"));
+                            foreach (var input in inputs)
                             {
-                                var inputs = driver.FindElements(OpenQA.Selenium.By.Id("vali_num"));
-                                // 여러 개가 존재할 수 있으므로(숨겨진 과거 팝업 등), 실제로 화면에 보이는 녀석을 우선 찾습니다.
-                                foreach (var input in inputs)
+                                if (input.Displayed)
                                 {
-                                    if (input.Displayed)
-                                    {
-                                        foundInput = input;
-                                        return true;
-                                    }
-                                }
-                                
-                                // 만약 화면에 보이는게 당장 없더라도, 혹시 모르니 마지막 요소를 보험으로 저장해둡니다 (하지만 계속 탐색 진행)
-                                if (inputs.Count > 0 && foundInput == null)
-                                {
-                                    foundInput = inputs[inputs.Count - 1];
+                                    foundInput = input;
+                                    return true;
                                 }
                             }
-                            catch { }
-
-                            var iframesChild = driver.FindElements(OpenQA.Selenium.By.TagName("iframe"));
-                            var framesChild = driver.FindElements(OpenQA.Selenium.By.TagName("frame"));
-                            int totalFrames = iframesChild.Count + framesChild.Count;
-
-                            for (int i = 0; i < totalFrames; i++)
+                            if (inputs.Count > 0 && foundInput == null)
                             {
-                                try
-                                {
-                                    driver.SwitchTo().Frame(i);
-                                    if (SearchInCurrentFrame()) return true;
-                                    driver.SwitchTo().ParentFrame();
-                                }
-                                catch { }
+                                foundInput = inputs[inputs.Count - 1];
                             }
                             return false;
-                        }
-
-                        driver.SwitchTo().DefaultContent();
-                        if (SearchInCurrentFrame()) break;
-
+                        });
+                        if (matched) break;
                         Thread.Sleep(300);
                     }
                     return foundInput;

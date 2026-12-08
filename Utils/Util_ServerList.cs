@@ -41,7 +41,14 @@ namespace GateHelper
             bool isDuplicateCheck,
             int maxCount = 100)
         {
-            if (listView == null) return;
+            if (listView == null || listView.IsDisposed) return;
+
+            // 백그라운드 스레드(Task.Run 등)에서 호출될 경우 UI 스레드로 안전 마샬링
+            if (listView.InvokeRequired)
+            {
+                listView.Invoke(new Action(() => AddServerToListView(listView, serverName, lastConnected, isDuplicateCheck, maxCount)));
+                return;
+            }
 
             // 이름을 먼저 정규화
             serverName = NormalizeServerName(serverName);
@@ -139,6 +146,14 @@ namespace GateHelper
 
         public static void SaveServerDataToFile(ObjectListView listView)
         {
+            if (listView == null || listView.IsDisposed) return;
+
+            if (listView.InvokeRequired)
+            {
+                listView.Invoke(new Action(() => SaveServerDataToFile(listView)));
+                return;
+            }
+
             try
             {
                 List<ServerInfo> serverList = listView.Objects.Cast<ServerInfo>().ToList();
