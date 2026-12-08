@@ -176,7 +176,7 @@ namespace GateHelper
             string metaNotesPath = GetMetaPath("ReleaseNotes.txt");
             string content =
 @"
-v2.5.0 / 26.10.23 / Test Version
+v2.6.0 / 26.12.08 / Test Version
 - leejh7830@lgespartner.com
 - 비영리 목적으로 제작한 유틸리티입니다.
 
@@ -255,6 +255,7 @@ v2.5.1 / 26.10.18 개선 - AI TREND 5대 핵심 뉴스(IT/세계경제/국내경
 v2.5.2 / 26.10.18 신규 - AI TREND 초경량 카드뉴스 퀵 뷰어(단축키 및 이전/다음 내비게이션), Gemini 3단 AI 심층 스토리 브리핑(DetailStory) 및 스크랩 실시간 동기화
 v2.5.3 / 26.10.19 신규 - GateHelper Analytics & System Dashboard (_meta/dashboard 별도 관리, 실시간 리소스 모니터リング, 총 가동시간/접속통계, 샌드박스 업적 전당, 최근 에러 로그 타임라인)
 v2.5.5 / 26.10.25 밸런스&안정화 - Core Front 전술 스킬 5종 재편(치료광선 행단위 유닛+건물 +6HP 수복, 전역수리 카드화), 정예 코만도 및 공수 유닛 패시브 100% 누적 합산, 발전소(6G~)/공장(8G)/수리격납고(+2HP)/타이탄(HP10 Atk3) 밸런싱, 무언 종료 방어벽 및 턴 타임아웃 워치독 탑재
+v2.6.0 / 26.12.08 신규 - 통합 계정 관리 시스템 구축 (기본 프리셋 A/B 및 서버별 전용 ID/PW DPAPI 암호화 통합 관리, ListView Key 열·우클릭 설정 및 자동 우선 접속)
         
 ";
             try

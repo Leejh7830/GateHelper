@@ -111,6 +111,7 @@ namespace GateHelper
             DashboardManager.Initialize();
             InitializeComponent();
             BtnLogValidator.Visible = false;
+            btnAiTrend.Enabled = false; // [임시 비활성화] AI Trend 폼 열기 버튼 비활성화
 
             // [통합 계정 관리] 프리셋 A/B(X=14, 122)와 세로 구분선(X=234)을 두고 우측(X=246)에 독립 스타일로 배치
             BtnPreset1.Location = new Point(14, 23);
@@ -860,22 +861,22 @@ namespace GateHelper
                 _themeManager.SetTheme(newIsDarkMode, PicBox_Setting, OlvServerList);
                 Util_Option.SetPopupGraceMs(_appSettings.PopupGraceMs);
 
-                // 💡 [AI 데일리 브리핑] 옵션 체크 후 저장 즉시 백그라운드 프리로딩 시동 (서버접속/로그인 등 메인 작업 진행 중이면 완료 후 이어서 진행)
-                if (_appSettings.AutoPreloadAiTrend && !string.IsNullOrWhiteSpace(_appSettings.GeminiApiKey))
-                {
-                    Task.Run(async () =>
-                    {
-                        try
-                        {
-                            var svc = new AiTrend.AiTrendService();
-                            await svc.PreloadAllCategoriesAsync(
-                                System.Threading.CancellationToken.None,
-                                canProceed: () => !AiTrend.AiTrendControl.IsUiActive && !Util.IsAnyMainOperationBusy()
-                            );
-                        }
-                        catch { }
-                    });
-                }
+                // 💡 [AI 데일리 브리핑] 임시 비활성화 상태 (재활성화 시 아래 조건 복원)
+                // if (_appSettings.AutoPreloadAiTrend && !string.IsNullOrWhiteSpace(_appSettings.GeminiApiKey))
+                // {
+                //     Task.Run(async () =>
+                //     {
+                //         try
+                //         {
+                //             var svc = new AiTrend.AiTrendService();
+                //             await svc.PreloadAllCategoriesAsync(
+                //                 System.Threading.CancellationToken.None,
+                //                 canProceed: () => !AiTrend.AiTrendControl.IsUiActive && !Util.IsAnyMainOperationBusy()
+                //             );
+                //         }
+                //         catch { }
+                //     });
+                // }
 
                 if (oldTestMode != _appSettings.TestMode)
                 {

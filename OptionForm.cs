@@ -158,10 +158,10 @@ namespace GateHelper
                 CBox_SaveOption.Checked = AppSettings.SaveOption;
                 CBox_EncryptCredentialsOnStart.Checked = AppSettings.EncryptCredentialsOnStart;
 
-                // Gemini API Key 등록 여부에 따른 활성화 인터락
-                bool hasKey = !string.IsNullOrWhiteSpace(AppSettings.GeminiApiKey) || !string.IsNullOrWhiteSpace(Util_Option.LoadUserOptions()?.GeminiApiKey);
-                CBox_AutoPreloadAiTrend.Enabled = hasKey;
-                CBox_AutoPreloadAiTrend.Checked = hasKey && AppSettings.AutoPreloadAiTrend;
+                // [임시 비활성화] AI Trend 관련 옵션 및 Gemini API Key 버튼 비활성화
+                CBox_AutoPreloadAiTrend.Enabled = false;
+                CBox_AutoPreloadAiTrend.Checked = false;
+                BtnGeminiApiKey.Enabled = false;
             }
             // ms → 초 단위로 변환 후 ComboBox에 반영
             string graceSec = (AppSettings.PopupGraceMs / 1000).ToString();
