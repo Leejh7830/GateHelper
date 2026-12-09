@@ -452,7 +452,8 @@ namespace GateHelper
                 else
                 {
                     LogException(ex, Level.Error);
-                    MessageBox.Show($"브라우저 시작 중 오류가 발생했습니다.\n\n{ex.Message}", "오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    string guideMessage = BuildBrowserStartErrorGuide(ex);
+                    MessageBox.Show(this, guideMessage, "브라우저 시작 오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
             finally
@@ -461,6 +462,71 @@ namespace GateHelper
                 // 조기 리턴(return)이나 에러(catch) 상황 모두 여기서 처리
                 BtnStart1.Enabled = true;
             }
+        }
+
+        /// <summary>
+        /// 브라우저 시작 실패 시 파일 존재 여부 및 예외 원인을 팩트 기반으로 판별해 사용자용 조치 안내 문구를 생성합니다.
+        /// </summary>
+        private static string BuildBrowserStartErrorGuide(Exception ex)
+        {
+            string raw = ex?.Message ?? string.Empty;
+            string detail = raw.Length > 260 ? raw.Substring(0, 260) + "..." : raw;
+
+            // 1. selenium-manager 실행 실패 (실제 파일 누락 여부 직접 검사)
+            if (raw.IndexOf("selenium-manager", StringComparison.OrdinalIgnoreCase) >= 0
+                || raw.IndexOf("Error starting process", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                string smPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "selenium-manager", "windows", "selenium-manager.exe");
+                if (!File.Exists(smPath))
+                {
+                    return "필수 파일(selenium-manager\\windows\\selenium-manager.exe)이 설치 폴더에 없습니다.\n\n"
+                         + "[해결 방법]\n"
+                         + "1. 배포 파일을 폴더 구조 그대로 다시 압축 해제해 주세요.\n"
+                         + "2. 또는 Chrome 버전에 맞는 chromedriver.exe를 GateHelper.exe와 같은 폴더에 넣어 주세요.\n\n"
+                         + $"[상세 오류]\n{detail}";
+                }
+
+                return "드라이버 자동 실행 도구(selenium-manager.exe) 실행에 실패했습니다.\n\n"
+                     + "[해결 방법]\n"
+                     + "1. 배포 파일 손상 또는 파일 속성(차단 해제)을 확인해 주세요.\n"
+                     + "2. 또는 Chrome 버전에 맞는 chromedriver.exe를 GateHelper.exe와 같은 폴더에 직접 넣고 다시 실행해 주세요.\n\n"
+                     + $"[상세 오류]\n{detail}";
+            }
+
+            // 2. Chrome ↔ ChromeDriver 버전 불일치
+            if (raw.IndexOf("only supports Chrome version", StringComparison.OrdinalIgnoreCase) >= 0
+                || raw.IndexOf("session not created", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return "설치된 Chrome 버전과 chromedriver.exe 버전이 일치하지 않습니다.\n\n"
+                     + "[해결 방법]\n"
+                     + "1. Chrome 주소창에 chrome://version 을 입력해 앞자리 버전을 확인해 주세요.\n"
+                     + "2. 해당 버전의 chromedriver.exe로 교체하거나, 실행 폴더의 구버전 chromedriver.exe를 삭제 후 다시 시도해 주세요.\n\n"
+                     + $"[상세 오류]\n{detail}";
+            }
+
+            // 3. 연결 시간 초과 / 기존 크롬 포트(9222) 충돌
+            if (raw.IndexOf("timed out", StringComparison.OrdinalIgnoreCase) >= 0
+                || raw.IndexOf("DevToolsActivePort", StringComparison.OrdinalIgnoreCase) >= 0
+                || raw.IndexOf("cannot connect to chrome", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return "크롬 브라우저 연결 시간이 초과되었습니다.\n\n"
+                     + "[해결 방법]\n"
+                     + "1. 작업 관리자에서 기존 chromedriver.exe를 종료한 뒤 다시 시도해 주세요.\n"
+                     + "2. 자동 다운로드가 계속 지연된다면, Chrome 버전에 맞는 chromedriver.exe를 GateHelper.exe 폴더에 직접 넣어 실행해 주세요.\n\n"
+                     + $"[상세 오류]\n{detail}";
+            }
+
+            // 4. Chrome 미설치 또는 경로 오류
+            if (raw.IndexOf("Chrome 실행 파일을 찾을 수 없습니다", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return "Chrome 실행 파일을 찾을 수 없습니다.\n\n"
+                     + "[해결 방법]\n"
+                     + "1. PC에 Google Chrome이 설치되어 있는지 확인해 주세요.\n"
+                     + "2. 설치 경로가 기본값과 다르다면 OPEN CONFIG에서 ChromePath 경로를 수정해 주세요.\n\n"
+                     + $"[상세 오류]\n{detail}";
+            }
+
+            return $"브라우저 시작 중 오류가 발생했습니다.\n\n[상세 오류]\n{detail}";
         }
 
         private void BtnStart2_Click(object sender, EventArgs e)
