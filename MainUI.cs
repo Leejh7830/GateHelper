@@ -66,8 +66,9 @@ namespace GateHelper
         private Size tabSelector1OriginalSize;
         private Size tabControl1OriginalSize;
 
-        // 컨텍스트메뉴 (우클릭) 및 ListView 행 폰트 캐시 (GC/GDI 누수 방지)
+        // 컨텍스트메뉴 (우클릭) 및 테마 선택 팝업, ListView 행 폰트 캐시 (GC/GDI 누수 방지)
         private ContextMenuStrip contextMenuStrip;
+        private ContextMenuStrip _themeMenu;
         private Font _olvBoldFont;
         private Font _olvRegularFont;
 
@@ -173,11 +174,31 @@ namespace GateHelper
             materialSkinManager.ThemeChanged += (sender) => 
             {
                 _themeManager.ApplyContextMenuStripTheme(OlvServerList.ContextMenuStrip);
-                ApplyManageAccountsButtonTheme(materialSkinManager.Theme == MaterialSkinManager.Themes.DARK);
+                ApplyManageAccountsButtonTheme(_themeManager.IsDarkMode);
+                ApplyBottomIconsTheme();
                 // MaterialSkin이 테마 변경 시 모든 컨트롤의 색상을 덮어씌우므로, 타이틀 바용 라벨들은 원상복구합니다.
                 lblVersion.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
+                lblVersion.ForeColor = Color.White;
                 LblResetUI.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
             };
+            materialSkinManager.ColorSchemeChanged += (sender) =>
+            {
+                ApplyBottomIconsTheme();
+                lblVersion.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
+                lblVersion.ForeColor = Color.White;
+                LblResetUI.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
+            };
+
+            InitializeThemeSelectorMenu();
+
+            // 저장된 사용자 테마 복원 (프로그램 재시작 시 유지)
+            AppThemeMode savedTheme = ThemeManager.LoadThemePreference();
+            _themeManager.SetThemeMode(savedTheme, this, PicBox_Setting, OlvServerList, persist: false);
+            ApplyManageAccountsButtonTheme(_themeManager.IsDarkMode);
+            ApplyBottomIconsTheme();
+            lblVersion.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
+            lblVersion.ForeColor = Color.White;
+            LblResetUI.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
 
             this.MaximizeBox = false;
             this.Size = FormOriginalSize;
@@ -938,7 +959,10 @@ namespace GateHelper
 
                 // 💡 UI 옵션 파일로 자동 저장 (내부에서 SaveOption 플래그 확인)
                 Util_Option.SaveUserOptions(_appSettings);
-                _themeManager.SetTheme(newIsDarkMode, PicBox_Setting, OlvServerList);
+                if (newIsDarkMode != _themeManager.IsDarkMode)
+                {
+                    _themeManager.SetTheme(newIsDarkMode, PicBox_Setting, OlvServerList, this);
+                }
                 Util_Option.SetPopupGraceMs(_appSettings.PopupGraceMs);
 
                 // 💡 [AI 데일리 브리핑] 임시 비활성화 상태 (재활성화 시 아래 조건 복원)
@@ -1071,9 +1095,97 @@ namespace GateHelper
 
 
 
+        private static string GetThemeLabel(AppThemeMode mode)
+        {
+            switch (mode)
+            {
+                case AppThemeMode.Dark: return "Dark";
+                case AppThemeMode.Nord: return "Nord";
+                case AppThemeMode.Forest: return "Forest";
+                case AppThemeMode.Amber: return "Amber";
+                case AppThemeMode.Light: return "Light";
+                case AppThemeMode.RetroPaper: return "Retro";
+                case AppThemeMode.Sage: return "Sage";
+                default: return "Dark";
+            }
+        }
+
+        private void InitializeThemeSelectorMenu()
+        {
+            _themeMenu = new ContextMenuStrip
+            {
+                ShowImageMargin = false
+            };
+
+            AppThemeMode[] darkModes = { AppThemeMode.Dark, AppThemeMode.Nord, AppThemeMode.Forest, AppThemeMode.Amber };
+            AppThemeMode[] lightModes = { AppThemeMode.Light, AppThemeMode.RetroPaper, AppThemeMode.Sage };
+
+            foreach (var m in darkModes)
+            {
+                var modeCopy = m;
+                var mi = new ToolStripMenuItem(GetThemeLabel(modeCopy)) { Tag = modeCopy };
+                mi.Click += (s, e) => ApplySelectedTheme(modeCopy);
+                _themeMenu.Items.Add(mi);
+            }
+
+            _themeMenu.Items.Add(new ToolStripSeparator());
+
+            foreach (var m in lightModes)
+            {
+                var modeCopy = m;
+                var mi = new ToolStripMenuItem(GetThemeLabel(modeCopy)) { Tag = modeCopy };
+                mi.Click += (s, e) => ApplySelectedTheme(modeCopy);
+                _themeMenu.Items.Add(mi);
+            }
+        }
+
+        private void ApplyBottomIconsTheme()
+        {
+            AppThemeMode mode = _themeManager?.CurrentMode ?? ThemeManager.ActiveMode;
+            if (PicBox_Arrow != null)
+            {
+                string arrowKey = changeArrow ? "arrow_right" : "arrow_left";
+                Image arrowSrc = changeArrow ? Properties.Resources.arrow_right : Properties.Resources.arrow_left;
+                PicBox_Arrow.Image = ThemeManager.GetThemedIcon(arrowKey, arrowSrc, mode);
+            }
+            if (PicBox_Setting != null)
+            {
+                PicBox_Setting.Image = ThemeManager.GetThemedIcon("sun", Properties.Resources.sun, mode);
+            }
+            if (PicBox_Question != null)
+            {
+                PicBox_Question.Image = ThemeManager.GetThemedIcon("question", Properties.Resources.question, mode);
+            }
+        }
+
+        private void ApplySelectedTheme(AppThemeMode mode)
+        {
+            _themeManager.SetThemeMode(mode, this, PicBox_Setting, OlvServerList);
+            ApplyManageAccountsButtonTheme(_themeManager.IsDarkMode);
+            ApplyBottomIconsTheme();
+            lblVersion.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
+            lblVersion.ForeColor = Color.White;
+            LblResetUI.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
+        }
+
         private void PicBox_Setting_Click(object sender, EventArgs e)
         {
-            _themeManager.SetTheme(!_themeManager.IsDarkMode, PicBox_Setting, OlvServerList);
+            if (_themeMenu == null) InitializeThemeSelectorMenu();
+
+            foreach (ToolStripItem item in _themeMenu.Items)
+            {
+                if (item is ToolStripMenuItem mi && mi.Tag is AppThemeMode mode)
+                {
+                    mi.Text = (mode == _themeManager.CurrentMode ? "✔ " : "   ") + GetThemeLabel(mode);
+                }
+            }
+
+            _themeManager.ApplyContextMenuStripTheme(_themeMenu);
+
+            var menuSize = _themeMenu.GetPreferredSize(Size.Empty);
+            int offsetX = Math.Min(0, PicBox_Setting.Width - menuSize.Width);
+            int offsetY = -menuSize.Height - 4;
+            _themeMenu.Show(PicBox_Setting, new Point(offsetX, offsetY));
         }
 
         private void PicBox_Arrow_Click(object sender, EventArgs e)
@@ -1082,6 +1194,7 @@ namespace GateHelper
                 this, PicBox_Arrow, PicBox_Setting, PicBox_Question, BtnOption1, BtnLogValidator, TxtQuickSearch, BtnQuickConnect,
                 FormOriginalSize, FormExtendedSize, TabSelector1,
                 tabSelector1OriginalSize, GroupConnect1, groupConnect1OriginalSize, TabControl1.Size, ref changeArrow, BtnDashboard);
+            ApplyBottomIconsTheme();
         }
 
         private void BtnDashboard_Click(object sender, EventArgs e)
@@ -1210,6 +1323,7 @@ namespace GateHelper
 
             DashboardManager.OnAppClosing();
             Util_Rdp.SendExitMessage(_config); // 프로그램 종료 시 메시지 송신
+            _themeMenu?.Dispose();
             _olvBoldFont?.Dispose();
             _olvRegularFont?.Dispose();
             Util_Rdp.StopBroadcastReceiveLoop(); // RDP 수신 루프 종료

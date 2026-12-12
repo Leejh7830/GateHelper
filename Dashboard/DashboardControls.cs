@@ -27,37 +27,364 @@ namespace GateHelper.Dashboard
         public static readonly Font FontHourRegular = new Font("맑은 고딕", 7.0F, FontStyle.Regular);
         public static readonly Font FontMicroRegular = new Font("맑은 고딕", 6.0F, FontStyle.Regular);
 
-        // 기본 배경 브러시
-        public static readonly SolidBrush BrushBgCard = new SolidBrush(Color.FromArgb(40, 40, 44));
-        public static readonly SolidBrush BrushBgDark = new SolidBrush(Color.FromArgb(32, 32, 35));
-        public static readonly SolidBrush BrushBgContent = new SolidBrush(Color.FromArgb(37, 37, 40));
-        public static readonly SolidBrush BrushTrendBg = new SolidBrush(Color.FromArgb(32, 32, 36));
-        public static readonly SolidBrush BrushOffSegment = new SolidBrush(Color.FromArgb(60, 60, 65));
-        public static readonly SolidBrush BrushTitleGainsboro = new SolidBrush(Color.Gainsboro);
-        public static readonly SolidBrush BrushWhite = new SolidBrush(Color.White);
-        public static readonly SolidBrush BrushSilver = new SolidBrush(Color.Silver);
-        public static readonly SolidBrush BrushDarkGray = new SolidBrush(Color.DarkGray);
-        public static readonly SolidBrush BrushDimGray = new SolidBrush(Color.DimGray);
-        public static readonly SolidBrush BrushLightGray = new SolidBrush(Color.LightGray);
-        public static readonly SolidBrush BrushCyanText = new SolidBrush(Color.FromArgb(0, 195, 255));
-        public static readonly SolidBrush BrushGoldAmber = new SolidBrush(Color.FromArgb(241, 196, 15));
-        public static readonly SolidBrush BrushTrack50 = new SolidBrush(Color.FromArgb(50, 50, 55));
-        public static readonly SolidBrush BrushCountFail = new SolidBrush(Color.FromArgb(240, 140, 130));
+        // 3-테마 정적 팔레트 캐시 (Dark / Light / RetroPaper — 프레임당 GC 할당 0 보장)
+        public sealed class ThemePalette
+        {
+            public SolidBrush BgCard;
+            public SolidBrush BgDark;
+            public SolidBrush BgContent;
+            public SolidBrush TrendBg;
+            public SolidBrush OffSegment;
+            public SolidBrush TextTitle;
+            public SolidBrush TextPrimary;
+            public SolidBrush TextSecondary;
+            public SolidBrush TextMuted;
+            public SolidBrush AccentCyan;
+            public SolidBrush AccentAmber;
+            public SolidBrush CountFail;
+            public Pen BorderOuter;
+            public Pen BorderSoft;
+            public Pen GridDot;
+            public Pen TrackRing;
+            public Pen TrackNoData;
+            public Pen GoldHour;
+
+            // Heatmap 전용
+            public SolidBrush ToggleBgHover;
+            public SolidBrush ToggleBgNormal;
+            public Pen ToggleBorderHover;
+            public Pen ToggleBorderNormal;
+            public SolidBrush ToggleForeHover;
+            public SolidBrush ToggleForeNormal;
+            public SolidBrush[] GrassLevels;
+            public Pen CardToday;
+            public Pen CardHover;
+            public Pen CardNormal;
+            public SolidBrush DateToday;
+            public SolidBrush DateNormal;
+            public SolidBrush CountZero;
+            public SolidBrush CountToday;
+            public SolidBrush CountActive;
+            public SolidBrush MicroActive;
+            public SolidBrush MicroOff;
+            public Pen MicroActivePen;
+            public Pen MicroOffPen;
+            public SolidBrush MicroTextActive;
+            public SolidBrush MicroTextOff;
+            public SolidBrush[] BlockLevels;
+            public SolidBrush HourActive;
+            public SolidBrush HourMuted;
+        }
+
+        private static readonly ThemePalette DarkPalette = new ThemePalette
+        {
+            BgCard = new SolidBrush(Color.FromArgb(40, 40, 44)),
+            BgDark = new SolidBrush(Color.FromArgb(32, 32, 35)),
+            BgContent = new SolidBrush(Color.FromArgb(37, 37, 40)),
+            TrendBg = new SolidBrush(Color.FromArgb(32, 32, 36)),
+            OffSegment = new SolidBrush(Color.FromArgb(60, 60, 65)),
+            TextTitle = new SolidBrush(Color.Gainsboro),
+            TextPrimary = new SolidBrush(Color.White),
+            TextSecondary = new SolidBrush(Color.Silver),
+            TextMuted = new SolidBrush(Color.DarkGray),
+            AccentCyan = new SolidBrush(Color.FromArgb(0, 195, 255)),
+            AccentAmber = new SolidBrush(Color.FromArgb(241, 196, 15)),
+            CountFail = new SolidBrush(Color.FromArgb(240, 140, 130)),
+            BorderOuter = new Pen(Color.FromArgb(65, 65, 70), 1),
+            BorderSoft = new Pen(Color.FromArgb(60, 60, 65), 1),
+            GridDot = new Pen(Color.FromArgb(48, 48, 54), 1) { DashStyle = DashStyle.Dot },
+            TrackRing = new Pen(Color.FromArgb(45, 45, 50), 13),
+            TrackNoData = new Pen(Color.FromArgb(55, 55, 60), 13),
+            GoldHour = new Pen(Color.Gold, 1.5f),
+            ToggleBgHover = new SolidBrush(Color.FromArgb(52, 54, 62)),
+            ToggleBgNormal = new SolidBrush(Color.FromArgb(42, 43, 49)),
+            ToggleBorderHover = new Pen(Color.FromArgb(0, 220, 255), 1f),
+            ToggleBorderNormal = new Pen(Color.FromArgb(70, 72, 80), 1f),
+            ToggleForeHover = new SolidBrush(Color.FromArgb(0, 240, 255)),
+            ToggleForeNormal = new SolidBrush(Color.FromArgb(175, 185, 200)),
+            GrassLevels = new[] {
+                new SolidBrush(Color.FromArgb(40, 41, 46)),
+                new SolidBrush(Color.FromArgb(23, 76, 44)),
+                new SolidBrush(Color.FromArgb(30, 117, 59)),
+                new SolidBrush(Color.FromArgb(39, 163, 79)),
+                new SolidBrush(Color.FromArgb(50, 200, 96))
+            },
+            CardToday = new Pen(Color.FromArgb(0, 220, 255), 1.5f),
+            CardHover = new Pen(Color.FromArgb(140, 160, 180), 1f),
+            CardNormal = new Pen(Color.FromArgb(58, 60, 66), 1f),
+            DateToday = new SolidBrush(Color.Cyan),
+            DateNormal = new SolidBrush(Color.WhiteSmoke),
+            CountZero = new SolidBrush(Color.Gray),
+            CountToday = new SolidBrush(Color.Gold),
+            CountActive = new SolidBrush(Color.LightGreen),
+            MicroActive = new SolidBrush(Color.FromArgb(46, 204, 113)),
+            MicroOff = new SolidBrush(Color.FromArgb(30, 31, 35)),
+            MicroActivePen = new Pen(Color.FromArgb(30, 140, 75), 1f),
+            MicroOffPen = new Pen(Color.FromArgb(48, 49, 54), 1f),
+            MicroTextActive = new SolidBrush(Color.White),
+            MicroTextOff = new SolidBrush(Color.DimGray),
+            BlockLevels = new[] {
+                new SolidBrush(Color.FromArgb(42, 43, 48)),
+                new SolidBrush(Color.FromArgb(0, 110, 140)),
+                new SolidBrush(Color.FromArgb(0, 180, 210)),
+                new SolidBrush(Color.FromArgb(0, 240, 255))
+            },
+            HourActive = new SolidBrush(Color.Gold),
+            HourMuted = new SolidBrush(Color.Gray)
+        };
+
+        private static readonly ThemePalette LightPalette = new ThemePalette
+        {
+            BgCard = new SolidBrush(Color.White),
+            BgDark = new SolidBrush(Color.FromArgb(248, 250, 252)),
+            BgContent = new SolidBrush(Color.White),
+            TrendBg = new SolidBrush(Color.FromArgb(250, 251, 253)),
+            OffSegment = new SolidBrush(Color.FromArgb(226, 232, 240)),
+            TextTitle = new SolidBrush(Color.FromArgb(51, 65, 85)),
+            TextPrimary = new SolidBrush(Color.FromArgb(15, 23, 42)),
+            TextSecondary = new SolidBrush(Color.FromArgb(100, 116, 139)),
+            TextMuted = new SolidBrush(Color.FromArgb(120, 134, 154)),
+            AccentCyan = new SolidBrush(Color.FromArgb(2, 132, 199)),
+            AccentAmber = new SolidBrush(Color.FromArgb(180, 83, 9)),
+            CountFail = new SolidBrush(Color.FromArgb(220, 38, 38)),
+            BorderOuter = new Pen(Color.FromArgb(216, 222, 230), 1),
+            BorderSoft = new Pen(Color.FromArgb(222, 228, 236), 1),
+            GridDot = new Pen(Color.FromArgb(226, 232, 240), 1) { DashStyle = DashStyle.Dot },
+            TrackRing = new Pen(Color.FromArgb(226, 232, 240), 13),
+            TrackNoData = new Pen(Color.FromArgb(226, 232, 240), 13),
+            GoldHour = new Pen(Color.FromArgb(217, 119, 6), 1.5f),
+            ToggleBgHover = new SolidBrush(Color.FromArgb(224, 242, 254)),
+            ToggleBgNormal = new SolidBrush(Color.FromArgb(241, 245, 249)),
+            ToggleBorderHover = new Pen(Color.FromArgb(2, 132, 199), 1f),
+            ToggleBorderNormal = new Pen(Color.FromArgb(203, 213, 225), 1f),
+            ToggleForeHover = new SolidBrush(Color.FromArgb(3, 105, 161)),
+            ToggleForeNormal = new SolidBrush(Color.FromArgb(71, 85, 105)),
+            GrassLevels = new[] {
+                new SolidBrush(Color.FromArgb(241, 245, 249)),
+                new SolidBrush(Color.FromArgb(220, 252, 231)),
+                new SolidBrush(Color.FromArgb(187, 247, 208)),
+                new SolidBrush(Color.FromArgb(134, 239, 172)),
+                new SolidBrush(Color.FromArgb(74, 222, 128))
+            },
+            CardToday = new Pen(Color.FromArgb(2, 132, 199), 1.5f),
+            CardHover = new Pen(Color.FromArgb(100, 116, 139), 1f),
+            CardNormal = new Pen(Color.FromArgb(216, 222, 230), 1f),
+            DateToday = new SolidBrush(Color.FromArgb(3, 105, 161)),
+            DateNormal = new SolidBrush(Color.FromArgb(30, 41, 59)),
+            CountZero = new SolidBrush(Color.FromArgb(148, 163, 184)),
+            CountToday = new SolidBrush(Color.FromArgb(180, 83, 9)),
+            CountActive = new SolidBrush(Color.FromArgb(21, 128, 61)),
+            MicroActive = new SolidBrush(Color.FromArgb(22, 163, 74)),
+            MicroOff = new SolidBrush(Color.FromArgb(226, 232, 240)),
+            MicroActivePen = new Pen(Color.FromArgb(21, 128, 61), 1f),
+            MicroOffPen = new Pen(Color.FromArgb(203, 213, 225), 1f),
+            MicroTextActive = new SolidBrush(Color.White),
+            MicroTextOff = new SolidBrush(Color.FromArgb(148, 163, 184)),
+            BlockLevels = new[] {
+                new SolidBrush(Color.FromArgb(235, 240, 246)),
+                new SolidBrush(Color.FromArgb(125, 211, 252)),
+                new SolidBrush(Color.FromArgb(14, 165, 233)),
+                new SolidBrush(Color.FromArgb(3, 105, 161))
+            },
+            HourActive = new SolidBrush(Color.FromArgb(180, 83, 9)),
+            HourMuted = new SolidBrush(Color.FromArgb(100, 116, 139))
+        };
+
+        private static readonly ThemePalette RetroPalette = new ThemePalette
+        {
+            BgCard = new SolidBrush(Color.FromArgb(247, 246, 241)),
+            BgDark = new SolidBrush(Color.FromArgb(243, 241, 234)),
+            BgContent = new SolidBrush(Color.FromArgb(247, 246, 241)),
+            TrendBg = new SolidBrush(Color.FromArgb(250, 249, 245)),
+            OffSegment = new SolidBrush(Color.FromArgb(224, 220, 208)),
+            TextTitle = new SolidBrush(Color.FromArgb(43, 51, 72)),
+            TextPrimary = new SolidBrush(Color.FromArgb(31, 36, 48)),
+            TextSecondary = new SolidBrush(Color.FromArgb(92, 88, 78)),
+            TextMuted = new SolidBrush(Color.FromArgb(118, 113, 101)),
+            AccentCyan = new SolidBrush(Color.FromArgb(43, 51, 72)),
+            AccentAmber = new SolidBrush(Color.FromArgb(166, 94, 0)),
+            CountFail = new SolidBrush(Color.FromArgb(196, 43, 68)),
+            BorderOuter = new Pen(Color.FromArgb(198, 192, 176), 1),
+            BorderSoft = new Pen(Color.FromArgb(206, 200, 185), 1),
+            GridDot = new Pen(Color.FromArgb(218, 213, 200), 1) { DashStyle = DashStyle.Dot },
+            TrackRing = new Pen(Color.FromArgb(222, 218, 206), 13),
+            TrackNoData = new Pen(Color.FromArgb(222, 218, 206), 13),
+            GoldHour = new Pen(Color.FromArgb(230, 57, 86), 1.5f),
+            ToggleBgHover = new SolidBrush(Color.FromArgb(226, 229, 238)),
+            ToggleBgNormal = new SolidBrush(Color.FromArgb(236, 234, 226)),
+            ToggleBorderHover = new Pen(Color.FromArgb(43, 51, 72), 1f),
+            ToggleBorderNormal = new Pen(Color.FromArgb(190, 184, 168), 1f),
+            ToggleForeHover = new SolidBrush(Color.FromArgb(30, 36, 52)),
+            ToggleForeNormal = new SolidBrush(Color.FromArgb(72, 76, 88)),
+            GrassLevels = new[] {
+                new SolidBrush(Color.FromArgb(236, 234, 226)),
+                new SolidBrush(Color.FromArgb(214, 236, 220)),
+                new SolidBrush(Color.FromArgb(175, 220, 188)),
+                new SolidBrush(Color.FromArgb(118, 194, 144)),
+                new SolidBrush(Color.FromArgb(62, 158, 98))
+            },
+            CardToday = new Pen(Color.FromArgb(43, 51, 72), 1.5f),
+            CardHover = new Pen(Color.FromArgb(110, 116, 134), 1f),
+            CardNormal = new Pen(Color.FromArgb(202, 196, 180), 1f),
+            DateToday = new SolidBrush(Color.FromArgb(43, 51, 72)),
+            DateNormal = new SolidBrush(Color.FromArgb(31, 36, 48)),
+            CountZero = new SolidBrush(Color.FromArgb(140, 135, 122)),
+            CountToday = new SolidBrush(Color.FromArgb(214, 51, 82)),
+            CountActive = new SolidBrush(Color.FromArgb(31, 122, 76)),
+            MicroActive = new SolidBrush(Color.FromArgb(43, 138, 86)),
+            MicroOff = new SolidBrush(Color.FromArgb(224, 220, 208)),
+            MicroActivePen = new Pen(Color.FromArgb(31, 110, 68), 1f),
+            MicroOffPen = new Pen(Color.FromArgb(198, 192, 176), 1f),
+            MicroTextActive = new SolidBrush(Color.White),
+            MicroTextOff = new SolidBrush(Color.FromArgb(135, 130, 118)),
+            BlockLevels = new[] {
+                new SolidBrush(Color.FromArgb(230, 227, 218)),
+                new SolidBrush(Color.FromArgb(148, 160, 188)),
+                new SolidBrush(Color.FromArgb(72, 84, 114)),
+                new SolidBrush(Color.FromArgb(43, 51, 72))
+            },
+            HourActive = new SolidBrush(Color.FromArgb(214, 51, 82)),
+            HourMuted = new SolidBrush(Color.FromArgb(110, 106, 96))
+        };
+
+        private static ThemePalette CreateDarkVariant(Color bgCard, Color bgDark, Color bgContent, Color border, Color accent, Color accentAlt)
+        {
+            return new ThemePalette
+            {
+                BgCard = new SolidBrush(bgCard),
+                BgDark = new SolidBrush(bgDark),
+                BgContent = new SolidBrush(bgContent),
+                TrendBg = new SolidBrush(bgDark),
+                OffSegment = new SolidBrush(border),
+                TextTitle = new SolidBrush(Color.FromArgb(220, 228, 236)),
+                TextPrimary = new SolidBrush(Color.White),
+                TextSecondary = new SolidBrush(Color.FromArgb(182, 194, 206)),
+                TextMuted = new SolidBrush(Color.FromArgb(148, 160, 174)),
+                AccentCyan = new SolidBrush(accent),
+                AccentAmber = new SolidBrush(accentAlt),
+                CountFail = new SolidBrush(Color.FromArgb(240, 140, 130)),
+                BorderOuter = new Pen(border, 1),
+                BorderSoft = new Pen(border, 1),
+                GridDot = new Pen(border, 1) { DashStyle = DashStyle.Dot },
+                TrackRing = new Pen(border, 13),
+                TrackNoData = new Pen(border, 13),
+                GoldHour = new Pen(accentAlt, 1.5f),
+                ToggleBgHover = new SolidBrush(border),
+                ToggleBgNormal = new SolidBrush(bgCard),
+                ToggleBorderHover = new Pen(accent, 1f),
+                ToggleBorderNormal = new Pen(border, 1f),
+                ToggleForeHover = new SolidBrush(accent),
+                ToggleForeNormal = new SolidBrush(Color.FromArgb(195, 206, 218)),
+                GrassLevels = DarkPalette.GrassLevels,
+                CardToday = new Pen(accent, 1.5f),
+                CardHover = new Pen(Color.FromArgb(160, 178, 196), 1f),
+                CardNormal = new Pen(border, 1f),
+                DateToday = new SolidBrush(accent),
+                DateNormal = new SolidBrush(Color.WhiteSmoke),
+                CountZero = new SolidBrush(Color.FromArgb(148, 160, 174)),
+                CountToday = new SolidBrush(accentAlt),
+                CountActive = new SolidBrush(Color.LightGreen),
+                MicroActive = DarkPalette.MicroActive,
+                MicroOff = new SolidBrush(bgDark),
+                MicroActivePen = DarkPalette.MicroActivePen,
+                MicroOffPen = new Pen(border, 1f),
+                MicroTextActive = DarkPalette.MicroTextActive,
+                MicroTextOff = new SolidBrush(Color.FromArgb(130, 142, 154)),
+                BlockLevels = new[] {
+                    new SolidBrush(bgCard),
+                    new SolidBrush(Color.FromArgb(accent.R / 2, accent.G / 2, accent.B / 2)),
+                    new SolidBrush(Color.FromArgb((accent.R * 3) / 4, (accent.G * 3) / 4, (accent.B * 3) / 4)),
+                    new SolidBrush(accent)
+                },
+                HourActive = new SolidBrush(accentAlt),
+                HourMuted = new SolidBrush(Color.FromArgb(148, 160, 174))
+            };
+        }
+
+        private static readonly ThemePalette NordPalette = CreateDarkVariant(
+            Color.FromArgb(59, 66, 82), Color.FromArgb(46, 52, 64), Color.FromArgb(52, 59, 74),
+            Color.FromArgb(76, 86, 106), Color.FromArgb(136, 192, 208), Color.FromArgb(235, 203, 139));
+
+        private static readonly ThemePalette ForestPalette = CreateDarkVariant(
+            Color.FromArgb(27, 54, 42), Color.FromArgb(19, 40, 31), Color.FromArgb(23, 47, 36),
+            Color.FromArgb(45, 92, 70), Color.FromArgb(116, 198, 157), Color.FromArgb(241, 196, 15));
+
+        private static readonly ThemePalette AmberPalette = CreateDarkVariant(
+            Color.FromArgb(54, 44, 37), Color.FromArgb(38, 31, 26), Color.FromArgb(46, 37, 31),
+            Color.FromArgb(87, 69, 55), Color.FromArgb(251, 191, 36), Color.FromArgb(245, 158, 11));
+
+        private static readonly ThemePalette SagePalette = new ThemePalette
+        {
+            BgCard = new SolidBrush(Color.FromArgb(248, 252, 250)),
+            BgDark = new SolidBrush(Color.FromArgb(238, 244, 241)),
+            BgContent = new SolidBrush(Color.FromArgb(248, 252, 250)),
+            TrendBg = new SolidBrush(Color.FromArgb(250, 253, 251)),
+            OffSegment = new SolidBrush(Color.FromArgb(214, 228, 221)),
+            TextTitle = new SolidBrush(Color.FromArgb(42, 72, 62)),
+            TextPrimary = new SolidBrush(Color.FromArgb(26, 40, 35)),
+            TextSecondary = new SolidBrush(Color.FromArgb(84, 106, 98)),
+            TextMuted = new SolidBrush(Color.FromArgb(112, 132, 124)),
+            AccentCyan = new SolidBrush(Color.FromArgb(58, 90, 80)),
+            AccentAmber = new SolidBrush(Color.FromArgb(192, 96, 62)),
+            CountFail = new SolidBrush(Color.FromArgb(196, 48, 56)),
+            BorderOuter = new Pen(Color.FromArgb(190, 212, 202), 1),
+            BorderSoft = new Pen(Color.FromArgb(200, 220, 211), 1),
+            GridDot = new Pen(Color.FromArgb(212, 226, 219), 1) { DashStyle = DashStyle.Dot },
+            TrackRing = new Pen(Color.FromArgb(216, 230, 223), 13),
+            TrackNoData = new Pen(Color.FromArgb(216, 230, 223), 13),
+            GoldHour = new Pen(Color.FromArgb(217, 119, 87), 1.5f),
+            ToggleBgHover = new SolidBrush(Color.FromArgb(216, 234, 226)),
+            ToggleBgNormal = new SolidBrush(Color.FromArgb(236, 244, 240)),
+            ToggleBorderHover = new Pen(Color.FromArgb(58, 90, 80), 1f),
+            ToggleBorderNormal = new Pen(Color.FromArgb(182, 206, 195), 1f),
+            ToggleForeHover = new SolidBrush(Color.FromArgb(35, 59, 52)),
+            ToggleForeNormal = new SolidBrush(Color.FromArgb(70, 94, 86)),
+            GrassLevels = LightPalette.GrassLevels,
+            CardToday = new Pen(Color.FromArgb(58, 90, 80), 1.5f),
+            CardHover = new Pen(Color.FromArgb(107, 148, 134), 1f),
+            CardNormal = new Pen(Color.FromArgb(196, 216, 207), 1f),
+            DateToday = new SolidBrush(Color.FromArgb(42, 72, 62)),
+            DateNormal = new SolidBrush(Color.FromArgb(31, 45, 40)),
+            CountZero = new SolidBrush(Color.FromArgb(136, 154, 146)),
+            CountToday = new SolidBrush(Color.FromArgb(192, 96, 62)),
+            CountActive = new SolidBrush(Color.FromArgb(35, 116, 78)),
+            MicroActive = new SolidBrush(Color.FromArgb(64, 145, 108)),
+            MicroOff = new SolidBrush(Color.FromArgb(218, 232, 225)),
+            MicroActivePen = new Pen(Color.FromArgb(45, 106, 79), 1f),
+            MicroOffPen = new Pen(Color.FromArgb(190, 210, 200), 1f),
+            MicroTextActive = new SolidBrush(Color.White),
+            MicroTextOff = new SolidBrush(Color.FromArgb(128, 146, 138)),
+            BlockLevels = new[] {
+                new SolidBrush(Color.FromArgb(226, 238, 232)),
+                new SolidBrush(Color.FromArgb(149, 198, 178)),
+                new SolidBrush(Color.FromArgb(82, 138, 118)),
+                new SolidBrush(Color.FromArgb(58, 90, 80))
+            },
+            HourActive = new SolidBrush(Color.FromArgb(192, 96, 62)),
+            HourMuted = new SolidBrush(Color.FromArgb(104, 124, 116))
+        };
+
+        public static ThemePalette Current
+        {
+            get
+            {
+                switch (ThemeManager.ActiveMode)
+                {
+                    case AppThemeMode.Light: return LightPalette;
+                    case AppThemeMode.RetroPaper: return RetroPalette;
+                    case AppThemeMode.Nord: return NordPalette;
+                    case AppThemeMode.Forest: return ForestPalette;
+                    case AppThemeMode.Amber: return AmberPalette;
+                    case AppThemeMode.Sage: return SagePalette;
+                    default: return DarkPalette;
+                }
+            }
+        }
 
         // 고정 세그먼트 활성 브러시
         public static readonly SolidBrush BrushSegGreen = new SolidBrush(Color.FromArgb(46, 204, 113));
         public static readonly SolidBrush BrushSegYellow = new SolidBrush(Color.FromArgb(241, 196, 15));
         public static readonly SolidBrush BrushSegRed = new SolidBrush(Color.FromArgb(231, 76, 60));
-
-        // 펜 캐시
-        public static readonly Pen PenBorder60 = new Pen(Color.FromArgb(60, 60, 65), 1);
-        public static readonly Pen PenBorder65 = new Pen(Color.FromArgb(65, 65, 70), 1);
-        public static readonly Pen PenBorderCard = new Pen(Color.FromArgb(62, 62, 68), 1);
-        public static readonly Pen PenDivider = new Pen(Color.FromArgb(48, 48, 52), 1);
-        public static readonly Pen PenGridDot = new Pen(Color.FromArgb(48, 48, 54), 1) { DashStyle = DashStyle.Dot };
-        public static readonly Pen PenGoldHour = new Pen(Color.Gold, 1.5f);
-        public static readonly Pen PenTrack13 = new Pen(Color.FromArgb(45, 45, 50), 13);
-        public static readonly Pen PenTrackNoData = new Pen(Color.FromArgb(55, 55, 60), 13);
     }
     #endregion
 
@@ -126,14 +453,16 @@ namespace GateHelper.Dashboard
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
+            var pal = DashboardGdiCache.Current;
+
             // 배경
-            g.FillRectangle(DashboardGdiCache.BrushBgCard, ClientRectangle);
+            g.FillRectangle(pal.BgCard, ClientRectangle);
 
             // 상단 타이틀 & 수치
-            g.DrawString(_title, DashboardGdiCache.FontTitleBold, DashboardGdiCache.BrushTitleGainsboro, new PointF(10, 8));
+            g.DrawString(_title, DashboardGdiCache.FontTitleBold, pal.TextTitle, new PointF(10, 8));
 
             var valSize = g.MeasureString(_valueText, DashboardGdiCache.FontValueLarge);
-            g.DrawString(_valueText, DashboardGdiCache.FontValueLarge, DashboardGdiCache.BrushWhite, new PointF(Width - valSize.Width - 10, 5));
+            g.DrawString(_valueText, DashboardGdiCache.FontValueLarge, pal.TextPrimary, new PointF(Width - valSize.Width - 10, 5));
 
             // 세그먼트 바 영역
             int barY = 36;
@@ -175,7 +504,7 @@ namespace GateHelper.Dashboard
                 else
                 {
                     // 비활성 칸
-                    g.FillRectangle(DashboardGdiCache.BrushOffSegment, segRect);
+                    g.FillRectangle(pal.OffSegment, segRect);
                 }
             }
 
@@ -188,10 +517,10 @@ namespace GateHelper.Dashboard
             // 하단 최대치 라벨
             string maxStr = $"기준 한도: {_maximum:N0} MB";
             var sz = g.MeasureString(maxStr, DashboardGdiCache.FontMainRegular);
-            g.DrawString(maxStr, DashboardGdiCache.FontMainRegular, DashboardGdiCache.BrushDarkGray, new PointF(Width - sz.Width - 10, 68));
+            g.DrawString(maxStr, DashboardGdiCache.FontMainRegular, pal.TextMuted, new PointF(Width - sz.Width - 10, 68));
 
             // 테두리
-            g.DrawRectangle(DashboardGdiCache.PenBorder65, 0, 0, Width - 1, Height - 1);
+            g.DrawRectangle(pal.BorderOuter, 0, 0, Width - 1, Height - 1);
         }
     }
     #endregion
@@ -251,15 +580,17 @@ namespace GateHelper.Dashboard
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
+            var pal = DashboardGdiCache.Current;
+
             // 1. 배경
-            g.FillRectangle(DashboardGdiCache.BrushTrendBg, ClientRectangle);
+            g.FillRectangle(pal.TrendBg, ClientRectangle);
 
             // 2. 모안 눈금 격자선 (Grid lines)
             int gridSteps = 4;
             for (int i = 1; i < gridSteps; i++)
             {
                 int y = Height * i / gridSteps;
-                g.DrawLine(DashboardGdiCache.PenGridDot, 10, y, Width - 10, y);
+                g.DrawLine(pal.GridDot, 10, y, Width - 10, y);
             }
 
             // 차트 플롯 영역
@@ -273,11 +604,11 @@ namespace GateHelper.Dashboard
             if (plotW <= 0 || plotH <= 0 || _cpuHistory.Count < 2) return;
 
             // 3. RAM 및 CPU 곡선 그리기 (초록 RAM 배경 곡선 + 파랑 CPU 전경 곡선)
-            DrawCurve(g, _ramHistory, 0f, 512f, PenRamCurve, BrushRamDot, Color.FromArgb(18, 46, 204, 113), padLeft, padTop, plotW, plotH);
-            DrawCurve(g, _cpuHistory, 0f, 30f, PenCpuCurve, BrushCpuDot, Color.FromArgb(32, 0, 210, 255), padLeft, padTop, plotW, plotH);
+            DrawCurve(g, _ramHistory, 0f, 512f, PenRamCurve, BrushRamDot, Color.FromArgb(24, 46, 204, 113), padLeft, padTop, plotW, plotH);
+            DrawCurve(g, _cpuHistory, 0f, 30f, PenCpuCurve, BrushCpuDot, Color.FromArgb(32, 0, 170, 230), padLeft, padTop, plotW, plotH);
 
             // 4. 상단 헤더 & 범례 (Legend)
-            g.DrawString("▲ 리소스 트렌드", DashboardGdiCache.FontTitleBold, DashboardGdiCache.BrushWhite, new PointF(10, 8));
+            g.DrawString("▲ 리소스 트렌드", DashboardGdiCache.FontTitleBold, pal.TextPrimary, new PointF(10, 8));
 
             // 지표 텍스트
             string ramStr = $"RAM: {_currentRamMb:F0} MB";
@@ -293,20 +624,20 @@ namespace GateHelper.Dashboard
             float cpuTextX = ramDotX - cpuSz.Width - 14;
             float cpuDotX = cpuTextX - 11;
 
-            // CPU 지표 (시안)
+            // CPU 지표
             g.FillEllipse(BrushCpuDot, cpuDotX, 12, 7, 7);
-            g.DrawString(cpuStr, DashboardGdiCache.FontMainBold, BrushCpuDot, new PointF(cpuTextX, 8));
+            g.DrawString(cpuStr, DashboardGdiCache.FontMainBold, ThemeManager.IsDarkBased(ThemeManager.ActiveMode) ? BrushCpuDot : pal.AccentCyan, new PointF(cpuTextX, 8));
 
-            // RAM 지표 (그린)
+            // RAM 지표
             g.FillEllipse(BrushRamDot, ramDotX, 12, 7, 7);
-            g.DrawString(ramStr, DashboardGdiCache.FontMainBold, BrushRamDot, new PointF(ramTextX, 8));
+            g.DrawString(ramStr, DashboardGdiCache.FontMainBold, ThemeManager.IsDarkBased(ThemeManager.ActiveMode) ? BrushRamDot : pal.CountActive, new PointF(ramTextX, 8));
 
             // 하단 축 라벨
-            g.DrawString("-40초", DashboardGdiCache.FontMainRegular, Brushes.Gray, new PointF(padLeft, Height - 18));
-            g.DrawString("현재 (0초)", DashboardGdiCache.FontMainRegular, Brushes.Gray, new PointF(Width - padRight - 55, Height - 18));
+            g.DrawString("-40초", DashboardGdiCache.FontMainRegular, pal.TextMuted, new PointF(padLeft, Height - 18));
+            g.DrawString("현재 (0초)", DashboardGdiCache.FontMainRegular, pal.TextMuted, new PointF(Width - padRight - 55, Height - 18));
 
             // 외곽선
-            g.DrawRectangle(DashboardGdiCache.PenBorder65, 0, 0, Width - 1, Height - 1);
+            g.DrawRectangle(pal.BorderOuter, 0, 0, Width - 1, Height - 1);
         }
 
         private void DrawCurve(Graphics g, List<float> data, float minVal, float maxVal, Pen linePen, Brush dotBrush, Color fillGradientColor, int x0, int y0, int w, int h)
@@ -455,8 +786,10 @@ namespace GateHelper.Dashboard
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
+            var pal = DashboardGdiCache.Current;
+
             // 배경
-            g.FillRectangle(DashboardGdiCache.BrushBgContent, ClientRectangle);
+            g.FillRectangle(pal.BgContent, ClientRectangle);
 
             int total = _slices.Sum(s => s.Value);
             int ringSize = Math.Min(Width, Height) - 34;
@@ -469,12 +802,12 @@ namespace GateHelper.Dashboard
             if (total == 0)
             {
                 // 데이터 없음 원형 플레이스홀더 (트랙 Pen)
-                g.DrawEllipse(DashboardGdiCache.PenTrackNoData, ringX + thickness / 2, ringY + thickness / 2, ringSize - thickness, ringSize - thickness);
+                g.DrawEllipse(pal.TrackNoData, ringX + thickness / 2, ringY + thickness / 2, ringSize - thickness, ringSize - thickness);
             }
             else
             {
                 // 트랙 배경 링
-                g.DrawEllipse(DashboardGdiCache.PenTrack13, ringX + thickness / 2, ringY + thickness / 2, ringSize - thickness, ringSize - thickness);
+                g.DrawEllipse(pal.TrackRing, ringX + thickness / 2, ringY + thickness / 2, ringSize - thickness, ringSize - thickness);
 
                 // 슬라이스 그리기 (-90도 상단부터 시계 방향 회전)
                 float startAngle = -90f;
@@ -496,10 +829,10 @@ namespace GateHelper.Dashboard
             var labelSz = g.MeasureString(_centerTitle, DashboardGdiCache.FontSubRegular);
 
             // 중앙 위: 숫자 (예: 15회)
-            g.DrawString(_centerSub, DashboardGdiCache.FontValueLarge, DashboardGdiCache.BrushWhite, cx - numSz.Width / 2f, cy - numSz.Height + 2);
+            g.DrawString(_centerSub, DashboardGdiCache.FontValueLarge, pal.TextPrimary, cx - numSz.Width / 2f, cy - numSz.Height + 2);
 
             // 중앙 아래: 설명 (예: 총 접속 횟수)
-            g.DrawString(_centerTitle, DashboardGdiCache.FontSubRegular, DashboardGdiCache.BrushSilver, cx - labelSz.Width / 2f, cy + 5);
+            g.DrawString(_centerTitle, DashboardGdiCache.FontSubRegular, pal.TextSecondary, cx - labelSz.Width / 2f, cy + 5);
 
             // 3. 링 하단: 기능 명칭 & 최다 점유 서버 하이라이트
             string titleStr = _bottomTitle;
@@ -523,13 +856,13 @@ namespace GateHelper.Dashboard
             int bottomBaseY = ringY + ringSize + 10;
 
             // 타이틀 (서버별 접속 분포)
-            g.DrawString(titleStr, DashboardGdiCache.FontTitleBold, DashboardGdiCache.BrushTitleGainsboro, cx - titleSz.Width / 2f, bottomBaseY);
+            g.DrawString(titleStr, DashboardGdiCache.FontTitleBold, pal.TextTitle, cx - titleSz.Width / 2f, bottomBaseY);
 
-            // 하이라이트 (1위 색상인 네온 시안)
-            g.DrawString(displayHighlight, DashboardGdiCache.FontMainBold, DashboardGdiCache.BrushCyanText, cx - hlSz.Width / 2f, bottomBaseY + 22);
+            // 하이라이트
+            g.DrawString(displayHighlight, DashboardGdiCache.FontMainBold, pal.AccentCyan, cx - hlSz.Width / 2f, bottomBaseY + 22);
 
             // 테두리
-            g.DrawRectangle(DashboardGdiCache.PenBorder65, 0, 0, Width - 1, Height - 1);
+            g.DrawRectangle(pal.BorderOuter, 0, 0, Width - 1, Height - 1);
         }
     }
     #endregion
@@ -615,8 +948,10 @@ namespace GateHelper.Dashboard
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
+            var pal = DashboardGdiCache.Current;
+
             // 배경
-            g.FillRectangle(DashboardGdiCache.BrushBgContent, ClientRectangle);
+            g.FillRectangle(pal.BgContent, ClientRectangle);
 
             int ringSize = Math.Min(Width, Height) - 34;
             if (ringSize > 156) ringSize = 156;
@@ -625,7 +960,7 @@ namespace GateHelper.Dashboard
             int thickness = 13;
 
             // 1. 트랙 배경 링
-            g.DrawEllipse(DashboardGdiCache.PenTrackNoData, ringX + thickness / 2, ringY + thickness / 2, ringSize - thickness, ringSize - thickness);
+            g.DrawEllipse(pal.TrackNoData, ringX + thickness / 2, ringY + thickness / 2, ringSize - thickness, ringSize - thickness);
 
             // 2. 활성 아크
             float sweep = (float)(_value / _maximum * 360.0);
@@ -646,13 +981,13 @@ namespace GateHelper.Dashboard
             var countSz = g.MeasureString(countStr, DashboardGdiCache.FontSubRegular);
 
             // 중앙 위: 퍼센트 (100.0%)
-            g.DrawString(percentStr, DashboardGdiCache.FontValueLarge, DashboardGdiCache.BrushWhite, cx - numSz.Width / 2f, cy - numSz.Height + 2);
+            g.DrawString(percentStr, DashboardGdiCache.FontValueLarge, pal.TextPrimary, cx - numSz.Width / 2f, cy - numSz.Height + 2);
 
             // 중앙 아래: 명확한 카운트 (성공 3회 · 실패 0회)
-            Brush countBrush = _failCount > 0 ? DashboardGdiCache.BrushCountFail : DashboardGdiCache.BrushSilver;
+            Brush countBrush = _failCount > 0 ? pal.CountFail : pal.TextSecondary;
             g.DrawString(countStr, DashboardGdiCache.FontSubRegular, countBrush, cx - countSz.Width / 2f, cy + 5);
 
-            // 4. 링 하단: 기능 명칭 & 절약 시간 연동 (후보 A)
+            // 4. 링 하단: 기능 명칭 & 절약 시간 연동
             string titleStr = _titleText;
             string savedStr = $"● 누적 절약: {_savedTimeText}";
 
@@ -662,13 +997,13 @@ namespace GateHelper.Dashboard
             int bottomBaseY = ringY + ringSize + 10;
 
             // 타이틀 (GateOne 자동 로그인)
-            g.DrawString(titleStr, DashboardGdiCache.FontTitleBold, DashboardGdiCache.BrushTitleGainsboro, cx - titleSz.Width / 2f, bottomBaseY);
+            g.DrawString(titleStr, DashboardGdiCache.FontTitleBold, pal.TextTitle, cx - titleSz.Width / 2f, bottomBaseY);
 
-            // 절약 시간 하이라이트 (골드 앰버)
-            g.DrawString(savedStr, DashboardGdiCache.FontMainBold, DashboardGdiCache.BrushGoldAmber, cx - savedSz.Width / 2f, bottomBaseY + 22);
+            // 절약 시간 하이라이트
+            g.DrawString(savedStr, DashboardGdiCache.FontMainBold, pal.AccentAmber, cx - savedSz.Width / 2f, bottomBaseY + 22);
 
             // 테두리
-            g.DrawRectangle(DashboardGdiCache.PenBorder65, 0, 0, Width - 1, Height - 1);
+            g.DrawRectangle(pal.BorderOuter, 0, 0, Width - 1, Height - 1);
         }
     }
     #endregion
@@ -685,33 +1020,6 @@ namespace GateHelper.Dashboard
     /// </summary>
     public class HourlyHeatmapControl : Control
     {
-        private static readonly SolidBrush BrushToggleBgHover = new SolidBrush(Color.FromArgb(52, 54, 62));
-        private static readonly SolidBrush BrushToggleBgNormal = new SolidBrush(Color.FromArgb(42, 43, 49));
-        private static readonly Pen PenToggleBorderHover = new Pen(Color.FromArgb(0, 220, 255), 1f);
-        private static readonly Pen PenToggleBorderNormal = new Pen(Color.FromArgb(70, 72, 80), 1f);
-        private static readonly SolidBrush BrushToggleForeHover = new SolidBrush(Color.FromArgb(0, 240, 255));
-        private static readonly SolidBrush BrushToggleForeNormal = new SolidBrush(Color.FromArgb(175, 185, 200));
-
-        private static readonly SolidBrush BrushGrass0 = new SolidBrush(Color.FromArgb(40, 41, 46));
-        private static readonly SolidBrush BrushGrass1 = new SolidBrush(Color.FromArgb(23, 76, 44));
-        private static readonly SolidBrush BrushGrass2 = new SolidBrush(Color.FromArgb(30, 117, 59));
-        private static readonly SolidBrush BrushGrass3 = new SolidBrush(Color.FromArgb(39, 163, 79));
-        private static readonly SolidBrush BrushGrass4 = new SolidBrush(Color.FromArgb(50, 200, 96));
-
-        private static readonly Pen PenCardToday = new Pen(Color.FromArgb(0, 220, 255), 1.5f);
-        private static readonly Pen PenCardHover = new Pen(Color.FromArgb(140, 160, 180), 1f);
-        private static readonly Pen PenCardNormal = new Pen(Color.FromArgb(58, 60, 66), 1f);
-
-        private static readonly SolidBrush BrushMicroActive = new SolidBrush(Color.FromArgb(46, 204, 113));
-        private static readonly SolidBrush BrushMicroOff = new SolidBrush(Color.FromArgb(30, 31, 35));
-        private static readonly Pen PenMicroActive = new Pen(Color.FromArgb(30, 140, 75), 1f);
-        private static readonly Pen PenMicroOff = new Pen(Color.FromArgb(48, 49, 54), 1f);
-
-        private static readonly SolidBrush BrushBlock0 = new SolidBrush(Color.FromArgb(42, 43, 48));
-        private static readonly SolidBrush BrushBlock1 = new SolidBrush(Color.FromArgb(0, 110, 140));
-        private static readonly SolidBrush BrushBlock2 = new SolidBrush(Color.FromArgb(0, 180, 210));
-        private static readonly SolidBrush BrushBlock3 = new SolidBrush(Color.FromArgb(0, 240, 255));
-
         private static readonly StringFormat SfCenter = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         private static readonly StringFormat SfRight = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Near };
 
@@ -909,16 +1217,18 @@ namespace GateHelper.Dashboard
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
+            var pal = DashboardGdiCache.Current;
+
             // 1. 배경
-            g.FillRectangle(DashboardGdiCache.BrushBgDark, ClientRectangle);
+            g.FillRectangle(pal.BgDark, ClientRectangle);
 
             // 2. 우측 상단 모드 전환 토글 버튼
             int btnW = 142;
             _toggleBtnRect = new Rectangle(Width - btnW - 12, ToggleBtnY, btnW, ToggleBtnH);
 
-            Brush btnBrush = _isHoverToggle ? BrushToggleBgHover : BrushToggleBgNormal;
-            Pen pen = _isHoverToggle ? PenToggleBorderHover : PenToggleBorderNormal;
-            Brush foreBrush = _isHoverToggle ? BrushToggleForeHover : BrushToggleForeNormal;
+            Brush btnBrush = _isHoverToggle ? pal.ToggleBgHover : pal.ToggleBgNormal;
+            Pen pen = _isHoverToggle ? pal.ToggleBorderHover : pal.ToggleBorderNormal;
+            Brush foreBrush = _isHoverToggle ? pal.ToggleForeHover : pal.ToggleForeNormal;
 
             g.FillRectangle(btnBrush, _toggleBtnRect);
             g.DrawRectangle(pen, _toggleBtnRect);
@@ -930,25 +1240,25 @@ namespace GateHelper.Dashboard
             // 3. 모드별 렌더링
             if (CurrentMode == RhythmMode.Weekly7Days)
             {
-                PaintWeeklyMode(g);
+                PaintWeeklyMode(g, pal);
             }
             else
             {
-                PaintToday24HoursMode(g);
+                PaintToday24HoursMode(g, pal);
             }
 
             // 4. 컨트롤 외곽 테두리
-            g.DrawRectangle(DashboardGdiCache.PenBorder60, 0, 0, Width - 1, Height - 1);
+            g.DrawRectangle(pal.BorderSoft, 0, 0, Width - 1, Height - 1);
         }
 
-        private void PaintWeeklyMode(Graphics g)
+        private void PaintWeeklyMode(Graphics g, DashboardGdiCache.ThemePalette pal)
         {
             int totalWeek = _weeklyItems.Sum(x => x.TotalCount);
             string title = _screenUnlockCount > 0
                 ? $"◈ 최근 7일 주간 활동 리듬 (주간 접속 {totalWeek:N0}회 · 잠금 해제 {_screenUnlockCount:N0}회)"
                 : $"◈ 최근 7일 주간 활동 리듬 (주간 총 {totalWeek:N0}회 접속)";
 
-            g.DrawString(title, DashboardGdiCache.FontSubBold, DashboardGdiCache.BrushLightGray, 14, 5);
+            g.DrawString(title, DashboardGdiCache.FontSubBold, pal.TextTitle, 14, 5);
 
             int count = Math.Min(7, _weeklyItems.Count);
             if (count == 0) return;
@@ -969,11 +1279,11 @@ namespace GateHelper.Dashboard
                 // 카드 배경색 (잔디 농도)
                 int cnt = item.TotalCount;
                 Brush cardBrush;
-                if (cnt == 0) cardBrush = BrushGrass0;
-                else if (cnt <= 3) cardBrush = BrushGrass1;
-                else if (cnt <= 8) cardBrush = BrushGrass2;
-                else if (cnt <= 15) cardBrush = BrushGrass3;
-                else cardBrush = BrushGrass4;
+                if (cnt == 0) cardBrush = pal.GrassLevels[0];
+                else if (cnt <= 3) cardBrush = pal.GrassLevels[1];
+                else if (cnt <= 8) cardBrush = pal.GrassLevels[2];
+                else if (cnt <= 15) cardBrush = pal.GrassLevels[3];
+                else cardBrush = pal.GrassLevels[4];
 
                 g.FillRectangle(cardBrush, cardRect);
 
@@ -981,29 +1291,29 @@ namespace GateHelper.Dashboard
                 Pen borderPen;
                 if (item.IsToday)
                 {
-                    borderPen = PenCardToday;
+                    borderPen = pal.CardToday;
                 }
                 else if (i == _hoveredIndex)
                 {
-                    borderPen = PenCardHover;
+                    borderPen = pal.CardHover;
                 }
                 else
                 {
-                    borderPen = PenCardNormal;
+                    borderPen = pal.CardNormal;
                 }
 
                 g.DrawRectangle(borderPen, cardRect);
 
                 // 날짜 텍스트 (좌측 상단)
-                Brush dateBrush = item.IsToday ? Brushes.Cyan : Brushes.WhiteSmoke;
+                Brush dateBrush = item.IsToday ? pal.DateToday : pal.DateNormal;
                 g.DrawString(item.DateLabel ?? "", DashboardGdiCache.FontSmallBold, dateBrush, cx + 5, startY + 3);
 
                 // 접속 횟수 (우측 상단)
                 string countStr = $"{cnt}회";
                 Brush countBrush;
-                if (cnt == 0) countBrush = Brushes.Gray;
-                else if (item.IsToday) countBrush = Brushes.Gold;
-                else countBrush = Brushes.LightGreen;
+                if (cnt == 0) countBrush = pal.CountZero;
+                else if (item.IsToday) countBrush = pal.CountToday;
+                else countBrush = pal.CountActive;
 
                 g.DrawString(countStr, DashboardGdiCache.FontSmallBold, countBrush, new RectangleF(cx + 5, startY + 3, cardW - 10, 14), SfRight);
 
@@ -1027,19 +1337,19 @@ namespace GateHelper.Dashboard
                     int qx = cx + 5 + q * (microW + 2);
                     var qRect = new Rectangle(qx, microY, microW, microH);
 
-                    Brush qBrush = qCnt > 0 ? BrushMicroActive : BrushMicroOff;
-                    Pen qPen = qCnt > 0 ? PenMicroActive : PenMicroOff;
+                    Brush qBrush = qCnt > 0 ? pal.MicroActive : pal.MicroOff;
+                    Pen qPen = qCnt > 0 ? pal.MicroActivePen : pal.MicroOffPen;
 
                     g.FillRectangle(qBrush, qRect);
                     g.DrawRectangle(qPen, qRect);
 
-                    Brush qTextBrush = qCnt > 0 ? Brushes.White : Brushes.DimGray;
+                    Brush qTextBrush = qCnt > 0 ? pal.MicroTextActive : pal.MicroTextOff;
                     g.DrawString(quarterLabels[q], DashboardGdiCache.FontMicroRegular, qTextBrush, qRect, SfCenter);
                 }
             }
         }
 
-        private void PaintToday24HoursMode(Graphics g)
+        private void PaintToday24HoursMode(Graphics g, DashboardGdiCache.ThemePalette pal)
         {
             int todayTotal = _todayHourly.Sum();
             int currentHour = DateTime.Now.Hour;
@@ -1047,7 +1357,7 @@ namespace GateHelper.Dashboard
                 ? $"◈ 오늘 24시간 타임라인 (오늘 접속 {todayTotal:N0}회 · 잠금 해제 {_screenUnlockCount:N0}회 · 현재 {currentHour:D2}시)"
                 : $"◈ 오늘 24시간 타임라인 (오늘 총 {todayTotal:N0}회 접속 · 현재 {currentHour:D2}시)";
 
-            g.DrawString(title, DashboardGdiCache.FontSubBold, DashboardGdiCache.BrushLightGray, 14, 5);
+            g.DrawString(title, DashboardGdiCache.FontSubBold, pal.TextTitle, 14, 5);
 
             int blockW = (Width - 28) / 24;
             int startX = 14;
@@ -1063,27 +1373,27 @@ namespace GateHelper.Dashboard
                 Brush blockBrush;
                 if (count == 0)
                 {
-                    blockBrush = BrushBlock0;
+                    blockBrush = pal.BlockLevels[0];
                 }
                 else
                 {
                     double ratio = (double)count / Math.Max(2, maxVal);
-                    if (ratio <= 0.33) blockBrush = BrushBlock1;
-                    else if (ratio <= 0.66) blockBrush = BrushBlock2;
-                    else blockBrush = BrushBlock3;
+                    if (ratio <= 0.33) blockBrush = pal.BlockLevels[1];
+                    else if (ratio <= 0.66) blockBrush = pal.BlockLevels[2];
+                    else blockBrush = pal.BlockLevels[3];
                 }
 
                 g.FillRectangle(blockBrush, bx, startY, blockW - 2, blockH);
 
                 if (h == currentHour)
                 {
-                    g.DrawRectangle(DashboardGdiCache.PenGoldHour, bx - 1, startY - 1, blockW - 1, blockH + 1);
+                    g.DrawRectangle(pal.GoldHour, bx - 1, startY - 1, blockW - 1, blockH + 1);
                 }
 
                 if (h % 3 == 0 || h == currentHour)
                 {
                     string hStr = $"{h:D2}";
-                    g.DrawString(hStr, DashboardGdiCache.FontHourRegular, (h == currentHour ? Brushes.Gold : Brushes.Gray), new PointF(bx - 1, startY + blockH + 2));
+                    g.DrawString(hStr, DashboardGdiCache.FontHourRegular, (h == currentHour ? pal.HourActive : pal.HourMuted), new PointF(bx - 1, startY + blockH + 2));
                 }
             }
         }

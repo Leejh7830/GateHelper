@@ -44,34 +44,301 @@ namespace GateHelper
         private Font _boldFont;
         private float _detailFontSize = 14f;
         private Font _detailFont;
-        private static readonly Brush _brushSelected = new SolidBrush(Color.FromArgb(38, 48, 64));
-        private static readonly Brush _brushBadgeOpen = new SolidBrush(Color.FromArgb(10, 80, 110));
-        private static readonly Brush _brushBadgeIng = new SolidBrush(Color.FromArgb(120, 85, 10));
-        private static readonly Brush _brushBadgeDone = new SolidBrush(Color.FromArgb(15, 80, 45));
-        private static readonly Brush _brushBadgeFixed = new SolidBrush(Color.FromArgb(70, 35, 110));
+        // 3-테마 정적 팔레트 캐시 (Dark / Light / RetroPaper · 프레임당 GC 할당 0)
+        private sealed class WorkLogPalette
+        {
+            public Color CanvasBg;
+            public Color HeaderBg;
+            public Color ToolbarBg;
+            public Color InputBg;
+            public Color ButtonBg;
+            public Color ButtonBorder;
+            public Color TextPrimary;
+            public Color TextSecondary;
+            public Color TextMuted;
+            public Color Accent;
+            public Color HeaderText;
+            public Color StatusOpenText;
+            public Color StatusIngText;
+            public Color StatusDoneText;
+            public Color StatusFixedText;
+            public Color HighText;
+            public Color OverdueText;
+            public Color DoneText;
+            public Color DateOverdueText;
+            public Color ImageCountText;
 
-        // 행 배경 브러시 캐시 (3대 핵심 룰: 1. 긴급(빨강), 2. 7일 경과(노랑), 3. DONE(다크 음영), 그 외 기본)
-        private static readonly Brush _brushRowDefault = new SolidBrush(Color.FromArgb(13, 17, 23));
-        private static readonly Brush _brushSelectedDefault = new SolidBrush(Color.FromArgb(38, 48, 64));
+            public SolidBrush BrushHeaderBg;
+            public SolidBrush BrushBadgeOpen;
+            public SolidBrush BrushBadgeIng;
+            public SolidBrush BrushBadgeDone;
+            public SolidBrush BrushBadgeFixed;
+            public SolidBrush BrushRowDefault;
+            public SolidBrush BrushSelectedDefault;
+            public SolidBrush BrushRowHigh;
+            public SolidBrush BrushSelectedHigh;
+            public SolidBrush BrushRowOverdue;
+            public SolidBrush BrushSelectedOverdue;
+            public SolidBrush BrushRowDone;
+            public SolidBrush BrushSelectedDone;
+            public SolidBrush BrushBadgePastelBg;
+            public Pen PenBadgeBorder;
+            public SolidBrush BrushTitleBoxBg;
+            public Pen PenTitleBoxNormal;
+            public Pen PenTitleBoxFocus;
+            public Pen PenTitleBoxHover;
+        }
 
-        private static readonly Brush _brushRowHigh = new SolidBrush(Color.FromArgb(64, 26, 32));      // 1. 긴급(HIGH): 소프트 파스텔 로즈레드
-        private static readonly Brush _brushSelectedHigh = new SolidBrush(Color.FromArgb(88, 36, 44));
+        private static readonly WorkLogPalette PaletteDark = new WorkLogPalette
+        {
+            CanvasBg = Color.FromArgb(13, 17, 23),
+            HeaderBg = Color.FromArgb(22, 27, 34),
+            ToolbarBg = Color.FromArgb(18, 22, 28),
+            InputBg = Color.FromArgb(13, 17, 23),
+            ButtonBg = Color.FromArgb(30, 36, 44),
+            ButtonBorder = Color.FromArgb(56, 68, 85),
+            TextPrimary = Color.FromArgb(240, 246, 252),
+            TextSecondary = Color.FromArgb(180, 195, 210),
+            TextMuted = Color.FromArgb(135, 145, 155),
+            Accent = Color.FromArgb(0, 229, 255),
+            HeaderText = Color.FromArgb(200, 210, 225),
+            StatusOpenText = Color.FromArgb(0, 229, 255),
+            StatusIngText = Color.FromArgb(255, 193, 7),
+            StatusDoneText = Color.FromArgb(0, 230, 118),
+            StatusFixedText = Color.FromArgb(187, 134, 252),
+            HighText = Color.FromArgb(255, 120, 120),
+            OverdueText = Color.FromArgb(255, 235, 160),
+            DoneText = Color.FromArgb(135, 145, 155),
+            DateOverdueText = Color.FromArgb(255, 220, 130),
+            ImageCountText = Color.FromArgb(255, 215, 0),
+            BrushHeaderBg = new SolidBrush(Color.FromArgb(22, 27, 34)),
+            BrushBadgeOpen = new SolidBrush(Color.FromArgb(10, 80, 110)),
+            BrushBadgeIng = new SolidBrush(Color.FromArgb(120, 85, 10)),
+            BrushBadgeDone = new SolidBrush(Color.FromArgb(15, 80, 45)),
+            BrushBadgeFixed = new SolidBrush(Color.FromArgb(70, 35, 110)),
+            BrushRowDefault = new SolidBrush(Color.FromArgb(13, 17, 23)),
+            BrushSelectedDefault = new SolidBrush(Color.FromArgb(38, 48, 64)),
+            BrushRowHigh = new SolidBrush(Color.FromArgb(64, 26, 32)),
+            BrushSelectedHigh = new SolidBrush(Color.FromArgb(88, 36, 44)),
+            BrushRowOverdue = new SolidBrush(Color.FromArgb(70, 58, 22)),
+            BrushSelectedOverdue = new SolidBrush(Color.FromArgb(90, 75, 30)),
+            BrushRowDone = new SolidBrush(Color.FromArgb(28, 34, 42)),
+            BrushSelectedDone = new SolidBrush(Color.FromArgb(46, 54, 66)),
+            BrushBadgePastelBg = new SolidBrush(Color.FromArgb(20, 28, 40)),
+            PenBadgeBorder = new Pen(Color.FromArgb(0, 180, 216), 1.2f),
+            BrushTitleBoxBg = new SolidBrush(Color.FromArgb(13, 17, 23)),
+            PenTitleBoxNormal = new Pen(Color.FromArgb(56, 68, 85), 1.2f),
+            PenTitleBoxFocus = new Pen(Color.FromArgb(0, 229, 255), 1.5f),
+            PenTitleBoxHover = new Pen(Color.FromArgb(88, 166, 255), 1.2f)
+        };
 
-        private static readonly Brush _brushRowOverdue = new SolidBrush(Color.FromArgb(70, 58, 22));   // 2. 7일 경과(지연): 소프트 파스텔 웜 옐로우
-        private static readonly Brush _brushSelectedOverdue = new SolidBrush(Color.FromArgb(90, 75, 30));
+        private static readonly WorkLogPalette PaletteLight = new WorkLogPalette
+        {
+            CanvasBg = Color.White,
+            HeaderBg = Color.FromArgb(241, 245, 249),
+            ToolbarBg = Color.FromArgb(248, 250, 252),
+            InputBg = Color.White,
+            ButtonBg = Color.FromArgb(241, 245, 249),
+            ButtonBorder = Color.FromArgb(203, 213, 225),
+            TextPrimary = Color.FromArgb(15, 23, 42),
+            TextSecondary = Color.FromArgb(71, 85, 105),
+            TextMuted = Color.FromArgb(148, 163, 184),
+            Accent = Color.FromArgb(2, 132, 199),
+            HeaderText = Color.FromArgb(51, 65, 85),
+            StatusOpenText = Color.FromArgb(2, 132, 199),
+            StatusIngText = Color.FromArgb(180, 83, 9),
+            StatusDoneText = Color.FromArgb(4, 120, 87),
+            StatusFixedText = Color.FromArgb(124, 58, 237),
+            HighText = Color.FromArgb(185, 28, 28),
+            OverdueText = Color.FromArgb(146, 64, 14),
+            DoneText = Color.FromArgb(148, 163, 184),
+            DateOverdueText = Color.FromArgb(161, 98, 7),
+            ImageCountText = Color.FromArgb(180, 83, 9),
+            BrushHeaderBg = new SolidBrush(Color.FromArgb(241, 245, 249)),
+            BrushBadgeOpen = new SolidBrush(Color.FromArgb(224, 242, 254)),
+            BrushBadgeIng = new SolidBrush(Color.FromArgb(254, 243, 199)),
+            BrushBadgeDone = new SolidBrush(Color.FromArgb(209, 250, 229)),
+            BrushBadgeFixed = new SolidBrush(Color.FromArgb(237, 233, 254)),
+            BrushRowDefault = new SolidBrush(Color.White),
+            BrushSelectedDefault = new SolidBrush(Color.FromArgb(219, 234, 254)),
+            BrushRowHigh = new SolidBrush(Color.FromArgb(254, 226, 226)),
+            BrushSelectedHigh = new SolidBrush(Color.FromArgb(254, 202, 202)),
+            BrushRowOverdue = new SolidBrush(Color.FromArgb(254, 249, 195)),
+            BrushSelectedOverdue = new SolidBrush(Color.FromArgb(253, 230, 138)),
+            BrushRowDone = new SolidBrush(Color.FromArgb(241, 245, 249)),
+            BrushSelectedDone = new SolidBrush(Color.FromArgb(226, 232, 240)),
+            BrushBadgePastelBg = new SolidBrush(Color.FromArgb(224, 242, 254)),
+            PenBadgeBorder = new Pen(Color.FromArgb(2, 132, 199), 1.2f),
+            BrushTitleBoxBg = new SolidBrush(Color.White),
+            PenTitleBoxNormal = new Pen(Color.FromArgb(203, 213, 225), 1.2f),
+            PenTitleBoxFocus = new Pen(Color.FromArgb(2, 132, 199), 1.5f),
+            PenTitleBoxHover = new Pen(Color.FromArgb(56, 189, 248), 1.2f)
+        };
 
-        private static readonly Brush _brushRowDone = new SolidBrush(Color.FromArgb(28, 34, 42));      // 3. DONE(Close): 차분하고 가라앉은 다크 슬레이트 음영
-        private static readonly Brush _brushSelectedDone = new SolidBrush(Color.FromArgb(46, 54, 66));
+        private static readonly WorkLogPalette PaletteRetro = new WorkLogPalette
+        {
+            CanvasBg = Color.FromArgb(247, 246, 241),
+            HeaderBg = Color.FromArgb(236, 234, 226),
+            ToolbarBg = Color.FromArgb(242, 240, 232),
+            InputBg = Color.FromArgb(252, 251, 247),
+            ButtonBg = Color.FromArgb(236, 234, 226),
+            ButtonBorder = Color.FromArgb(196, 190, 174),
+            TextPrimary = Color.FromArgb(31, 36, 48),
+            TextSecondary = Color.FromArgb(88, 84, 74),
+            TextMuted = Color.FromArgb(136, 131, 118),
+            Accent = Color.FromArgb(43, 51, 72),
+            HeaderText = Color.FromArgb(43, 51, 72),
+            StatusOpenText = Color.FromArgb(36, 98, 145),
+            StatusIngText = Color.FromArgb(166, 94, 0),
+            StatusDoneText = Color.FromArgb(31, 122, 76),
+            StatusFixedText = Color.FromArgb(109, 64, 158),
+            HighText = Color.FromArgb(180, 35, 60),
+            OverdueText = Color.FromArgb(138, 90, 0),
+            DoneText = Color.FromArgb(138, 133, 120),
+            DateOverdueText = Color.FromArgb(150, 96, 0),
+            ImageCountText = Color.FromArgb(166, 94, 0),
+            BrushHeaderBg = new SolidBrush(Color.FromArgb(236, 234, 226)),
+            BrushBadgeOpen = new SolidBrush(Color.FromArgb(218, 232, 244)),
+            BrushBadgeIng = new SolidBrush(Color.FromArgb(247, 234, 196)),
+            BrushBadgeDone = new SolidBrush(Color.FromArgb(214, 236, 222)),
+            BrushBadgeFixed = new SolidBrush(Color.FromArgb(232, 222, 244)),
+            BrushRowDefault = new SolidBrush(Color.FromArgb(247, 246, 241)),
+            BrushSelectedDefault = new SolidBrush(Color.FromArgb(220, 225, 236)),
+            BrushRowHigh = new SolidBrush(Color.FromArgb(249, 224, 227)),
+            BrushSelectedHigh = new SolidBrush(Color.FromArgb(242, 202, 208)),
+            BrushRowOverdue = new SolidBrush(Color.FromArgb(246, 236, 203)),
+            BrushSelectedOverdue = new SolidBrush(Color.FromArgb(238, 222, 174)),
+            BrushRowDone = new SolidBrush(Color.FromArgb(232, 229, 220)),
+            BrushSelectedDone = new SolidBrush(Color.FromArgb(218, 214, 203)),
+            BrushBadgePastelBg = new SolidBrush(Color.FromArgb(230, 233, 242)),
+            PenBadgeBorder = new Pen(Color.FromArgb(43, 51, 72), 1.2f),
+            BrushTitleBoxBg = new SolidBrush(Color.FromArgb(252, 251, 247)),
+            PenTitleBoxNormal = new Pen(Color.FromArgb(196, 190, 174), 1.2f),
+            PenTitleBoxFocus = new Pen(Color.FromArgb(43, 51, 72), 1.5f),
+            PenTitleBoxHover = new Pen(Color.FromArgb(92, 106, 140), 1.2f)
+        };
 
-        // 고유번호/업무제목 뱃지 브러시 & 펜 캐시 (네온 테두리 + 트렌디한 다크 슬레이트 카드 배경)
-        private static readonly Brush _brushBadgePastelBg = new SolidBrush(Color.FromArgb(20, 28, 40));
-        private static readonly Pen _penBadgeNeonBorder = new Pen(Color.FromArgb(0, 180, 216), 1.2f);
+        private static WorkLogPalette CreateDarkWorkLogPalette(Color canvasBg, Color headerBg, Color toolbarBg, Color buttonBg, Color border, Color accent, Color selectedRow, Color doneRow, Color doneSel)
+        {
+            return new WorkLogPalette
+            {
+                CanvasBg = canvasBg,
+                HeaderBg = headerBg,
+                ToolbarBg = toolbarBg,
+                InputBg = canvasBg,
+                ButtonBg = buttonBg,
+                ButtonBorder = border,
+                TextPrimary = Color.FromArgb(240, 246, 252),
+                TextSecondary = Color.FromArgb(188, 200, 214),
+                TextMuted = Color.FromArgb(140, 152, 164),
+                Accent = accent,
+                HeaderText = Color.FromArgb(215, 224, 236),
+                StatusOpenText = accent,
+                StatusIngText = Color.FromArgb(255, 193, 7),
+                StatusDoneText = Color.FromArgb(82, 220, 140),
+                StatusFixedText = Color.FromArgb(187, 134, 252),
+                HighText = Color.FromArgb(255, 128, 128),
+                OverdueText = Color.FromArgb(255, 232, 158),
+                DoneText = Color.FromArgb(145, 156, 168),
+                DateOverdueText = Color.FromArgb(255, 218, 128),
+                ImageCountText = Color.FromArgb(255, 215, 0),
+                BrushHeaderBg = new SolidBrush(headerBg),
+                BrushBadgeOpen = new SolidBrush(buttonBg),
+                BrushBadgeIng = new SolidBrush(Color.FromArgb(100, 72, 14)),
+                BrushBadgeDone = new SolidBrush(Color.FromArgb(20, 74, 44)),
+                BrushBadgeFixed = new SolidBrush(Color.FromArgb(66, 36, 102)),
+                BrushRowDefault = new SolidBrush(canvasBg),
+                BrushSelectedDefault = new SolidBrush(selectedRow),
+                BrushRowHigh = new SolidBrush(Color.FromArgb(72, 30, 36)),
+                BrushSelectedHigh = new SolidBrush(Color.FromArgb(96, 40, 48)),
+                BrushRowOverdue = new SolidBrush(Color.FromArgb(74, 60, 24)),
+                BrushSelectedOverdue = new SolidBrush(Color.FromArgb(96, 78, 32)),
+                BrushRowDone = new SolidBrush(doneRow),
+                BrushSelectedDone = new SolidBrush(doneSel),
+                BrushBadgePastelBg = new SolidBrush(buttonBg),
+                PenBadgeBorder = new Pen(accent, 1.2f),
+                BrushTitleBoxBg = new SolidBrush(canvasBg),
+                PenTitleBoxNormal = new Pen(border, 1.2f),
+                PenTitleBoxFocus = new Pen(accent, 1.5f),
+                PenTitleBoxHover = new Pen(accent, 1.2f)
+            };
+        }
 
-        // 업무제목 컨테이너 테두리 & 배경 캐시 (포커스 시 네온 시안 글로우 하이라이트)
-        private static readonly Brush _brushTitleBoxBg = new SolidBrush(Color.FromArgb(13, 17, 23));
-        private static readonly Pen _penTitleBoxNormal = new Pen(Color.FromArgb(56, 68, 85), 1.2f);
-        private static readonly Pen _penTitleBoxFocus = new Pen(Color.FromArgb(0, 229, 255), 1.5f);
-        private static readonly Pen _penTitleBoxHover = new Pen(Color.FromArgb(88, 166, 255), 1.2f);
+        private static readonly WorkLogPalette PaletteNord = CreateDarkWorkLogPalette(
+            Color.FromArgb(46, 52, 64), Color.FromArgb(59, 66, 82), Color.FromArgb(52, 59, 74),
+            Color.FromArgb(67, 76, 94), Color.FromArgb(76, 86, 106), Color.FromArgb(136, 192, 208),
+            Color.FromArgb(76, 86, 106), Color.FromArgb(54, 61, 75), Color.FromArgb(70, 79, 96));
+
+        private static readonly WorkLogPalette PaletteForest = CreateDarkWorkLogPalette(
+            Color.FromArgb(19, 40, 31), Color.FromArgb(27, 54, 42), Color.FromArgb(23, 47, 36),
+            Color.FromArgb(32, 66, 51), Color.FromArgb(45, 92, 70), Color.FromArgb(116, 198, 157),
+            Color.FromArgb(42, 82, 63), Color.FromArgb(25, 48, 37), Color.FromArgb(38, 70, 54));
+
+        private static readonly WorkLogPalette PaletteAmber = CreateDarkWorkLogPalette(
+            Color.FromArgb(36, 29, 24), Color.FromArgb(52, 42, 35), Color.FromArgb(44, 35, 29),
+            Color.FromArgb(62, 50, 41), Color.FromArgb(87, 69, 55), Color.FromArgb(251, 191, 36),
+            Color.FromArgb(78, 62, 48), Color.FromArgb(46, 37, 31), Color.FromArgb(66, 53, 43));
+
+        private static readonly WorkLogPalette PaletteSage = new WorkLogPalette
+        {
+            CanvasBg = Color.FromArgb(248, 252, 250),
+            HeaderBg = Color.FromArgb(234, 242, 238),
+            ToolbarBg = Color.FromArgb(241, 247, 244),
+            InputBg = Color.White,
+            ButtonBg = Color.FromArgb(234, 242, 238),
+            ButtonBorder = Color.FromArgb(186, 208, 198),
+            TextPrimary = Color.FromArgb(26, 40, 35),
+            TextSecondary = Color.FromArgb(76, 98, 90),
+            TextMuted = Color.FromArgb(124, 144, 136),
+            Accent = Color.FromArgb(58, 90, 80),
+            HeaderText = Color.FromArgb(42, 72, 62),
+            StatusOpenText = Color.FromArgb(38, 102, 132),
+            StatusIngText = Color.FromArgb(176, 98, 22),
+            StatusDoneText = Color.FromArgb(32, 118, 76),
+            StatusFixedText = Color.FromArgb(110, 68, 162),
+            HighText = Color.FromArgb(185, 36, 52),
+            OverdueText = Color.FromArgb(146, 86, 12),
+            DoneText = Color.FromArgb(128, 146, 138),
+            DateOverdueText = Color.FromArgb(156, 94, 16),
+            ImageCountText = Color.FromArgb(176, 98, 22),
+            BrushHeaderBg = new SolidBrush(Color.FromArgb(234, 242, 238)),
+            BrushBadgeOpen = new SolidBrush(Color.FromArgb(218, 236, 244)),
+            BrushBadgeIng = new SolidBrush(Color.FromArgb(250, 236, 202)),
+            BrushBadgeDone = new SolidBrush(Color.FromArgb(212, 238, 224)),
+            BrushBadgeFixed = new SolidBrush(Color.FromArgb(234, 226, 246)),
+            BrushRowDefault = new SolidBrush(Color.FromArgb(248, 252, 250)),
+            BrushSelectedDefault = new SolidBrush(Color.FromArgb(214, 234, 224)),
+            BrushRowHigh = new SolidBrush(Color.FromArgb(252, 226, 229)),
+            BrushSelectedHigh = new SolidBrush(Color.FromArgb(246, 204, 210)),
+            BrushRowOverdue = new SolidBrush(Color.FromArgb(250, 242, 206)),
+            BrushSelectedOverdue = new SolidBrush(Color.FromArgb(244, 228, 178)),
+            BrushRowDone = new SolidBrush(Color.FromArgb(232, 240, 236)),
+            BrushSelectedDone = new SolidBrush(Color.FromArgb(216, 228, 222)),
+            BrushBadgePastelBg = new SolidBrush(Color.FromArgb(224, 238, 231)),
+            PenBadgeBorder = new Pen(Color.FromArgb(58, 90, 80), 1.2f),
+            BrushTitleBoxBg = new SolidBrush(Color.White),
+            PenTitleBoxNormal = new Pen(Color.FromArgb(186, 208, 198), 1.2f),
+            PenTitleBoxFocus = new Pen(Color.FromArgb(58, 90, 80), 1.5f),
+            PenTitleBoxHover = new Pen(Color.FromArgb(92, 138, 122), 1.2f)
+        };
+
+        private static WorkLogPalette CurrentPalette
+        {
+            get
+            {
+                switch (ThemeManager.ActiveMode)
+                {
+                    case AppThemeMode.Light: return PaletteLight;
+                    case AppThemeMode.RetroPaper: return PaletteRetro;
+                    case AppThemeMode.Nord: return PaletteNord;
+                    case AppThemeMode.Forest: return PaletteForest;
+                    case AppThemeMode.Amber: return PaletteAmber;
+                    case AppThemeMode.Sage: return PaletteSage;
+                    default: return PaletteDark;
+                }
+            }
+        }
+
         private bool _titleBoxHovered = false;
 
         // 재사용 GraphicsPath 캐시 (제로 GC 할당 · 인스턴스 생명주기 일치)
@@ -119,6 +386,129 @@ namespace GateHelper
             float initialDetailSize = (_data != null && _data.DetailFontSize >= 14F) ? _data.DetailFontSize : 14F;
             UpdateDetailFontSize(initialDetailSize);
             txtTitle.Font = new Font("맑은 고딕", 12F, FontStyle.Bold);
+
+            ApplyWorkLogTheme();
+            ThemeManager.ActiveModeChanged += OnWorkLogThemeChanged;
+        }
+
+        private void OnWorkLogThemeChanged(AppThemeMode mode)
+        {
+            if (this.IsDisposed) return;
+            if (this.InvokeRequired)
+            {
+                try { this.BeginInvoke(new Action<AppThemeMode>(OnWorkLogThemeChanged), mode); } catch { }
+                return;
+            }
+            ApplyWorkLogTheme();
+        }
+
+        private void ApplyWorkLogTheme()
+        {
+            var p = CurrentPalette;
+            bool isDark = ThemeManager.IsDarkBased(ThemeManager.ActiveMode);
+
+            pnlTopHud.BackColor = p.HeaderBg;
+            lblStatsTotal.ForeColor = p.TextPrimary;
+            lblStatsIng.ForeColor = p.StatusIngText;
+            lblStatsOpen.ForeColor = p.StatusOpenText;
+            lblStatsDone.ForeColor = p.StatusDoneText;
+            pnlStatsSep.BackColor = p.ButtonBorder;
+
+            btnAddNew.BackColor = isDark ? Color.FromArgb(0, 120, 215) : p.Accent;
+            btnAddNew.ForeColor = Color.White;
+            btnDailyReport.BackColor = p.ButtonBg;
+            btnDailyReport.ForeColor = p.TextPrimary;
+            btnDailyReport.FlatAppearance.BorderColor = p.ButtonBorder;
+
+            splitMain.BackColor = p.ButtonBorder;
+            splitMain.Panel1.BackColor = p.CanvasBg;
+            splitMain.Panel2.BackColor = p.CanvasBg;
+            splitDetail.BackColor = p.ButtonBorder;
+            splitDetail.Panel1.BackColor = p.CanvasBg;
+            splitDetail.Panel2.BackColor = p.CanvasBg;
+
+            pnlLeftTop.BackColor = p.ToolbarBg;
+            pnlListZoom.BackColor = p.ToolbarBg;
+            flowQuickFilter.BackColor = p.ToolbarBg;
+            txtSearch.BackColor = p.InputBg;
+            txtSearch.ForeColor = p.TextPrimary;
+            chkHideDone.ForeColor = p.TextSecondary;
+
+            OlvWorkLog.BackColor = p.CanvasBg;
+            OlvWorkLog.ForeColor = p.TextPrimary;
+
+            pnlDetailHeader.BackColor = p.HeaderBg;
+            pnlDetailActions.BackColor = p.HeaderBg;
+            pnlTitleTag.BackColor = p.HeaderBg;
+            pnlTitleWrapper.BackColor = p.HeaderBg;
+            lblDetailNo.BackColor = p.HeaderBg;
+            lblTitleBadge.BackColor = p.HeaderBg;
+            lblLastUpdated.ForeColor = p.TextSecondary;
+
+            txtTitle.BackColor = p.InputBg;
+            txtTitle.ForeColor = p.TextPrimary;
+            txtTags.BackColor = p.InputBg;
+            txtTags.ForeColor = p.TextSecondary;
+
+            tabContent.BackColor = p.CanvasBg;
+            tabMemo.BackColor = p.CanvasBg;
+            txtContent.BackColor = p.InputBg;
+            txtContent.ForeColor = p.TextPrimary;
+            txtMemo.BackColor = p.InputBg;
+            txtMemo.ForeColor = p.TextPrimary;
+
+            pnlImageBar.BackColor = p.ToolbarBg;
+            lblImageTitle.ForeColor = p.TextPrimary;
+            flowThumbnails.BackColor = p.ToolbarBg;
+
+            Button[] subtleBtns = { btnZoomIn, btnZoomOut, btnDetailZoomIn, btnDetailZoomOut, btnPasteImage, btnCopyImage, btnActualSize, btnFitScreen, btnPopout, btnOpenExternal, btnToggleText };
+            foreach (var b in subtleBtns)
+            {
+                b.BackColor = p.ButtonBg;
+                b.ForeColor = p.TextPrimary;
+                b.FlatAppearance.BorderColor = p.ButtonBorder;
+            }
+            btnToggleText.ForeColor = splitDetail.Panel1Collapsed ? p.StatusIngText : p.Accent;
+
+            btnSaveEntry.BackColor = isDark ? Color.FromArgb(20, 95, 60) : Color.FromArgb(22, 145, 72);
+            btnSaveEntry.ForeColor = Color.White;
+            btnDeleteEntry.BackColor = isDark ? Color.FromArgb(95, 28, 36) : Color.FromArgb(215, 50, 65);
+            btnDeleteEntry.ForeColor = Color.White;
+            btnDeleteImage.BackColor = isDark ? Color.FromArgb(75, 26, 32) : Color.FromArgb(245, 224, 226);
+            btnDeleteImage.ForeColor = isDark ? Color.FromArgb(255, 130, 130) : p.HighText;
+            btnDeleteImage.FlatAppearance.BorderColor = p.HighText;
+
+            if (_menuStatus != null)
+            {
+                _menuStatus.BackColor = p.HeaderBg;
+                _menuStatus.ForeColor = p.TextPrimary;
+                foreach (ToolStripItem item in _menuStatus.Items) item.BackColor = p.HeaderBg;
+            }
+            if (_menuPriority != null)
+            {
+                _menuPriority.BackColor = p.HeaderBg;
+                _menuPriority.ForeColor = p.TextPrimary;
+                foreach (ToolStripItem item in _menuPriority.Items) item.BackColor = p.HeaderBg;
+            }
+            if (_toolTip != null)
+            {
+                _toolTip.BackColor = p.HeaderBg;
+                _toolTip.ForeColor = p.TextPrimary;
+            }
+
+            UpdateQuickFilterButtonsUI();
+            if (_selectedEntry != null)
+            {
+                UpdateStatusButtonUI(_selectedEntry.Status);
+                UpdatePriorityButtonUI(_selectedEntry.Priority);
+            }
+
+            OlvWorkLog.BuildList(true);
+            OlvWorkLog.Refresh();
+            zoomViewer.Invalidate();
+            lblDetailNo.Invalidate();
+            lblTitleBadge.Invalidate();
+            pnlTitleWrapper.Invalidate();
         }
 
         private void InitTimers()
@@ -268,41 +658,42 @@ namespace GateHelper
             colDate.Width = 95;
             colDate.TextAlign = HorizontalAlignment.Center;
 
-            // 행 포맷터 (3대 핵심 룰: 1. 긴급(빨강), 2. 7일 경과(노랑), 3. DONE(다크음영), fixed=색상조건 없음)
+            // 행 포맷터 (3대 핵심 룰: 1. 긴급(빨강), 2. 7일 경과(노랑), 3. DONE(음영), fixed=색상조건 없음 · 3-테마 연동)
             OlvWorkLog.FormatRow += (s, e) =>
             {
                 if (!(e.Model is WorkLogEntry entry)) return;
 
+                var p = CurrentPalette;
                 bool isDone = entry.Status == "DONE";
                 bool isHigh = !isDone && entry.Priority == "HIGH";
                 bool isOverdue = !isDone && !isHigh && (DateTime.Now.Date - entry.Date.Date).TotalDays >= 7;
 
                 if (isDone)
                 {
-                    // 1. DONE(Close): 차분하고 가라앉은 다크 슬레이트 음영 (우선순위 최상위)
-                    e.Item.BackColor = Color.FromArgb(28, 34, 42);
-                    e.Item.ForeColor = Color.FromArgb(135, 145, 155);
+                    // 1. DONE(Close): 차분하게 가라앉은 음영 (우선순위 최상위)
+                    e.Item.BackColor = p.BrushRowDone.Color;
+                    e.Item.ForeColor = p.DoneText;
                     e.Item.Font = _regularFont;
                 }
                 else if (isHigh)
                 {
-                    // 2. 긴급(HIGH): 빨간색 음영 + 코럴 레드 볼드
-                    e.Item.BackColor = Color.FromArgb(64, 26, 32);
-                    e.Item.ForeColor = Color.FromArgb(255, 120, 120);
+                    // 2. 긴급(HIGH): 레드 음영 + 볼드
+                    e.Item.BackColor = p.BrushRowHigh.Color;
+                    e.Item.ForeColor = p.HighText;
                     e.Item.Font = _boldFont;
                 }
                 else if (isOverdue)
                 {
-                    // 3. 7일 이상 경과: 노란색 음영 + 웜 크림 옐로우 (fixed 등 모든 미완료 업무 포함)
-                    e.Item.BackColor = Color.FromArgb(70, 58, 22);
-                    e.Item.ForeColor = Color.FromArgb(255, 235, 160);
+                    // 3. 7일 이상 경과: 웜 옐로우 음영
+                    e.Item.BackColor = p.BrushRowOverdue.Color;
+                    e.Item.ForeColor = p.OverdueText;
                     e.Item.Font = _regularFont;
                 }
                 else
                 {
-                    // 4. 그 외 (OPEN, ING.., FIXED 등 7일 이내 보통/낮음): 별도 음영 없이 기본 다크
-                    e.Item.BackColor = Color.FromArgb(13, 17, 23);
-                    e.Item.ForeColor = Color.FromArgb(240, 246, 252);
+                    // 4. 그 외 기본 행
+                    e.Item.BackColor = p.BrushRowDefault.Color;
+                    e.Item.ForeColor = p.TextPrimary;
                     e.Item.Font = _regularFont;
                 }
             };
@@ -310,16 +701,12 @@ namespace GateHelper
             // 커스텀 렌더링
             OlvWorkLog.DrawColumnHeader += (s, e) =>
             {
-                using (var bgBrush = new SolidBrush(Color.FromArgb(22, 27, 34)))
-                using (var textBrush = new SolidBrush(Color.FromArgb(200, 210, 225)))
-                {
-                    e.Graphics.FillRectangle(bgBrush, e.Bounds);
-                    var align = (e.ColumnIndex == 0 || e.ColumnIndex == 1 || e.ColumnIndex == 2 || e.ColumnIndex == 4 || e.ColumnIndex == 5)
-                        ? (TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter)
-                        : (TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
-                    TextRenderer.DrawText(e.Graphics, e.Header.Text, e.Font, e.Bounds,
-                        Color.FromArgb(200, 210, 225), align);
-                }
+                var p = CurrentPalette;
+                e.Graphics.FillRectangle(p.BrushHeaderBg, e.Bounds);
+                var align = (e.ColumnIndex == 0 || e.ColumnIndex == 1 || e.ColumnIndex == 2 || e.ColumnIndex == 4 || e.ColumnIndex == 5)
+                    ? (TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter)
+                    : (TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+                TextRenderer.DrawText(e.Graphics, e.Header.Text, e.Font, e.Bounds, p.HeaderText, align);
             };
 
             OlvWorkLog.DrawItem += (s, e) => e.DrawBackground();
@@ -332,6 +719,7 @@ namespace GateHelper
                     return;
                 }
 
+                var p = CurrentPalette;
                 bool isSelected = e.Item.Selected;
                 var g = e.Graphics;
 
@@ -339,29 +727,29 @@ namespace GateHelper
                 bool isHigh = !isDone && entry.Priority == "HIGH";
                 bool isOverdue = !isDone && !isHigh && (DateTime.Now.Date - entry.Date.Date).TotalDays >= 7;
 
-                // 배경 칠하기 (3대 핵심 룰: DONE 다크 > 긴급 로즈레드 > 7일 경과 웜 옐로우 > 기본 다크)
+                // 배경 칠하기 (3대 핵심 룰: DONE > 긴급 > 7일 경과 > 기본)
                 Brush bgBrush;
                 if (isSelected)
                 {
                     if (isDone)
-                        bgBrush = _brushSelectedDone;
+                        bgBrush = p.BrushSelectedDone;
                     else if (isHigh)
-                        bgBrush = _brushSelectedHigh;
+                        bgBrush = p.BrushSelectedHigh;
                     else if (isOverdue)
-                        bgBrush = _brushSelectedOverdue;
+                        bgBrush = p.BrushSelectedOverdue;
                     else
-                        bgBrush = _brushSelectedDefault;
+                        bgBrush = p.BrushSelectedDefault;
                 }
                 else
                 {
                     if (isDone)
-                        bgBrush = _brushRowDone;
+                        bgBrush = p.BrushRowDone;
                     else if (isHigh)
-                        bgBrush = _brushRowHigh;
+                        bgBrush = p.BrushRowHigh;
                     else if (isOverdue)
-                        bgBrush = _brushRowOverdue;
+                        bgBrush = p.BrushRowOverdue;
                     else
-                        bgBrush = _brushRowDefault;
+                        bgBrush = p.BrushRowDefault;
                 }
                 g.FillRectangle(bgBrush, e.Bounds);
 
@@ -373,18 +761,17 @@ namespace GateHelper
                 }
                 else if (col == colPriority)
                 {
-                    // 우선순위 렌더링 (DONE 완료는 딤드 그레이, 긴급은 코럴 레드 볼드, 보통/낮음은 차분한 블루/그레이)
-                    Color pColor = isDone ? Color.FromArgb(135, 145, 155) :
-                                   isHigh ? Color.FromArgb(255, 120, 120) :
-                                   (entry.Priority == "LOW" ? Color.FromArgb(120, 140, 160) : Color.FromArgb(200, 215, 230));
+                    Color pColor = isDone ? p.DoneText :
+                                   isHigh ? p.HighText :
+                                   (entry.Priority == "LOW" ? p.TextMuted : p.TextSecondary);
                     TextRenderer.DrawText(g, colPriority.GetStringValue(entry), isHigh ? _boldFont : _regularFont, e.Bounds,
                         pColor, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
                 }
                 else if (col == colNo)
                 {
-                    Color noColor = isDone ? Color.FromArgb(135, 145, 155) :
-                                    isHigh ? Color.FromArgb(255, 120, 120) :
-                                    Color.FromArgb(0, 229, 255);
+                    Color noColor = isDone ? p.DoneText :
+                                    isHigh ? p.HighText :
+                                    p.Accent;
                     TextRenderer.DrawText(g, $"#{entry.No}", isHigh ? _boldFont : _regularFont, e.Bounds,
                         noColor, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
                 }
@@ -393,22 +780,10 @@ namespace GateHelper
                     Color titleColor;
                     Font titleFont = (isSelected || isHigh) ? _boldFont : _regularFont;
 
-                    if (isDone)
-                    {
-                        titleColor = Color.FromArgb(135, 145, 155); // DONE(Close): 다크 딤드 그레이
-                    }
-                    else if (isHigh)
-                    {
-                        titleColor = Color.FromArgb(255, 120, 120); // 긴급: 코럴 레드 볼드
-                    }
-                    else if (isOverdue)
-                    {
-                        titleColor = Color.FromArgb(255, 235, 160); // 7일 경과: 소프트 웜 크림 옐로우
-                    }
-                    else
-                    {
-                        titleColor = Color.FromArgb(240, 246, 252); // 기본
-                    }
+                    if (isDone) titleColor = p.DoneText;
+                    else if (isHigh) titleColor = p.HighText;
+                    else if (isOverdue) titleColor = p.OverdueText;
+                    else titleColor = p.TextPrimary;
 
                     TextRenderer.DrawText(g, entry.Title, titleFont, e.Bounds,
                         titleColor, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
@@ -417,7 +792,7 @@ namespace GateHelper
                 {
                     if (entry.HasImage)
                     {
-                        Color imgCol = isDone ? Color.FromArgb(135, 145, 155) : Color.FromArgb(255, 215, 0);
+                        Color imgCol = isDone ? p.DoneText : p.ImageCountText;
                         TextRenderer.DrawText(g, $"📸{entry.ImagePaths.Count}", _regularFont, e.Bounds,
                             imgCol, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
                     }
@@ -427,22 +802,10 @@ namespace GateHelper
                     Color dateColor;
                     Font dateFont = (isHigh || isOverdue) ? _boldFont : _regularFont;
 
-                    if (isDone)
-                    {
-                        dateColor = Color.FromArgb(120, 130, 140);
-                    }
-                    else if (isHigh)
-                    {
-                        dateColor = Color.FromArgb(255, 120, 120); // 긴급: 레드 볼드
-                    }
-                    else if (isOverdue)
-                    {
-                        dateColor = Color.FromArgb(255, 220, 130); // 7일 경과: 옐로우 볼드
-                    }
-                    else
-                    {
-                        dateColor = Color.FromArgb(180, 195, 210);
-                    }
+                    if (isDone) dateColor = p.DoneText;
+                    else if (isHigh) dateColor = p.HighText;
+                    else if (isOverdue) dateColor = p.DateOverdueText;
+                    else dateColor = p.TextSecondary;
 
                     string dtText = entry.Date.ToString("yyyy-MM-dd");
                     TextRenderer.DrawText(g, dtText, dateFont, e.Bounds,
@@ -450,9 +813,9 @@ namespace GateHelper
                 }
                 else
                 {
-                    Color foreColor = isDone ? Color.FromArgb(120, 130, 140) :
-                                      isHigh ? Color.FromArgb(255, 120, 120) :
-                                      isOverdue ? Color.FromArgb(255, 235, 160) : Color.FromArgb(180, 190, 205);
+                    Color foreColor = isDone ? p.DoneText :
+                                      isHigh ? p.HighText :
+                                      isOverdue ? p.OverdueText : p.TextSecondary;
                     TextRenderer.DrawText(g, e.SubItem.Text, isHigh ? _boldFont : _regularFont, e.Bounds,
                         foreColor, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
                 }
@@ -461,6 +824,7 @@ namespace GateHelper
 
         private void DrawStatusBadge(Graphics g, string status, Rectangle bounds)
         {
+            var p = CurrentPalette;
             var badgeRect = new Rectangle(bounds.X + 4, bounds.Y + 5, bounds.Width - 8, bounds.Height - 10);
             Brush bg;
             Color textCol;
@@ -468,21 +832,21 @@ namespace GateHelper
             switch (status)
             {
                 case "ING..":
-                    bg = _brushBadgeIng;
-                    textCol = Color.FromArgb(255, 193, 7);
+                    bg = p.BrushBadgeIng;
+                    textCol = p.StatusIngText;
                     break;
                 case "DONE":
-                    bg = _brushBadgeDone;
-                    textCol = Color.FromArgb(0, 230, 118);
+                    bg = p.BrushBadgeDone;
+                    textCol = p.StatusDoneText;
                     break;
                 case "FIXED":
-                    bg = _brushBadgeFixed;
-                    textCol = Color.FromArgb(187, 134, 252);
+                    bg = p.BrushBadgeFixed;
+                    textCol = p.StatusFixedText;
                     break;
                 case "OPEN":
                 default:
-                    bg = _brushBadgeOpen;
-                    textCol = Color.FromArgb(0, 229, 255);
+                    bg = p.BrushBadgeOpen;
+                    textCol = p.StatusOpenText;
                     break;
             }
 
@@ -511,6 +875,7 @@ namespace GateHelper
         {
             if (!(sender is Label lbl)) return;
 
+            var p = CurrentPalette;
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
@@ -519,28 +884,29 @@ namespace GateHelper
                 _badgePath = CreateRoundedRectPath(new Rectangle(0, 0, lbl.Width - 1, lbl.Height - 1), 4);
             }
 
-            // 1. 트렌디한 다크 슬레이트 카드 배경
-            g.FillPath(_brushBadgePastelBg, _badgePath);
+            // 1. 테마 카드 배경
+            g.FillPath(p.BrushBadgePastelBg, _badgePath);
 
-            // 2. 부드러운 안티에일리어싱 네온 시안 테두리 (1.2px)
-            g.DrawPath(_penBadgeNeonBorder, _badgePath);
+            // 2. 부드러운 안티에일리어싱 테두리 (1.2px)
+            g.DrawPath(p.PenBadgeBorder, _badgePath);
 
-            // 3. 텍스트 중앙 렌더링 (MaterialSkin의 폰트색 덮어쓰기 방지: 네온 시안으로 선명하게 고정)
-            TextRenderer.DrawText(g, lbl.Text, lbl.Font, new Rectangle(0, 0, lbl.Width, lbl.Height), Color.FromArgb(0, 229, 255),
+            // 3. 텍스트 중앙 렌더링
+            TextRenderer.DrawText(g, lbl.Text, lbl.Font, new Rectangle(0, 0, lbl.Width, lbl.Height), p.Accent,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
 
         private void pnlTitleWrapper_Paint(object sender, PaintEventArgs e)
         {
             if (_titleWrapperPath == null) return;
+            var p = CurrentPalette;
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
-            // 1. 다크 입력창 배경
-            g.FillPath(_brushTitleBoxBg, _titleWrapperPath);
+            // 1. 입력창 배경
+            g.FillPath(p.BrushTitleBoxBg, _titleWrapperPath);
 
-            // 2. 포커스 / 호버 시 네온 시안 글로우 테두리 전환
-            var pen = txtTitle.Focused ? _penTitleBoxFocus : (_titleBoxHovered ? _penTitleBoxHover : _penTitleBoxNormal);
+            // 2. 포커스 / 호버 시 강조 테두리 전환
+            var pen = txtTitle.Focused ? p.PenTitleBoxFocus : (_titleBoxHovered ? p.PenTitleBoxHover : p.PenTitleBoxNormal);
             g.DrawPath(pen, _titleWrapperPath);
         }
 
@@ -853,36 +1219,39 @@ namespace GateHelper
 
         private void UpdateQuickFilterButtonsUI()
         {
+            var p = CurrentPalette;
+            bool isDark = ThemeManager.IsDarkBased(ThemeManager.ActiveMode);
+            bool isRetro = ThemeManager.ActiveMode == AppThemeMode.RetroPaper;
+            bool isSage = ThemeManager.ActiveMode == AppThemeMode.Sage;
+
             Button[] btns = { btnFilterAll, btnFilterIng, btnFilterOpen, btnFilterToday, btnFilterHigh };
             string[] tags = { "ALL", "ING", "OPEN", "TODAY", "HIGH" };
             Color[] colors = {
-                Color.FromArgb(200, 215, 230),
-                Color.FromArgb(255, 193, 7),
-                Color.FromArgb(0, 229, 255),
-                Color.FromArgb(0, 230, 118),
-                Color.FromArgb(255, 82, 82)
+                p.TextPrimary,
+                p.StatusIngText,
+                p.StatusOpenText,
+                p.StatusDoneText,
+                p.HighText
             };
-            Color[] activeBgs = {
-                Color.FromArgb(50, 70, 95),
-                Color.FromArgb(55, 42, 18),
-                Color.FromArgb(20, 50, 65),
-                Color.FromArgb(20, 55, 35),
-                Color.FromArgb(65, 25, 30)
-            };
-            Color[] normalBgs = {
-                Color.FromArgb(30, 36, 44),
-                Color.FromArgb(32, 28, 18),
-                Color.FromArgb(16, 28, 36),
-                Color.FromArgb(16, 32, 24),
-                Color.FromArgb(36, 18, 22)
-            };
+
+            Color[] activeBgs = isDark
+                ? new[] { Color.FromArgb(50, 70, 95), Color.FromArgb(55, 42, 18), Color.FromArgb(20, 50, 65), Color.FromArgb(20, 55, 35), Color.FromArgb(65, 25, 30) }
+                : (isRetro
+                    ? new[] { Color.FromArgb(43, 51, 72), Color.FromArgb(245, 224, 178), Color.FromArgb(205, 224, 240), Color.FromArgb(202, 230, 212), Color.FromArgb(246, 210, 216) }
+                    : (isSage
+                        ? new[] { Color.FromArgb(58, 90, 80), Color.FromArgb(250, 236, 202), Color.FromArgb(218, 236, 244), Color.FromArgb(212, 238, 224), Color.FromArgb(252, 226, 229) }
+                        : new[] { Color.FromArgb(219, 234, 254), Color.FromArgb(254, 243, 199), Color.FromArgb(224, 242, 254), Color.FromArgb(209, 250, 229), Color.FromArgb(254, 226, 226) }));
+
+            Color[] normalBgs = isDark
+                ? new[] { p.ButtonBg, p.ButtonBg, p.ButtonBg, p.ButtonBg, p.ButtonBg }
+                : new[] { p.ButtonBg, p.ButtonBg, p.ButtonBg, p.ButtonBg, p.ButtonBg };
 
             for (int i = 0; i < btns.Length; i++)
             {
                 bool active = (_quickFilter == tags[i]);
                 btns[i].BackColor = active ? activeBgs[i] : normalBgs[i];
-                btns[i].ForeColor = active ? Color.White : colors[i];
-                btns[i].FlatAppearance.BorderColor = active ? colors[i] : Color.FromArgb(colors[i].R / 2, colors[i].G / 2, colors[i].B / 2);
+                btns[i].ForeColor = (active && (isDark || ((isRetro || isSage) && i == 0))) ? Color.White : colors[i];
+                btns[i].FlatAppearance.BorderColor = active ? colors[i] : p.ButtonBorder;
                 btns[i].FlatAppearance.BorderSize = 1;
                 btns[i].Font = new Font("맑은 고딕", 8.25F, active ? FontStyle.Bold : FontStyle.Regular);
             }
@@ -944,15 +1313,16 @@ namespace GateHelper
             txtTags.Text = "";
             txtContent.Text = "";
             txtMemo.Text = "";
+            var p = CurrentPalette;
             btnStatusToggle.Text = "[ - ▼ ]";
-            btnStatusToggle.ForeColor = Color.FromArgb(120, 130, 140);
-            btnStatusToggle.FlatAppearance.BorderColor = Color.FromArgb(60, 70, 80);
-            btnStatusToggle.BackColor = Color.FromArgb(22, 27, 34);
+            btnStatusToggle.ForeColor = p.TextMuted;
+            btnStatusToggle.FlatAppearance.BorderColor = p.ButtonBorder;
+            btnStatusToggle.BackColor = p.HeaderBg;
 
             btnPriorityToggle.Text = "- ▼";
-            btnPriorityToggle.ForeColor = Color.FromArgb(120, 130, 140);
-            btnPriorityToggle.FlatAppearance.BorderColor = Color.FromArgb(60, 70, 80);
-            btnPriorityToggle.BackColor = Color.FromArgb(22, 27, 34);
+            btnPriorityToggle.ForeColor = p.TextMuted;
+            btnPriorityToggle.FlatAppearance.BorderColor = p.ButtonBorder;
+            btnPriorityToggle.BackColor = p.HeaderBg;
 
             _currentViewerImage?.Dispose();
             _currentViewerImage = null;
@@ -980,6 +1350,8 @@ namespace GateHelper
 
         private void UpdateStatusButtonUI(string status)
         {
+            var p = CurrentPalette;
+            bool isDark = ThemeManager.IsDarkBased(ThemeManager.ActiveMode);
             btnStatusToggle.Text = $"[ {status} ▼ ]";
             btnStatusToggle.FlatStyle = FlatStyle.Flat;
             btnStatusToggle.FlatAppearance.BorderSize = 1;
@@ -987,31 +1359,33 @@ namespace GateHelper
             switch (status)
             {
                 case "ING..":
-                    btnStatusToggle.ForeColor = Color.FromArgb(255, 193, 7);
-                    btnStatusToggle.FlatAppearance.BorderColor = Color.FromArgb(255, 193, 7);
-                    btnStatusToggle.BackColor = Color.FromArgb(46, 40, 24);
+                    btnStatusToggle.ForeColor = p.StatusIngText;
+                    btnStatusToggle.FlatAppearance.BorderColor = p.StatusIngText;
+                    btnStatusToggle.BackColor = isDark ? Color.FromArgb(46, 40, 24) : p.BrushBadgeIng.Color;
                     break;
                 case "DONE":
-                    btnStatusToggle.ForeColor = Color.FromArgb(0, 230, 118);
-                    btnStatusToggle.FlatAppearance.BorderColor = Color.FromArgb(0, 230, 118);
-                    btnStatusToggle.BackColor = Color.FromArgb(18, 42, 32);
+                    btnStatusToggle.ForeColor = p.StatusDoneText;
+                    btnStatusToggle.FlatAppearance.BorderColor = p.StatusDoneText;
+                    btnStatusToggle.BackColor = isDark ? Color.FromArgb(18, 42, 32) : p.BrushBadgeDone.Color;
                     break;
                 case "FIXED":
-                    btnStatusToggle.ForeColor = Color.FromArgb(187, 134, 252);
-                    btnStatusToggle.FlatAppearance.BorderColor = Color.FromArgb(187, 134, 252);
-                    btnStatusToggle.BackColor = Color.FromArgb(38, 24, 52);
+                    btnStatusToggle.ForeColor = p.StatusFixedText;
+                    btnStatusToggle.FlatAppearance.BorderColor = p.StatusFixedText;
+                    btnStatusToggle.BackColor = isDark ? Color.FromArgb(38, 24, 52) : p.BrushBadgeFixed.Color;
                     break;
                 case "OPEN":
                 default:
-                    btnStatusToggle.ForeColor = Color.FromArgb(0, 229, 255);
-                    btnStatusToggle.FlatAppearance.BorderColor = Color.FromArgb(0, 229, 255);
-                    btnStatusToggle.BackColor = Color.FromArgb(18, 40, 48);
+                    btnStatusToggle.ForeColor = p.StatusOpenText;
+                    btnStatusToggle.FlatAppearance.BorderColor = p.StatusOpenText;
+                    btnStatusToggle.BackColor = isDark ? Color.FromArgb(18, 40, 48) : p.BrushBadgeOpen.Color;
                     break;
             }
         }
 
         private void UpdatePriorityButtonUI(string priority)
         {
+            var p = CurrentPalette;
+            bool isDark = ThemeManager.IsDarkBased(ThemeManager.ActiveMode);
             btnPriorityToggle.FlatStyle = FlatStyle.Flat;
             btnPriorityToggle.FlatAppearance.BorderSize = 1;
 
@@ -1019,22 +1393,22 @@ namespace GateHelper
             {
                 case "HIGH":
                     btnPriorityToggle.Text = "🔥 긴급 ▼";
-                    btnPriorityToggle.ForeColor = Color.FromArgb(255, 82, 82);
-                    btnPriorityToggle.FlatAppearance.BorderColor = Color.FromArgb(255, 82, 82);
-                    btnPriorityToggle.BackColor = Color.FromArgb(51, 24, 28);
+                    btnPriorityToggle.ForeColor = p.HighText;
+                    btnPriorityToggle.FlatAppearance.BorderColor = p.HighText;
+                    btnPriorityToggle.BackColor = isDark ? Color.FromArgb(51, 24, 28) : p.BrushRowHigh.Color;
                     break;
                 case "LOW":
                     btnPriorityToggle.Text = "낮음 ▼";
-                    btnPriorityToggle.ForeColor = Color.FromArgb(140, 160, 180);
-                    btnPriorityToggle.FlatAppearance.BorderColor = Color.FromArgb(80, 100, 120);
-                    btnPriorityToggle.BackColor = Color.FromArgb(24, 30, 38);
+                    btnPriorityToggle.ForeColor = p.TextMuted;
+                    btnPriorityToggle.FlatAppearance.BorderColor = p.ButtonBorder;
+                    btnPriorityToggle.BackColor = p.ButtonBg;
                     break;
                 case "NORMAL":
                 default:
                     btnPriorityToggle.Text = "보통 ▼";
-                    btnPriorityToggle.ForeColor = Color.FromArgb(88, 166, 255);
-                    btnPriorityToggle.FlatAppearance.BorderColor = Color.FromArgb(88, 166, 255);
-                    btnPriorityToggle.BackColor = Color.FromArgb(24, 40, 56);
+                    btnPriorityToggle.ForeColor = p.Accent;
+                    btnPriorityToggle.FlatAppearance.BorderColor = p.Accent;
+                    btnPriorityToggle.BackColor = isDark ? Color.FromArgb(24, 40, 56) : p.BrushBadgeOpen.Color;
                     break;
             }
         }
@@ -1384,9 +1758,10 @@ namespace GateHelper
 
         private void btnToggleText_Click(object sender, EventArgs e)
         {
+            var p = CurrentPalette;
             splitDetail.Panel1Collapsed = !splitDetail.Panel1Collapsed;
             btnToggleText.Text = splitDetail.Panel1Collapsed ? "▼ 본문 펼치기" : "▲ 본문 접기";
-            btnToggleText.ForeColor = splitDetail.Panel1Collapsed ? Color.FromArgb(255, 193, 7) : Color.FromArgb(0, 229, 255);
+            btnToggleText.ForeColor = splitDetail.Panel1Collapsed ? p.StatusIngText : p.Accent;
         }
 
         private void btnPasteImage_Click(object sender, EventArgs e) => PasteClipboardImage();
@@ -1504,6 +1879,7 @@ namespace GateHelper
 
         private void WorkLogForm_FormClosing(object sender, FormClosingEventArgs e)
         {
+            ThemeManager.ActiveModeChanged -= OnWorkLogThemeChanged;
             SaveData();
 
             _searchDebounceTimer?.Dispose();

@@ -28,6 +28,7 @@ namespace GateHelper.Dashboard
         private void DashboardForm_Load(object sender, EventArgs e)
         {
             ApplyThemeColors();
+            ThemeManager.ActiveModeChanged += OnThemeModeChanged;
             SetupCardInteractions();
             UpdateAllViews();
 
@@ -35,6 +36,20 @@ namespace GateHelper.Dashboard
             tabControlMain.SelectedIndexChanged += TabControlMain_SelectedIndexChanged;
 
             UpdateTimerState();
+        }
+
+        private void OnThemeModeChanged(AppThemeMode mode)
+        {
+            if (this.IsDisposed) return;
+            if (this.InvokeRequired)
+            {
+                try { this.BeginInvoke(new Action<AppThemeMode>(OnThemeModeChanged), mode); } catch { }
+                return;
+            }
+            ApplyThemeColors();
+            UpdateTopKpiCards();
+            UpdateResourceAndUptimeViews();
+            this.Invalidate(true);
         }
 
         private void SetupCardInteractions()
@@ -78,6 +93,7 @@ namespace GateHelper.Dashboard
 
         private void DashboardForm_FormClosing(object sender, FormClosingEventArgs e)
         {
+            ThemeManager.ActiveModeChanged -= OnThemeModeChanged;
             timerRefresh?.Stop();
             try { _gridBoldFont?.Dispose(); } catch { }
         }
@@ -142,19 +158,146 @@ namespace GateHelper.Dashboard
 
         private void ApplyThemeColors()
         {
-            bool isDark = _materialSkinManager.Theme == MaterialSkinManager.Themes.DARK;
-            Color cardBg = isDark ? Color.FromArgb(45, 45, 48) : Color.FromArgb(240, 240, 244);
-            Color contentBg = isDark ? Color.FromArgb(37, 37, 38) : Color.FromArgb(250, 250, 250);
-            Color textMain = isDark ? Color.White : Color.FromArgb(33, 33, 33);
-            Color textSub = isDark ? Color.Silver : Color.FromArgb(100, 100, 100);
-            Color dgvBg = isDark ? Color.FromArgb(30, 30, 30) : Color.White;
-            Color dgvCellText = isDark ? Color.Gainsboro : Color.Black;
+            AppThemeMode mode = ThemeManager.ActiveMode;
+            bool isDark = ThemeManager.IsDarkBased(mode);
+
+            Color formBg, cardBg, contentBg, textMain, textSub, textTitle, dgvBg, dgvCellText, dgvSelBg, dgvSelText, dgvHeaderBg, dgvGrid, logDetailBg;
+            switch (mode)
+            {
+                case AppThemeMode.RetroPaper:
+                    formBg = Color.FromArgb(236, 234, 226);
+                    cardBg = Color.FromArgb(247, 246, 241);
+                    contentBg = Color.FromArgb(243, 241, 234);
+                    textMain = Color.FromArgb(31, 36, 48);
+                    textSub = Color.FromArgb(92, 88, 78);
+                    textTitle = Color.FromArgb(43, 51, 72);
+                    dgvBg = Color.FromArgb(250, 249, 245);
+                    dgvCellText = Color.FromArgb(31, 36, 48);
+                    dgvSelBg = Color.FromArgb(218, 224, 238);
+                    dgvSelText = Color.FromArgb(15, 23, 42);
+                    dgvHeaderBg = Color.FromArgb(232, 229, 220);
+                    dgvGrid = Color.FromArgb(212, 207, 194);
+                    logDetailBg = Color.FromArgb(250, 249, 245);
+                    break;
+                case AppThemeMode.Sage:
+                    formBg = Color.FromArgb(234, 242, 238);
+                    cardBg = Color.FromArgb(248, 252, 250);
+                    contentBg = Color.FromArgb(240, 247, 243);
+                    textMain = Color.FromArgb(26, 40, 35);
+                    textSub = Color.FromArgb(84, 106, 98);
+                    textTitle = Color.FromArgb(42, 72, 62);
+                    dgvBg = Color.FromArgb(250, 253, 251);
+                    dgvCellText = Color.FromArgb(31, 45, 40);
+                    dgvSelBg = Color.FromArgb(214, 234, 224);
+                    dgvSelText = Color.FromArgb(20, 36, 30);
+                    dgvHeaderBg = Color.FromArgb(228, 239, 233);
+                    dgvGrid = Color.FromArgb(200, 218, 210);
+                    logDetailBg = Color.FromArgb(250, 253, 251);
+                    break;
+                case AppThemeMode.Nord:
+                    formBg = Color.FromArgb(46, 52, 64);
+                    cardBg = Color.FromArgb(59, 66, 82);
+                    contentBg = Color.FromArgb(52, 59, 74);
+                    textMain = Color.FromArgb(236, 239, 244);
+                    textSub = Color.FromArgb(182, 194, 206);
+                    textTitle = Color.FromArgb(216, 222, 233);
+                    dgvBg = Color.FromArgb(46, 52, 64);
+                    dgvCellText = Color.FromArgb(229, 233, 240);
+                    dgvSelBg = Color.FromArgb(76, 86, 106);
+                    dgvSelText = Color.White;
+                    dgvHeaderBg = Color.FromArgb(67, 76, 94);
+                    dgvGrid = Color.FromArgb(76, 86, 106);
+                    logDetailBg = Color.FromArgb(40, 45, 56);
+                    break;
+                case AppThemeMode.Forest:
+                    formBg = Color.FromArgb(19, 40, 31);
+                    cardBg = Color.FromArgb(27, 54, 42);
+                    contentBg = Color.FromArgb(23, 47, 36);
+                    textMain = Color.FromArgb(232, 245, 238);
+                    textSub = Color.FromArgb(166, 202, 184);
+                    textTitle = Color.FromArgb(208, 234, 220);
+                    dgvBg = Color.FromArgb(19, 40, 31);
+                    dgvCellText = Color.FromArgb(222, 240, 230);
+                    dgvSelBg = Color.FromArgb(45, 92, 70);
+                    dgvSelText = Color.White;
+                    dgvHeaderBg = Color.FromArgb(32, 66, 51);
+                    dgvGrid = Color.FromArgb(45, 86, 67);
+                    logDetailBg = Color.FromArgb(15, 33, 25);
+                    break;
+                case AppThemeMode.Amber:
+                    formBg = Color.FromArgb(38, 31, 26);
+                    cardBg = Color.FromArgb(54, 44, 37);
+                    contentBg = Color.FromArgb(46, 37, 31);
+                    textMain = Color.FromArgb(245, 239, 230);
+                    textSub = Color.FromArgb(198, 184, 168);
+                    textTitle = Color.FromArgb(240, 224, 200);
+                    dgvBg = Color.FromArgb(38, 31, 26);
+                    dgvCellText = Color.FromArgb(238, 229, 218);
+                    dgvSelBg = Color.FromArgb(87, 69, 55);
+                    dgvSelText = Color.White;
+                    dgvHeaderBg = Color.FromArgb(62, 50, 41);
+                    dgvGrid = Color.FromArgb(78, 63, 52);
+                    logDetailBg = Color.FromArgb(31, 25, 21);
+                    break;
+                case AppThemeMode.Light:
+                    formBg = Color.FromArgb(245, 247, 250);
+                    cardBg = Color.White;
+                    contentBg = Color.FromArgb(248, 250, 252);
+                    textMain = Color.FromArgb(15, 23, 42);
+                    textSub = Color.FromArgb(100, 116, 139);
+                    textTitle = Color.FromArgb(51, 65, 85);
+                    dgvBg = Color.White;
+                    dgvCellText = Color.FromArgb(30, 41, 59);
+                    dgvSelBg = Color.FromArgb(219, 234, 254);
+                    dgvSelText = Color.FromArgb(15, 23, 42);
+                    dgvHeaderBg = Color.FromArgb(241, 245, 249);
+                    dgvGrid = Color.FromArgb(226, 232, 240);
+                    logDetailBg = Color.FromArgb(248, 250, 252);
+                    break;
+                case AppThemeMode.Dark:
+                default:
+                    formBg = Color.FromArgb(30, 30, 30);
+                    cardBg = Color.FromArgb(45, 45, 48);
+                    contentBg = Color.FromArgb(37, 37, 38);
+                    textMain = Color.White;
+                    textSub = Color.Silver;
+                    textTitle = Color.Gainsboro;
+                    dgvBg = Color.FromArgb(30, 30, 30);
+                    dgvCellText = Color.Gainsboro;
+                    dgvSelBg = Color.FromArgb(60, 90, 140);
+                    dgvSelText = Color.White;
+                    dgvHeaderBg = Color.FromArgb(50, 50, 52);
+                    dgvGrid = Color.FromArgb(55, 55, 58);
+                    logDetailBg = Color.FromArgb(25, 25, 26);
+                    break;
+            }
+            _ = isDark;
+
+            pnlTopCards.BackColor = formBg;
+            pnlBottomBar.BackColor = formBg;
+            tpResource.BackColor = formBg;
+            tpServer.BackColor = formBg;
+            tpLogs.BackColor = formBg;
 
             // 상단 카드 테마 적용
             foreach (Panel card in new[] { cardUptime, cardActivity, cardHealth, pnlNetworkCard, pnlDriverCard })
             {
                 card.BackColor = cardBg;
                 card.BorderStyle = BorderStyle.FixedSingle;
+            }
+
+            // 카드 라벨 가독성 동기화
+            foreach (Label lbl in new[] { lblUptimeTitle, lblActivityTitle, lblHealthTitle, lblNetworkTitle, lblDriverTitle })
+            {
+                lbl.ForeColor = textTitle;
+            }
+            foreach (Label lbl in new[] { lblUptimeMain, lblActivityMain })
+            {
+                lbl.ForeColor = textMain;
+            }
+            foreach (Label lbl in new[] { lblUptimeSub, lblActivitySub, lblHealthSub, lblNetworkDetails, lblThreadsHandles, lblStoragePath, lblLogTabGuide })
+            {
+                lbl.ForeColor = textSub;
             }
 
             pnlResourceContent.BackColor = contentBg;
@@ -168,14 +311,14 @@ namespace GateHelper.Dashboard
                 dgv.DefaultCellStyle.BackColor = dgvBg;
                 dgv.DefaultCellStyle.ForeColor = dgvCellText;
                 dgv.DefaultCellStyle.Font = new Font("맑은 고딕", 9F, FontStyle.Regular);
-                dgv.DefaultCellStyle.SelectionBackColor = isDark ? Color.FromArgb(60, 90, 140) : Color.FromArgb(180, 210, 255);
-                dgv.DefaultCellStyle.SelectionForeColor = isDark ? Color.White : Color.Black;
-                dgv.ColumnHeadersDefaultCellStyle.BackColor = isDark ? Color.FromArgb(50, 50, 52) : Color.FromArgb(230, 230, 230);
+                dgv.DefaultCellStyle.SelectionBackColor = dgvSelBg;
+                dgv.DefaultCellStyle.SelectionForeColor = dgvSelText;
+                dgv.ColumnHeadersDefaultCellStyle.BackColor = dgvHeaderBg;
                 dgv.ColumnHeadersDefaultCellStyle.ForeColor = textMain;
                 dgv.ColumnHeadersDefaultCellStyle.Font = new Font("맑은 고딕", 9F, FontStyle.Bold);
                 dgv.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
                 dgv.EnableHeadersVisualStyles = false;
-                dgv.GridColor = isDark ? Color.FromArgb(55, 55, 58) : Color.FromArgb(220, 220, 220);
+                dgv.GridColor = dgvGrid;
             }
 
             // 서버 통계 그리드 정렬 최적화 (순위 가로 출력 보장 및 줄바꿈 방지, 중앙 정렬)
@@ -202,8 +345,14 @@ namespace GateHelper.Dashboard
             dgvTopServers.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
             dgvTopServers.MultiSelect = false;
 
-            txtLogDetail.BackColor = isDark ? Color.FromArgb(25, 25, 26) : Color.FromArgb(245, 245, 245);
-            txtLogDetail.ForeColor = isDark ? Color.Gainsboro : Color.Black;
+            txtLogDetail.BackColor = logDetailBg;
+            txtLogDetail.ForeColor = dgvCellText;
+
+            gaugeRam?.Invalidate();
+            chartTrend?.Invalidate();
+            chartServerDonut?.Invalidate();
+            gaugeAutoLogin?.Invalidate();
+            heatmapHourly?.Invalidate();
         }
 
         public void UpdateAllViews()
@@ -240,12 +389,13 @@ namespace GateHelper.Dashboard
             }
             lblActivitySub.Text = $"서버 접속 {totalConnect:N0}회 · 자동 로그인 {autoLoginRate:F1}%";
 
+            bool isDark = ThemeManager.IsDarkBased(ThemeManager.ActiveMode);
             // 시스템 헬스 (확인/클리어 상태 반영)
             int unackedErrors = stats.GetUnacknowledgedErrorCount();
             if (unackedErrors == 0)
             {
                 lblHealthMain.Text = "Clean ✨";
-                lblHealthMain.ForeColor = Color.FromArgb(100, 220, 100);
+                lblHealthMain.ForeColor = isDark ? Color.FromArgb(100, 220, 100) : Color.FromArgb(22, 145, 72);
                 if (stats.LastErrorAcknowledgedTime.HasValue)
                 {
                     lblHealthSub.Text = $"확인 완료 ({stats.LastErrorAcknowledgedTime.Value:HH:mm}) · 신규 에러 없음";
@@ -258,7 +408,7 @@ namespace GateHelper.Dashboard
             else
             {
                 lblHealthMain.Text = $"주의 (신규 {unackedErrors}건)";
-                lblHealthMain.ForeColor = Color.FromArgb(255, 120, 90);
+                lblHealthMain.ForeColor = isDark ? Color.FromArgb(255, 120, 90) : Color.FromArgb(208, 45, 55);
                 lblHealthSub.Text = $"미확인 에러 {unackedErrors}건 · 클릭하여 로그 확인";
             }
         }
@@ -275,23 +425,29 @@ namespace GateHelper.Dashboard
 
             var snap = DashboardManager.GetResourceSnapshot();
 
+            bool isDark = ThemeManager.IsDarkBased(ThemeManager.ActiveMode);
+            Color okGreen = isDark ? Color.FromArgb(46, 204, 113) : Color.FromArgb(22, 145, 72);
+            Color warnAmber = isDark ? Color.FromArgb(241, 196, 15) : Color.FromArgb(180, 105, 0);
+            Color dangerRed = isDark ? Color.FromArgb(231, 76, 60) : Color.FromArgb(208, 45, 55);
+            Color mutedColor = isDark ? Color.Silver : Color.FromArgb(100, 110, 125);
+
             // 1. RAM 세그먼트 게이지 (초록/노랑/빨강)
             string ramStatus;
             Color ramColor;
             if (snap.ProcessRamMb <= 150.0)
             {
                 ramStatus = "매우 쾌적 (Optimal)";
-                ramColor = Color.FromArgb(46, 204, 113);
+                ramColor = okGreen;
             }
             else if (snap.ProcessRamMb <= 300.0)
             {
                 ramStatus = "보통 (Normal)";
-                ramColor = Color.FromArgb(241, 196, 15);
+                ramColor = warnAmber;
             }
             else
             {
                 ramStatus = "주의/정리 권장 (High)";
-                ramColor = Color.FromArgb(231, 76, 60);
+                ramColor = dangerRed;
             }
             gaugeRam.SetGaugeData(snap.ProcessRamMb, 512, $"{snap.ProcessRamMb:F1} MB", ramStatus, ramColor);
 
@@ -304,23 +460,23 @@ namespace GateHelper.Dashboard
                 if (snap.NetworkPingMs <= 80)
                 {
                     lblNetworkPing.Text = $"{snap.NetworkPingMs} ms · 정상";
-                    lblNetworkPing.ForeColor = Color.FromArgb(46, 204, 113);
+                    lblNetworkPing.ForeColor = okGreen;
                 }
                 else if (snap.NetworkPingMs <= 150)
                 {
                     lblNetworkPing.Text = $"{snap.NetworkPingMs} ms · 주의 (지연)";
-                    lblNetworkPing.ForeColor = Color.FromArgb(241, 196, 15);
+                    lblNetworkPing.ForeColor = warnAmber;
                 }
                 else
                 {
                     lblNetworkPing.Text = $"{snap.NetworkPingMs} ms · 느림 (지연)";
-                    lblNetworkPing.ForeColor = Color.FromArgb(231, 76, 60);
+                    lblNetworkPing.ForeColor = dangerRed;
                 }
             }
             else
             {
                 lblNetworkPing.Text = "측정 중...";
-                lblNetworkPing.ForeColor = Color.Silver;
+                lblNetworkPing.ForeColor = mutedColor;
             }
             lblNetworkDetails.Text = $"• 게이트웨이 통신 상태: {snap.NetworkStatusText}\n• 실시간 3초주기 핑 패킷 측정 중";
 
@@ -328,7 +484,7 @@ namespace GateHelper.Dashboard
             string driverStr = snap.ChromeDriverRunning ? "🟢 ChromeDriver 활성" : "⚪ ChromeDriver 미실행";
             string selStr = snap.IsSeleniumDriverAlive ? "🟢 Selenium 연결됨" : "⚪ Selenium 미연결";
             lblDriverStatus.Text = $"{driverStr}   {selStr}";
-            lblDriverStatus.ForeColor = (snap.ChromeDriverRunning || snap.IsSeleniumDriverAlive) ? Color.LightGreen : Color.Silver;
+            lblDriverStatus.ForeColor = (snap.ChromeDriverRunning || snap.IsSeleniumDriverAlive) ? okGreen : mutedColor;
 
             lblThreadsHandles.Text = $"스레드 {snap.ThreadCount}개 · 핸들 {snap.HandleCount}개 · 전용메모리 {snap.ProcessPrivateRamMb:F1} MB";
         }

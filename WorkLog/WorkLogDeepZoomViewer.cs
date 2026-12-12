@@ -24,12 +24,23 @@ namespace GateHelper
 
         public event EventHandler ZoomChanged;
 
-        // GDI+ 캐시 브러시 & 폰트 (제로 리소스 준수)
-        private static readonly Brush _bgBrush = new SolidBrush(Color.FromArgb(20, 24, 30));
-        private static readonly Brush _textDimBrush = new SolidBrush(Color.FromArgb(130, 145, 160));
+        // GDI+ 캐시 브러시 & 폰트 (7-테마 정적 캐시 · 제로 리소스 준수)
+        private static readonly Brush _bgDark = new SolidBrush(Color.FromArgb(20, 24, 30));
+        private static readonly Brush _bgNord = new SolidBrush(Color.FromArgb(46, 52, 64));
+        private static readonly Brush _bgForest = new SolidBrush(Color.FromArgb(19, 40, 31));
+        private static readonly Brush _bgAmber = new SolidBrush(Color.FromArgb(36, 29, 24));
+        private static readonly Brush _bgLight = new SolidBrush(Color.FromArgb(245, 247, 250));
+        private static readonly Brush _bgRetro = new SolidBrush(Color.FromArgb(243, 241, 234));
+        private static readonly Brush _bgSage = new SolidBrush(Color.FromArgb(238, 245, 241));
+        private static readonly Pen _borderDark = new Pen(Color.FromArgb(40, 48, 60), 1f);
+        private static readonly Pen _borderNord = new Pen(Color.FromArgb(76, 86, 106), 1f);
+        private static readonly Pen _borderForest = new Pen(Color.FromArgb(45, 92, 70), 1f);
+        private static readonly Pen _borderAmber = new Pen(Color.FromArgb(87, 69, 55), 1f);
+        private static readonly Pen _borderLight = new Pen(Color.FromArgb(209, 217, 228), 1f);
+        private static readonly Pen _borderRetro = new Pen(Color.FromArgb(198, 192, 176), 1f);
+        private static readonly Pen _borderSage = new Pen(Color.FromArgb(190, 212, 202), 1f);
         private static readonly Brush _badgeBgBrush = new SolidBrush(Color.FromArgb(180, 15, 20, 25));
         private static readonly Brush _badgeTextBrush = new SolidBrush(Color.FromArgb(0, 229, 255));
-        private static readonly Pen _borderPen = new Pen(Color.FromArgb(40, 48, 60), 1f);
         private static readonly Font _hudFont = new Font("맑은 고딕", 9f, FontStyle.Bold);
         private static readonly Font _guideFont = new Font("맑은 고딕", 9.5f, FontStyle.Regular);
 
@@ -233,14 +244,36 @@ namespace GateHelper
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.FillRectangle(_bgBrush, ClientRectangle);
-            g.DrawRectangle(_borderPen, 0, 0, Width - 1, Height - 1);
+            AppThemeMode mode = ThemeManager.ActiveMode;
+            Brush bg;
+            Pen border;
+            Color guideColor;
+            switch (mode)
+            {
+                case AppThemeMode.Nord:
+                    bg = _bgNord; border = _borderNord; guideColor = Color.FromArgb(182, 194, 206); break;
+                case AppThemeMode.Forest:
+                    bg = _bgForest; border = _borderForest; guideColor = Color.FromArgb(166, 202, 184); break;
+                case AppThemeMode.Amber:
+                    bg = _bgAmber; border = _borderAmber; guideColor = Color.FromArgb(198, 184, 168); break;
+                case AppThemeMode.RetroPaper:
+                    bg = _bgRetro; border = _borderRetro; guideColor = Color.FromArgb(100, 96, 86); break;
+                case AppThemeMode.Sage:
+                    bg = _bgSage; border = _borderSage; guideColor = Color.FromArgb(84, 106, 98); break;
+                case AppThemeMode.Light:
+                    bg = _bgLight; border = _borderLight; guideColor = Color.FromArgb(100, 116, 139); break;
+                default:
+                    bg = _bgDark; border = _borderDark; guideColor = Color.FromArgb(140, 150, 165); break;
+            }
+
+            g.FillRectangle(bg, ClientRectangle);
+            g.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
 
             if (_image == null)
             {
                 // 안내 가이드 표시 (TextRenderer로 유니코드 이모지/클립보드 기호 완벽 렌더링 - □ 깨짐 방지)
                 string guide = "첨부된 스크린샷이 없습니다.\r\n\r\n📋 이 영역이나 목록에서 [ Ctrl+V ] 를 누르면\r\n클립보드 스크린샷이 즉시 고화질로 저장됩니다.";
-                TextRenderer.DrawText(g, guide, _guideFont, ClientRectangle, Color.FromArgb(140, 150, 165),
+                TextRenderer.DrawText(g, guide, _guideFont, ClientRectangle, guideColor,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                 return;
             }
@@ -263,7 +296,7 @@ namespace GateHelper
             var badgeRect = new Rectangle(Width - (int)sz.Width - 16, 8, (int)sz.Width + 10, (int)sz.Height + 4);
 
             g.FillRectangle(_badgeBgBrush, badgeRect);
-            g.DrawRectangle(_borderPen, badgeRect);
+            g.DrawRectangle(border, badgeRect);
             g.DrawString(badgeText, _hudFont, _badgeTextBrush, badgeRect.X + 5, badgeRect.Y + 2);
         }
 

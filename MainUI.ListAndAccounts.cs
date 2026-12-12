@@ -138,10 +138,53 @@ namespace GateHelper
         private void ApplyManageAccountsButtonTheme(bool isDark)
         {
             if (_btnManageAccounts == null) return;
-            _btnManageAccounts.BackColor = isDark ? Color.FromArgb(58, 61, 68) : Color.FromArgb(232, 236, 242);
-            _btnManageAccounts.ForeColor = isDark ? Color.FromArgb(225, 230, 238) : Color.FromArgb(40, 44, 52);
-            _btnManageAccounts.FlatAppearance.BorderColor = isDark ? Color.FromArgb(95, 100, 110) : Color.FromArgb(185, 192, 204);
-            _btnManageAccounts.FlatAppearance.MouseOverBackColor = isDark ? Color.FromArgb(72, 76, 86) : Color.FromArgb(215, 222, 232);
+            AppThemeMode mode = _themeManager?.CurrentMode ?? (isDark ? AppThemeMode.Dark : AppThemeMode.Light);
+            switch (mode)
+            {
+                case AppThemeMode.RetroPaper:
+                    _btnManageAccounts.BackColor = ThemeManager.RetroSurface;
+                    _btnManageAccounts.ForeColor = ThemeManager.RetroText;
+                    _btnManageAccounts.FlatAppearance.BorderColor = ThemeManager.RetroNavy;
+                    _btnManageAccounts.FlatAppearance.MouseOverBackColor = Color.FromArgb(224, 220, 208);
+                    break;
+                case AppThemeMode.Sage:
+                    _btnManageAccounts.BackColor = Color.FromArgb(245, 250, 247);
+                    _btnManageAccounts.ForeColor = Color.FromArgb(31, 45, 40);
+                    _btnManageAccounts.FlatAppearance.BorderColor = Color.FromArgb(75, 115, 102);
+                    _btnManageAccounts.FlatAppearance.MouseOverBackColor = Color.FromArgb(218, 234, 226);
+                    break;
+                case AppThemeMode.Nord:
+                    _btnManageAccounts.BackColor = Color.FromArgb(59, 66, 82);
+                    _btnManageAccounts.ForeColor = Color.FromArgb(236, 239, 244);
+                    _btnManageAccounts.FlatAppearance.BorderColor = Color.FromArgb(136, 192, 208);
+                    _btnManageAccounts.FlatAppearance.MouseOverBackColor = Color.FromArgb(76, 86, 106);
+                    break;
+                case AppThemeMode.Forest:
+                    _btnManageAccounts.BackColor = Color.FromArgb(27, 67, 50);
+                    _btnManageAccounts.ForeColor = Color.FromArgb(232, 245, 238);
+                    _btnManageAccounts.FlatAppearance.BorderColor = Color.FromArgb(82, 183, 136);
+                    _btnManageAccounts.FlatAppearance.MouseOverBackColor = Color.FromArgb(45, 106, 79);
+                    break;
+                case AppThemeMode.Amber:
+                    _btnManageAccounts.BackColor = Color.FromArgb(58, 47, 40);
+                    _btnManageAccounts.ForeColor = Color.FromArgb(245, 239, 230);
+                    _btnManageAccounts.FlatAppearance.BorderColor = Color.FromArgb(245, 158, 11);
+                    _btnManageAccounts.FlatAppearance.MouseOverBackColor = Color.FromArgb(87, 69, 55);
+                    break;
+                case AppThemeMode.Light:
+                    _btnManageAccounts.BackColor = Color.FromArgb(232, 236, 242);
+                    _btnManageAccounts.ForeColor = Color.FromArgb(40, 44, 52);
+                    _btnManageAccounts.FlatAppearance.BorderColor = Color.FromArgb(185, 192, 204);
+                    _btnManageAccounts.FlatAppearance.MouseOverBackColor = Color.FromArgb(215, 222, 232);
+                    break;
+                case AppThemeMode.Dark:
+                default:
+                    _btnManageAccounts.BackColor = Color.FromArgb(58, 61, 68);
+                    _btnManageAccounts.ForeColor = Color.FromArgb(225, 230, 238);
+                    _btnManageAccounts.FlatAppearance.BorderColor = Color.FromArgb(95, 100, 110);
+                    _btnManageAccounts.FlatAppearance.MouseOverBackColor = Color.FromArgb(72, 76, 86);
+                    break;
+            }
         }
 
         private void RefreshPresetButtonTexts()
