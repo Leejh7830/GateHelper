@@ -76,5 +76,13 @@
 - **원인**: `MaterialSkin.2`의 `MaterialButton.OnPaint`는 `base.OnPaint(pevent)`를 호출하지 않고 자체 렌더링으로 종료하므로 외부 `Paint` 이벤트 구독자가 실행되지 않음.
 - **해결 공식**: `MaterialButton` 주변에 강조 테두리/네온 글로우를 그릴 때는 버튼 자신이 아니라 **부모 컨테이너(`GroupBox`/`Panel`)의 `Paint` 이벤트**에서 `button.Bounds` 외곽(`Inflate`)에 그릴 것.
 
+---
+
+### 12. `static` GDI+ 캐시(`GraphicsPath`/`Font`/`Brush`)를 `FormClosing`에서 `Dispose()` 시 폼 재오픈 때 빨간 X박스 폭발
+- **증상**: 폼을 처음 열 때는 정상 렌더링되지만, 닫았다가 다시 열면 커스텀 `Paint` 컨트롤(`lblDetailNo`, `lblTitleBadge` 등)이 빨간색 X박스로 깨짐.
+- **원인**: `static` 필드로 선언한 GDI+ 객체(`_badgePath`)를 `FormClosing`에서 `Dispose()`만 하고 `null`로 초기화하지 않으면, 폼을 다시 열었을 때 `if (_badgePath == null)` 체크를 통과하고 이미 해제된 네이티브 GDI+ 핸들로 `FillPath`/`DrawPath`를 호출해 `ArgumentException`이 발생함.
+- **해결 공식**: 폼 닫힘 시 해제할 캐시는 반드시 **인스턴스 필드**로 선언하고, `Dispose()` 직후 `= null;`을 명시할 것. 반대로 앱 전역 `static readonly` 캐시는 `FormClosing`에서 절대 `Dispose()`하지 말 것.
+
+
 
 

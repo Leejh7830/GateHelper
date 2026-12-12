@@ -74,8 +74,8 @@ namespace GateHelper
         private static readonly Pen _penTitleBoxHover = new Pen(Color.FromArgb(88, 166, 255), 1.2f);
         private bool _titleBoxHovered = false;
 
-        // 재사용 GraphicsPath 캐시 (제로 GC 할당)
-        private static GraphicsPath _badgePath;
+        // 재사용 GraphicsPath 캐시 (제로 GC 할당 · 인스턴스 생명주기 일치)
+        private GraphicsPath _badgePath;
         private GraphicsPath _titleWrapperPath;
 
         public WorkLogForm()
@@ -1516,7 +1516,9 @@ namespace GateHelper
             _menuStatus?.Dispose();
             _menuPriority?.Dispose();
             _titleWrapperPath?.Dispose();
+            _titleWrapperPath = null;
             _badgePath?.Dispose();
+            _badgePath = null;
 
             // 썸네일 해제
             foreach (Control c in flowThumbnails.Controls)
