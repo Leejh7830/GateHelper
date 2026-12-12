@@ -3,6 +3,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using static GateHelper.LogManager;
@@ -175,18 +176,22 @@ namespace GateHelper
                 if (IsAlertPresent(driver, out _))
                     return false;
 
+                // 이전 작업에서 iframe 내부에 머물러 있었을 수 있으므로 최상위 문서로 초기화
+                try { driver.SwitchTo().DefaultContent(); } catch { }
+
                 var elems = driver.FindElements(By.XPath("//*[@id='lock_passwd']"));
                 if (elems == null || elems.Count == 0)
                     return false;
 
-                try 
-                { 
-                    if (elems[0].Displayed) return true;
+                try
+                {
+                    if (elems.Any(e => { try { return e.Displayed; } catch { return true; } }))
+                        return true;
 
                     // 애니메이션/렌더링 지연으로 순간 Displayed가 false일 수 있으므로 300ms 후 재확인
                     System.Threading.Thread.Sleep(300);
                     var retryElems = driver.FindElements(By.XPath("//*[@id='lock_passwd']"));
-                    if (retryElems != null && retryElems.Count > 0 && retryElems[0].Displayed)
+                    if (retryElems != null && retryElems.Any(e => { try { return e.Displayed; } catch { return true; } }))
                         return true;
 
                     return false;

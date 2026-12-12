@@ -239,12 +239,10 @@ namespace GateHelper
 
             try
             {
-                // UI Health Check
-                UpdateConnectionStatus();
+                // UI Health Check (드라이버 경합 방지를 위해 직렬 await 후 driverOn 재사용)
+                bool driverOn = await UpdateConnectionStatusAsync();
                 bool popupFeatureOn = _appSettings.AutoScreenUnlock;
                 Util_Option.UpdatePopupStatus(lblPopupStatus, popupFeatureOn, Util_Option.GetLockHandledCount());
-
-                bool driverOn = (_driver != null && chromeDriverManager.IsDriverAlive(_driver));
 
                 if (driverOn)
                 {
@@ -279,7 +277,7 @@ namespace GateHelper
             }
         }
 
-        private async void UpdateConnectionStatus()
+        private async Task<bool> UpdateConnectionStatusAsync()
         {
             // 공통 색상 설정
             Color onColor = ColorTranslator.FromHtml("#4CAF50"); // Green 500
@@ -323,6 +321,8 @@ namespace GateHelper
 
             // 🔍 3. UDP 상태 업데이트
             Util_Rdp.UpdateUDPStatusLabel(Util_Rdp.IsUdpReceiving);
+
+            return driverOn;
         }
 
         private async Task HandleScreenLockAutomation(bool popupFeatureOn)
