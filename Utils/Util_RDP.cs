@@ -17,8 +17,9 @@ namespace GateHelper
         private static bool _initialConnectSent = false; // 접속 시 송신
 
         // 2) 상태/유틸리티
-        private static bool keepReceiving = false;
+        private static volatile bool keepReceiving = false;
         private static Thread receiveThread;
+        private static UdpClient _udpClient;
         public static bool IsUdpReceiving
         {
             get { return keepReceiving; }
@@ -63,6 +64,7 @@ namespace GateHelper
                 {
                     using (UdpClient udpClient = new UdpClient(port))
                     {
+                        _udpClient = udpClient;
                         udpClient.EnableBroadcast = true;
                         IPEndPoint remoteEP = new IPEndPoint(IPAddress.Any, port);
                         while (keepReceiving)
@@ -79,8 +81,8 @@ namespace GateHelper
                             }
                             catch (SocketException ex)
                             {
-                                // 포트가 이미 사용 중이거나, 네트워크 오류 등
-                                LogManager.LogMessage($"[UDP 수신] SocketException: {ex.Message}", LogManager.Level.Error);
+                                if (keepReceiving)
+                                    LogManager.LogMessage($"[UDP 수신] SocketException: {ex.Message}", LogManager.Level.Error);
                                 break;
                             }
                             catch (ObjectDisposedException)
@@ -97,7 +99,12 @@ namespace GateHelper
                 }
                 catch (Exception ex)
                 {
-                    LogManager.LogMessage($"[UDP 수신 시작] 예외: {ex.Message}", LogManager.Level.Critical);
+                    if (keepReceiving)
+                        LogManager.LogMessage($"[UDP 수신 시작] 예외: {ex.Message}", LogManager.Level.Critical);
+                }
+                finally
+                {
+                    _udpClient = null;
                 }
             });
             receiveThread.IsBackground = true;
@@ -107,11 +114,12 @@ namespace GateHelper
         public static void StopBroadcastReceiveLoop()
         {
             keepReceiving = false;
+            try { _udpClient?.Close(); } catch { }
             if (receiveThread != null && receiveThread.IsAlive)
             {
                 try
                 {
-                    receiveThread.Join(500); // 최대 0.5초 대기
+                    receiveThread.Join(500); // 소켓 Close로 즉시 깨어나 0ms 종료
                 }
                 catch (Exception ex)
                 {
@@ -144,7 +152,7 @@ namespace GateHelper
             if (!IsUdpReceiving)
                 return;
 
-            string userId = config.GateUserID ?? "UnknownUser";
+            string userId = config?.GateUserID ?? "UnknownUser";
             string utcNow = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss") + " [UTC]";
             string message = $"{userId} / EXIT / {utcNow}";
             BroadcastSend(config, message, raw: true);
@@ -184,7 +192,7 @@ namespace GateHelper
             }
             else
             {
-                string userId = config.GateUserID ?? "UnknownUser";
+                string userId = config?.GateUserID ?? "UnknownUser";
                 string utcNow = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss") + " [UTC]";
                 message = $"{userId} / {serverNameOrMessage} / {utcNow}";
             }
@@ -302,30 +310,33 @@ namespace GateHelper
         {
             try
             {
-                string userId = config?.GateUserID ?? "UnknownUser";
+                lock (udpLogLock)
+                {
+                    string userId = config?.GateUserID ?? "UnknownUser";
 
-                string logDir = Path.Combine(Application.StartupPath, "Log");
-                if (!Directory.Exists(logDir))
-                    Directory.CreateDirectory(logDir);
+                    string logDir = Path.Combine(Application.StartupPath, "Log");
+                    if (!Directory.Exists(logDir))
+                        Directory.CreateDirectory(logDir);
 
-                string logPath = Path.Combine(logDir, $"UdpReceiveLog_{DateTime.Now:yyyyMMdd}.txt");
+                    string logPath = Path.Combine(logDir, $"UdpReceiveLog_{DateTime.Now:yyyyMMdd}.txt");
 
-                var nowLocal = DateTime.Now;
-                var tzDisplayName = TimeZoneInfo.Local.IsDaylightSavingTime(nowLocal)
-                    ? TimeZoneInfo.Local.DaylightName
-                    : TimeZoneInfo.Local.StandardName;
+                    var nowLocal = DateTime.Now;
+                    var tzDisplayName = TimeZoneInfo.Local.IsDaylightSavingTime(nowLocal)
+                        ? TimeZoneInfo.Local.DaylightName
+                        : TimeZoneInfo.Local.StandardName;
 
-                // 고정폭 동일 포맷 사용, TOKEN은 INITIAL_CONNECT
-                string line = string.Format(
-                    "{0,-19} {1,-8} {2,-12} {3,-14} {4}",
-                    nowLocal.ToString("yyyy-MM-dd HH:mm:ss"),
-                    tzDisplayName ?? "",
-                    "[LOGIN]",
-                    userId ?? "",
-                    "INITIAL_CONNECT"
-                );
+                    // 고정폭 동일 포맷 사용, TOKEN은 INITIAL_CONNECT
+                    string line = string.Format(
+                        "{0,-19} {1,-8} {2,-12} {3,-14} {4}",
+                        nowLocal.ToString("yyyy-MM-dd HH:mm:ss"),
+                        tzDisplayName ?? "",
+                        "[LOGIN]",
+                        userId ?? "",
+                        "INITIAL_CONNECT"
+                    );
 
-                File.AppendAllText(logPath, line + Environment.NewLine);
+                    File.AppendAllText(logPath, line + Environment.NewLine);
+                }
             }
             catch (Exception ex)
             {

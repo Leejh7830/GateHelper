@@ -69,6 +69,11 @@ namespace GateHelper
         // 컨텍스트메뉴 (우클릭) 및 테마 선택 팝업, ListView 행 폰트 캐시 (GC/GDI 누수 방지)
         private ContextMenuStrip contextMenuStrip;
         private ContextMenuStrip _themeMenu;
+        private DotMorphIconAnimator _arrowIconAnimator;
+        private DotMorphIconAnimator _themeIconAnimator;
+        private DotMorphIconAnimator _questionIconAnimator;
+        private ButtonDotSpinner _buttonDotSpinner;
+        private StatusBadgePulser _statusBadgePulser;
         private Font _olvBoldFont;
         private Font _olvRegularFont;
 
@@ -175,30 +180,38 @@ namespace GateHelper
             {
                 _themeManager.ApplyContextMenuStripTheme(OlvServerList.ContextMenuStrip);
                 ApplyManageAccountsButtonTheme(_themeManager.IsDarkMode);
-                ApplyBottomIconsTheme();
+                ApplyBottomIconsTheme(updateThemeIcon: false);
                 // MaterialSkin이 테마 변경 시 모든 컨트롤의 색상을 덮어씌우므로, 타이틀 바용 라벨들은 원상복구합니다.
                 lblVersion.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
                 lblVersion.ForeColor = Color.White;
                 LblResetUI.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
+                LblResetUI.ForeColor = Color.White;
             };
             materialSkinManager.ColorSchemeChanged += (sender) =>
             {
-                ApplyBottomIconsTheme();
+                ApplyBottomIconsTheme(updateThemeIcon: false);
                 lblVersion.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
                 lblVersion.ForeColor = Color.White;
                 LblResetUI.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
+                LblResetUI.ForeColor = Color.White;
             };
 
             InitializeThemeSelectorMenu();
+            _arrowIconAnimator = new DotMorphIconAnimator(PicBox_Arrow, 240f);
+            _themeIconAnimator = new DotMorphIconAnimator(PicBox_Setting, 340f);
+            _questionIconAnimator = new DotMorphIconAnimator(PicBox_Question, 240f);
+            _buttonDotSpinner = new ButtonDotSpinner();
+            _statusBadgePulser = new StatusBadgePulser();
 
             // 저장된 사용자 테마 복원 (프로그램 재시작 시 유지)
             AppThemeMode savedTheme = ThemeManager.LoadThemePreference();
             _themeManager.SetThemeMode(savedTheme, this, PicBox_Setting, OlvServerList, persist: false);
             ApplyManageAccountsButtonTheme(_themeManager.IsDarkMode);
-            ApplyBottomIconsTheme();
+            ApplyBottomIconsTheme(animateThemeIcon: false);
             lblVersion.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
             lblVersion.ForeColor = Color.White;
             LblResetUI.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
+            LblResetUI.ForeColor = Color.White;
 
             this.MaximizeBox = false;
             this.Size = FormOriginalSize;
@@ -314,6 +327,7 @@ namespace GateHelper
 
             if (_lastDriverStatus != newDriverStatus)
             {
+                if (driverOn && _lastDriverStatus == "OFF") _statusBadgePulser?.Trigger(lblDriverStatus);
                 LogMessage($"[Status Change] Driver {newDriverStatus}", driverOn ? Level.Info : Level.Error);
                 _lastDriverStatus = newDriverStatus;
             }
@@ -336,6 +350,7 @@ namespace GateHelper
 
             if (_lastInternetStatus != newNetStatus)
             {
+                if (netOn && _lastInternetStatus == "OFF") _statusBadgePulser?.Trigger(lblInternetStatus);
                 LogMessage($"[Status Change] Network {newNetStatus}", netOn ? Level.Info : Level.Error);
                 _lastInternetStatus = newNetStatus;
             }
@@ -398,8 +413,8 @@ namespace GateHelper
         {
             LogMessage("BtnStart1 Click", Level.Info);
 
-            // 1. 진입 시 버튼 비활성화 (중복 클릭 방지)
-            BtnStart1.Enabled = false;
+            // 1. 진입 시 버튼 비활성화 + 중앙 도트 웨이브 스피너 시작 (중복 클릭 원천 차단)
+            _buttonDotSpinner?.Start(BtnStart1);
 
             try
             {
@@ -450,11 +465,10 @@ namespace GateHelper
                 mainHandle = _driver.CurrentWindowHandle;
                 LogMessage("Start MainHandle: " + mainHandle, Level.Info);
 
-                // MDOHelper 프로토콜 팝업이 뜰 경우 페이지 로드 감지 후 자동 처리
-                await Task.Run(() => Util.HandleMDOHelperDialog(_driver));
-
                 if (_appSettings.AutoLogin)
                 {
+                    // MDOHelper 프로토콜 팝업 자동 처리는 AutoLogin 활성 시에만 수행
+                    await Task.Run(() => Util.HandleMDOHelperDialog(_driver));
                     BtnStart2_Click(sender, e);
                     await PerformGateOneAutoLoginAsync();
                 }
@@ -479,9 +493,10 @@ namespace GateHelper
             }
             finally
             {
-                // 4. 어떤 이유로든 메서드가 끝날 때 버튼을 다시 활성화
+                // 4. 어떤 이유로든 메서드가 끝날 때 스피너 중지 및 버튼 원복
                 // 조기 리턴(return)이나 에러(catch) 상황 모두 여기서 처리
-                BtnStart1.Enabled = true;
+                if (_buttonDotSpinner != null) _buttonDotSpinner.Stop(BtnStart1);
+                else BtnStart1.Enabled = true;
             }
         }
 
@@ -768,7 +783,15 @@ namespace GateHelper
             string selectedServer = ComboBoxServerList1.SelectedItem.ToString();
             LogMessage("접속 서버 명: " + selectedServer, Level.Info);
 
-            await ExecuteConnectionAsync(selectedServer);
+            _buttonDotSpinner?.Start(BtnConnect1);
+            try
+            {
+                await ExecuteConnectionAsync(selectedServer);
+            }
+            finally
+            {
+                _buttonDotSpinner?.Stop(BtnConnect1);
+            }
         }
 
 
@@ -897,7 +920,7 @@ namespace GateHelper
         /// <summary>
         /// 현재 웹 화면에 서버가 존재하는지 스캔하고, 없으면 검색 후 접속하는 통합 스마트 연결 모듈입니다.
         /// </summary>
-        private async void ExecuteSmartConnection(string targetServer)
+        private async Task ExecuteSmartConnection(string targetServer)
         {
             LogMessage($"[스마트 접속] '{targetServer}' 접속 시퀀스 시작", Level.Info);
 
@@ -962,6 +985,7 @@ namespace GateHelper
                 if (newIsDarkMode != _themeManager.IsDarkMode)
                 {
                     _themeManager.SetTheme(newIsDarkMode, PicBox_Setting, OlvServerList, this);
+                    ApplyBottomIconsTheme(animateThemeIcon: true);
                 }
                 Util_Option.SetPopupGraceMs(_appSettings.PopupGraceMs);
 
@@ -990,6 +1014,7 @@ namespace GateHelper
                 if (oldAutoScreenUnlock != _appSettings.AutoScreenUnlock)
                 {
                     Util_Option.UpdatePopupStatus(lblPopupStatus, _appSettings.AutoScreenUnlock, _popupCount);
+                    if (_appSettings.AutoScreenUnlock) _statusBadgePulser?.Trigger(lblPopupStatus);
                 }
 
                 if (oldUseUdpReceive != _appSettings.UseUDP)
@@ -1088,7 +1113,7 @@ namespace GateHelper
             LogMessage($"ListView 더블클릭 접속 시도: {serverName}", Level.Info);
 
             // 💡 통합된 스마트 접속 엔진 호출
-            ExecuteSmartConnection(serverName);
+            _ = ExecuteSmartConnection(serverName);
         }
 
         //////////////////////////////////////////////////////////////////////////////// 옵션 전용 끝 //////////////////////////////////////////////////////////
@@ -1139,22 +1164,26 @@ namespace GateHelper
             }
         }
 
-        private void ApplyBottomIconsTheme()
+        private void ApplyBottomIconsTheme(bool animateThemeIcon = false, bool updateThemeIcon = true, bool animateArrowIcon = false)
         {
             AppThemeMode mode = _themeManager?.CurrentMode ?? ThemeManager.ActiveMode;
-            if (PicBox_Arrow != null)
+            Color accent = ThemeManager.GetIconAccentColor(mode);
+
+            if (_arrowIconAnimator != null)
             {
-                string arrowKey = changeArrow ? "arrow_right" : "arrow_left";
-                Image arrowSrc = changeArrow ? Properties.Resources.arrow_right : Properties.Resources.arrow_left;
-                PicBox_Arrow.Image = ThemeManager.GetThemedIcon(arrowKey, arrowSrc, mode);
+                PointF[] arrowShape = changeArrow ? DotIconShapes.ArrowRight : DotIconShapes.ArrowLeft;
+                if (animateArrowIcon) _arrowIconAnimator.AnimateTo(arrowShape, accent);
+                else _arrowIconAnimator.SetImmediate(arrowShape, accent);
             }
-            if (PicBox_Setting != null)
+            if (updateThemeIcon && _themeIconAnimator != null)
             {
-                PicBox_Setting.Image = ThemeManager.GetThemedIcon("sun", Properties.Resources.sun, mode);
+                PointF[] themeShape = ThemeManager.IsDarkBased(mode) ? DotIconShapes.Moon : DotIconShapes.Sun;
+                if (animateThemeIcon) _themeIconAnimator.AnimateTo(themeShape, accent);
+                else _themeIconAnimator.SetImmediate(themeShape, accent);
             }
-            if (PicBox_Question != null)
+            if (_questionIconAnimator != null)
             {
-                PicBox_Question.Image = ThemeManager.GetThemedIcon("question", Properties.Resources.question, mode);
+                _questionIconAnimator.SetImmediate(DotIconShapes.Question, accent);
             }
         }
 
@@ -1162,10 +1191,11 @@ namespace GateHelper
         {
             _themeManager.SetThemeMode(mode, this, PicBox_Setting, OlvServerList);
             ApplyManageAccountsButtonTheme(_themeManager.IsDarkMode);
-            ApplyBottomIconsTheme();
+            ApplyBottomIconsTheme(animateThemeIcon: true);
             lblVersion.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
             lblVersion.ForeColor = Color.White;
             LblResetUI.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
+            LblResetUI.ForeColor = Color.White;
         }
 
         private void PicBox_Setting_Click(object sender, EventArgs e)
@@ -1194,7 +1224,7 @@ namespace GateHelper
                 this, PicBox_Arrow, PicBox_Setting, PicBox_Question, BtnOption1, BtnLogValidator, TxtQuickSearch, BtnQuickConnect,
                 FormOriginalSize, FormExtendedSize, TabSelector1,
                 tabSelector1OriginalSize, GroupConnect1, groupConnect1OriginalSize, TabControl1.Size, ref changeArrow, BtnDashboard);
-            ApplyBottomIconsTheme();
+            ApplyBottomIconsTheme(animateThemeIcon: false, updateThemeIcon: false, animateArrowIcon: true);
         }
 
         private void BtnDashboard_Click(object sender, EventArgs e)
@@ -1324,6 +1354,12 @@ namespace GateHelper
             DashboardManager.OnAppClosing();
             Util_Rdp.SendExitMessage(_config); // 프로그램 종료 시 메시지 송신
             _themeMenu?.Dispose();
+            _arrowIconAnimator?.Dispose();
+            _themeIconAnimator?.Dispose();
+            _questionIconAnimator?.Dispose();
+            _buttonDotSpinner?.Dispose();
+            _statusBadgePulser?.Dispose();
+            _shortcutManager?.Dispose();
             _olvBoldFont?.Dispose();
             _olvRegularFont?.Dispose();
             Util_Rdp.StopBroadcastReceiveLoop(); // RDP 수신 루프 종료

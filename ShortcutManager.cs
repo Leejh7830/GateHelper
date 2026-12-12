@@ -1,9 +1,11 @@
 ﻿using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using static GateHelper.LogManager;
 
@@ -15,26 +17,33 @@ namespace GateHelper
         public string AbsolutePath { get; set; }
     }
 
-    public class ShortcutManager
+    /// <summary>
+    /// 파일 및 폴더 드래그 앤 드롭 바로가기 매니저 (제로 리소스 준수: 상시 타이머 제거, 정적 Font 캐시, IDisposable 100% 해제, 7종 테마 연동)
+    /// </summary>
+    public class ShortcutManager : IDisposable
     {
+        private static readonly Font FontNormal = new Font("맑은 고딕", 8.5f, FontStyle.Regular);
+        private static readonly Font FontSmall = new Font("맑은 고딕", 7.5f, FontStyle.Regular);
+
         private readonly string _shortcutPath;
+        private readonly ToolTip _sharedToolTip;
         private List<ShortcutItem> _shortcutItems = new List<ShortcutItem>();
         private FlowLayoutPanel _targetPanel;
-
-        private System.Windows.Forms.Timer _integrityTimer;
-        private Dictionary<ShortcutItem, Button> _buttonMapping = new Dictionary<ShortcutItem, Button>();
+        private readonly Dictionary<ShortcutItem, Button> _buttonMapping = new Dictionary<ShortcutItem, Button>();
         private Color _originalPanelColor;
-
-        private readonly MaterialSkin.MaterialSkinManager _skinManager = MaterialSkin.MaterialSkinManager.Instance;
-        private bool IsDarkMode => _skinManager.Theme == MaterialSkin.MaterialSkinManager.Themes.DARK;
+        private bool _disposed = false;
 
         public ShortcutManager()
         {
             _shortcutPath = Util.GetMetaPath("Shortcuts.json");
+            _sharedToolTip = new ToolTip { InitialDelay = 450 };
+            ThemeManager.ActiveModeChanged += OnThemeModeChanged;
+        }
 
-            _integrityTimer = new System.Windows.Forms.Timer();
-            _integrityTimer.Interval = 5000;
-            _integrityTimer.Tick += (s, ev) => CheckFileIntegrity();
+        private static bool PathExists(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return false;
+            return File.Exists(path) || Directory.Exists(path);
         }
 
         public void BindPanel(FlowLayoutPanel panel)
@@ -49,31 +58,60 @@ namespace GateHelper
             _targetPanel.DragEnter += Panel_DragEnter;
             _targetPanel.DragLeave += Panel_DragLeave;
             _targetPanel.DragDrop += Panel_DragDrop;
+            _targetPanel.VisibleChanged += (s, ev) =>
+            {
+                if (_targetPanel != null && !_targetPanel.IsDisposed && _targetPanel.Visible)
+                {
+                    CheckFileIntegrity();
+                }
+            };
 
             if (_targetPanel.IsHandleCreated)
-            {
                 InitializeShortcuts();
-            }
             else
-            {
                 _targetPanel.HandleCreated += (s, ev) => InitializeShortcuts();
+        }
+
+        private void OnThemeModeChanged(AppThemeMode mode)
+        {
+            if (_disposed || _targetPanel == null || _targetPanel.IsDisposed) return;
+            if (_targetPanel.InvokeRequired)
+            {
+                try { _targetPanel.BeginInvoke(new Action<AppThemeMode>(OnThemeModeChanged), mode); } catch { }
+                return;
             }
+            CheckFileIntegrity();
         }
 
         private void InitializeShortcuts()
         {
             LoadData();
-
-            _targetPanel.Controls.Clear();
-            _buttonMapping.Clear();
+            ClearButtons();
 
             foreach (var item in _shortcutItems)
             {
                 RenderButton(item);
             }
 
-            _integrityTimer.Start();
             CheckFileIntegrity();
+        }
+
+        private void ClearButtons()
+        {
+            if (_targetPanel == null || _targetPanel.IsDisposed) return;
+            foreach (var btn in _buttonMapping.Values)
+            {
+                if (btn != null && !btn.IsDisposed)
+                {
+                    btn.Image?.Dispose();
+                    btn.Image = null;
+                    btn.ContextMenuStrip?.Dispose();
+                    btn.ContextMenuStrip = null;
+                    btn.Dispose();
+                }
+            }
+            _buttonMapping.Clear();
+            _targetPanel.Controls.Clear();
         }
 
         private void LoadData()
@@ -94,6 +132,8 @@ namespace GateHelper
         {
             try
             {
+                string dir = Path.GetDirectoryName(_shortcutPath);
+                if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
                 string json = JsonConvert.SerializeObject(_shortcutItems, Formatting.Indented);
                 File.WriteAllText(_shortcutPath, json);
             }
@@ -105,80 +145,94 @@ namespace GateHelper
 
         private void CheckFileIntegrity()
         {
-            if (_targetPanel == null || _targetPanel.IsDisposed) return;
+            if (_disposed || _targetPanel == null || _targetPanel.IsDisposed) return;
 
             foreach (var kvp in _buttonMapping)
             {
                 ShortcutItem item = kvp.Key;
                 Button btn = kvp.Value;
+                if (btn == null || btn.IsDisposed) continue;
 
-                bool exists = File.Exists(item.AbsolutePath);
-
-                if (btn.InvokeRequired)
-                {
-                    btn.Invoke(new Action(() => UpdateButtonIntegrityUI(btn, exists)));
-                }
-                else
-                {
-                    UpdateButtonIntegrityUI(btn, exists);
-                }
+                bool exists = PathExists(item.AbsolutePath);
+                UpdateButtonIntegrityUI(btn, exists);
             }
         }
 
-        private (Color BackColor, Color ForeColor) GetButtonColors(bool exists)
+        private static (Color BackColor, Color ForeColor, Color BorderColor) GetButtonColors(bool exists)
         {
-            if (IsDarkMode)
+            AppThemeMode mode = ThemeManager.ActiveMode;
+            switch (mode)
             {
-                return exists
-                    ? (Color.FromArgb(50, 50, 50), Color.White)
-                    : (Color.FromArgb(35, 35, 35), Color.FromArgb(180, 180, 180));
-            }
-            else
-            {
-                return exists
-                    ? (Color.FromArgb(230, 230, 230), Color.Black)
-                    : (Color.FromArgb(242, 242, 242), Color.FromArgb(140, 140, 140));
+                case AppThemeMode.Nord:
+                    return exists
+                        ? (Color.FromArgb(59, 66, 82), Color.FromArgb(236, 239, 244), Color.FromArgb(76, 86, 106))
+                        : (Color.FromArgb(46, 52, 64), Color.FromArgb(140, 150, 165), Color.FromArgb(65, 72, 86));
+                case AppThemeMode.Forest:
+                    return exists
+                        ? (Color.FromArgb(27, 54, 42), Color.FromArgb(232, 245, 238), Color.FromArgb(45, 92, 70))
+                        : (Color.FromArgb(19, 40, 31), Color.FromArgb(135, 165, 148), Color.FromArgb(35, 65, 50));
+                case AppThemeMode.Amber:
+                    return exists
+                        ? (Color.FromArgb(54, 44, 37), Color.FromArgb(245, 239, 230), Color.FromArgb(87, 69, 55))
+                        : (Color.FromArgb(38, 31, 26), Color.FromArgb(165, 150, 136), Color.FromArgb(64, 52, 42));
+                case AppThemeMode.RetroPaper:
+                    return exists
+                        ? (Color.FromArgb(247, 246, 241), Color.FromArgb(31, 36, 48), Color.FromArgb(196, 190, 174))
+                        : (Color.FromArgb(234, 231, 222), Color.FromArgb(145, 140, 128), Color.FromArgb(208, 203, 190));
+                case AppThemeMode.Sage:
+                    return exists
+                        ? (Color.FromArgb(248, 252, 250), Color.FromArgb(26, 40, 35), Color.FromArgb(186, 208, 198))
+                        : (Color.FromArgb(234, 242, 238), Color.FromArgb(132, 152, 144), Color.FromArgb(202, 220, 212));
+                case AppThemeMode.Light:
+                    return exists
+                        ? (Color.FromArgb(242, 245, 249), Color.FromArgb(24, 32, 44), Color.FromArgb(206, 214, 226))
+                        : (Color.FromArgb(246, 247, 250), Color.FromArgb(150, 158, 170), Color.FromArgb(222, 228, 236));
+                case AppThemeMode.Dark:
+                default:
+                    return exists
+                        ? (Color.FromArgb(50, 50, 54), Color.White, Color.FromArgb(72, 74, 82))
+                        : (Color.FromArgb(36, 36, 39), Color.FromArgb(155, 155, 160), Color.FromArgb(55, 55, 60));
             }
         }
 
-        // 무결성 업데이트 시 테마에 의해 오버라이드된 폰트 크기까지 강제로 재연산 복원
         private void UpdateButtonIntegrityUI(Button btn, bool exists)
         {
-            // 1. 색상 복원
             var colors = GetButtonColors(exists);
             btn.BackColor = colors.BackColor;
             btn.ForeColor = colors.ForeColor;
+            btn.FlatAppearance.BorderColor = colors.BorderColor;
+            btn.FlatAppearance.BorderSize = 1;
 
-            // 2. 테마 변경으로 인해 초기화된 폰트 크기 강제 재교정
-            if (!string.IsNullOrEmpty(btn.Text) && btn.Text.Length > 5)
+            Font targetFont = (!string.IsNullOrEmpty(btn.Text) && btn.Text.Length > 5) ? FontSmall : FontNormal;
+            if (!ReferenceEquals(btn.Font, targetFont))
             {
-                btn.Font = new Font(btn.Font.FontFamily, 7.5f, FontStyle.Regular);
-            }
-            else
-            {
-                btn.Font = new Font(btn.Font.FontFamily, 9.0f, FontStyle.Regular);
+                btn.Font = targetFont;
             }
         }
 
-        private string GetResolvedPath(string path)
+        private static string GetResolvedPath(string path)
         {
             if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
             {
+                object shell = null;
+                object shortcut = null;
                 try
                 {
                     Type shellType = Type.GetTypeFromProgID("WScript.Shell");
-                    object shell = Activator.CreateInstance(shellType);
-                    object shortcut = shellType.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { path });
+                    if (shellType == null) return path;
+                    shell = Activator.CreateInstance(shellType);
+                    shortcut = shellType.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { path });
                     string targetPath = (string)shortcut.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.GetProperty, null, shortcut, null);
-
-                    System.Runtime.InteropServices.Marshal.ReleaseComObject(shortcut);
-                    System.Runtime.InteropServices.Marshal.ReleaseComObject(shell);
-
-                    return targetPath;
+                    return string.IsNullOrWhiteSpace(targetPath) ? path : targetPath;
                 }
                 catch
                 {
                     return path;
+                }
+                finally
+                {
+                    if (shortcut != null) try { Marshal.ReleaseComObject(shortcut); } catch { }
+                    if (shell != null) try { Marshal.ReleaseComObject(shell); } catch { }
                 }
             }
             return path;
@@ -189,7 +243,10 @@ namespace GateHelper
             if (e.Data.GetDataPresent(DataFormats.FileDrop))
             {
                 e.Effect = DragDropEffects.Copy;
-                _targetPanel.BackColor = Color.FromArgb(45, 52, 71);
+                _originalPanelColor = _targetPanel.BackColor;
+                _targetPanel.BackColor = ThemeManager.IsDarkBased(ThemeManager.ActiveMode)
+                    ? Color.FromArgb(45, 56, 76)
+                    : Color.FromArgb(224, 236, 248);
             }
             else
             {
@@ -206,22 +263,26 @@ namespace GateHelper
         {
             _targetPanel.BackColor = _originalPanelColor;
 
-            string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
+            string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
             if (files == null || files.Length == 0) return;
 
             bool isModified = false;
 
             foreach (string filePath in files)
             {
-                string displayName = Path.GetFileNameWithoutExtension(filePath);
                 string actualPath = GetResolvedPath(filePath);
+                bool isDir = Directory.Exists(actualPath);
+                if (!isDir && !File.Exists(actualPath)) continue;
 
-                if (!File.Exists(actualPath)) continue;
+                if (_shortcutItems.Any(x => x.AbsolutePath.Equals(actualPath, StringComparison.OrdinalIgnoreCase)))
+                    continue;
 
-                if (_shortcutItems.Any(x => x.AbsolutePath.Equals(actualPath, StringComparison.OrdinalIgnoreCase))) continue;
+                string displayName = isDir
+                    ? Path.GetFileName(actualPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+                    : Path.GetFileNameWithoutExtension(filePath);
+                if (string.IsNullOrWhiteSpace(displayName)) displayName = actualPath;
 
                 var newItem = new ShortcutItem { DisplayName = displayName, AbsolutePath = actualPath };
-
                 _shortcutItems.Add(newItem);
                 RenderButton(newItem);
                 isModified = true;
@@ -232,68 +293,69 @@ namespace GateHelper
                 SaveData();
                 LogMessage("새로운 바로가기가 등록되었습니다.", Level.Info);
                 CheckFileIntegrity();
+                ToastNotification.Show("바로가기가 등록되었습니다.", "바로가기 추가", ToastIcon.Success, 2200);
+            }
+        }
+
+        private static Bitmap ExtractItemIconBitmap(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                {
+                    // 폴더용 깔끔한 32x32 픽셀 폴더 아이콘 생성
+                    var bmp = new Bitmap(32, 32);
+                    using (var g = Graphics.FromImage(bmp))
+                    using (var tabBrush = new SolidBrush(Color.FromArgb(218, 165, 32)))
+                    using (var bodyBrush = new SolidBrush(Color.FromArgb(245, 198, 68)))
+                    using (var borderPen = new Pen(Color.FromArgb(180, 130, 20), 1f))
+                    {
+                        g.FillRectangle(tabBrush, 3, 6, 11, 5);
+                        g.FillRectangle(bodyBrush, 3, 10, 26, 17);
+                        g.DrawRectangle(borderPen, 3, 10, 25, 16);
+                    }
+                    return bmp;
+                }
+
+                using (Icon icon = Icon.ExtractAssociatedIcon(path))
+                {
+                    return icon?.ToBitmap();
+                }
+            }
+            catch
+            {
+                return null;
             }
         }
 
         private void RenderButton(ShortcutItem item)
         {
-            Button btn = new Button();
+            Button btn = new Button
+            {
+                FlatStyle = FlatStyle.Flat,
+                Text = item.DisplayName,
+                Size = new Size(64, 76),
+                Margin = new Padding(3),
+                ImageAlign = ContentAlignment.TopCenter,
+                TextAlign = ContentAlignment.BottomCenter,
+                TextImageRelation = TextImageRelation.ImageAboveText,
+                Padding = new Padding(0, 6, 0, 2),
+                Cursor = Cursors.Hand,
+                UseCompatibleTextRendering = true
+            };
 
-            btn.FlatStyle = FlatStyle.Flat;
-            btn.FlatAppearance.BorderSize = 0;
-
-            bool initialExists = File.Exists(item.AbsolutePath);
-            var initialColors = GetButtonColors(initialExists);
-            btn.BackColor = initialColors.BackColor;
-            btn.ForeColor = initialColors.ForeColor;
+            bool initialExists = PathExists(item.AbsolutePath);
+            UpdateButtonIntegrityUI(btn, initialExists);
 
             if (initialExists)
             {
-                try
-                {
-                    Icon icon = Icon.ExtractAssociatedIcon(item.AbsolutePath);
-                    if (icon != null)
-                    {
-                        btn.Image = icon.ToBitmap();
-                        icon.Dispose();
-                    }
-                }
-                catch (Exception ex)
-                {
-                    LogMessage($"[아이콘 추출 실패] {item.DisplayName}: {ex.Message}", Level.Warning);
-                }
+                btn.Image = ExtractItemIconBitmap(item.AbsolutePath);
             }
 
-            btn.Text = item.DisplayName;
-
-            // 초기 생성 시점의 폰트 연산
-            if (!string.IsNullOrEmpty(item.DisplayName) && item.DisplayName.Length > 5)
-            {
-                btn.Font = new Font(btn.Font.FontFamily, 7.5f, FontStyle.Regular);
-            }
-            else
-            {
-                btn.Font = new Font(btn.Font.FontFamily, 9.0f, FontStyle.Regular);
-            }
-
-            btn.Size = new Size(62, 75);
-            btn.Margin = new Padding(2);
-
-            btn.ImageAlign = ContentAlignment.TopCenter;
-            btn.TextAlign = ContentAlignment.BottomCenter;
-            btn.TextImageRelation = TextImageRelation.ImageAboveText;
-            btn.Padding = new Padding(0, 6, 0, 2);
-
-            btn.Cursor = Cursors.Hand;
-            btn.UseCompatibleTextRendering = true;
-
-            ToolTip btnToolTip = new ToolTip();
-            btnToolTip.InitialDelay = 500;
-            btnToolTip.SetToolTip(btn, $"파일명: {item.DisplayName}\n경로: {item.AbsolutePath}");
-
+            _sharedToolTip.SetToolTip(btn, $"이름: {item.DisplayName}\n경로: {item.AbsolutePath}");
             _buttonMapping[item] = btn;
 
-            ContextMenuStrip cms = new ContextMenuStrip();
+            ContextMenuStrip cms = new ContextMenuStrip { ShowImageMargin = false };
 
             ToolStripMenuItem menuRename = new ToolStripMenuItem("이름 변경");
             menuRename.Click += (s, ev) =>
@@ -303,109 +365,107 @@ namespace GateHelper
                 {
                     item.DisplayName = updatedName;
                     btn.Text = updatedName;
-
-                    if (updatedName.Length > 5)
-                        btn.Font = new Font(btn.Font.FontFamily, 7.5f, FontStyle.Regular);
-                    else
-                        btn.Font = new Font(btn.Font.FontFamily, 9.0f, FontStyle.Regular);
-
-                    btnToolTip.SetToolTip(btn, $"파일명: {item.DisplayName}\n경로: {item.AbsolutePath}");
+                    btn.Font = (updatedName.Length > 5) ? FontSmall : FontNormal;
+                    _sharedToolTip.SetToolTip(btn, $"이름: {item.DisplayName}\n경로: {item.AbsolutePath}");
                     SaveData();
                     LogMessage($"이름 변경 완료: '{item.DisplayName}'", Level.Info);
                 }
             };
 
-            ToolStripMenuItem menuOpenFolder = new ToolStripMenuItem("파일 위치 열기");
+            ToolStripMenuItem menuOpenFolder = new ToolStripMenuItem("위치 열기");
             menuOpenFolder.Click += (s, ev) =>
             {
-                if (item != null && File.Exists(item.AbsolutePath))
+                if (item != null && Directory.Exists(item.AbsolutePath))
                 {
-                    System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{item.AbsolutePath}\"");
+                    Process.Start("explorer.exe", $"\"{item.AbsolutePath}\"");
+                }
+                else if (item != null && File.Exists(item.AbsolutePath))
+                {
+                    Process.Start("explorer.exe", $"/select,\"{item.AbsolutePath}\"");
                 }
                 else
                 {
-                    MessageBox.Show("원본 파일 위치를 찾을 수 없습니다.", "오류", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    ToastNotification.Show("원본 경로를 찾을 수 없습니다.", "위치 열기 실패", ToastIcon.Warning);
                 }
             };
 
-            ToolStripMenuItem menuDelete = new ToolStripMenuItem("삭제");
-            menuDelete.ForeColor = Color.Red;
+            ToolStripMenuItem menuDelete = new ToolStripMenuItem("삭제") { ForeColor = Color.IndianRed };
             menuDelete.Click += (s, ev) =>
             {
-                DialogResult dr = MessageBox.Show($"'{item.DisplayName}' 바로가기를 리스트에서 삭제하시겠습니까?\n(원본 파일은 지워지지 않습니다.)",
-                                                  "삭제 확인", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                DialogResult dr = MessageBox.Show(
+                    $"'{item.DisplayName}' 바로가기를 목록에서 삭제하시겠습니까?\n(원본 파일/폴더는 지워지지 않습니다.)",
+                    "삭제 확인", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (dr == DialogResult.Yes)
                 {
                     _targetPanel.Controls.Remove(btn);
-
                     _buttonMapping.Remove(item);
-                    btnToolTip.Dispose();
+                    btn.Image?.Dispose();
+                    btn.Image = null;
+                    btn.ContextMenuStrip?.Dispose();
                     btn.Dispose();
 
                     _shortcutItems.Remove(item);
                     SaveData();
-
                     LogMessage($"바로가기 삭제 완료: {item.DisplayName}", Level.Info);
                 }
             };
 
             cms.Items.Add(menuRename);
-            cms.Items.Add(new ToolStripSeparator());
             cms.Items.Add(menuOpenFolder);
             cms.Items.Add(new ToolStripSeparator());
             cms.Items.Add(menuDelete);
-
             btn.ContextMenuStrip = cms;
 
             btn.Click += (s, ev) =>
             {
                 if (item == null || string.IsNullOrEmpty(item.AbsolutePath))
                 {
-                    MessageBox.Show("올바르지 않은 바로가기 데이터입니다.", "실행 오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    ToastNotification.Show("올바르지 않은 바로가기 데이터입니다.", "실행 오류", ToastIcon.Error);
                     return;
                 }
 
                 string targetPath = item.AbsolutePath;
-
-                if (!File.Exists(targetPath))
+                if (!PathExists(targetPath))
                 {
-                    MessageBox.Show("파일이 이동되거나 삭제되어 실행할 수 없습니다.\n우클릭 메뉴를 통해 삭제할 수 있습니다.", "실행 실패", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    CheckFileIntegrity();
+                    ToastNotification.Show("파일/폴더가 이동되었거나 삭제되어 실행할 수 없습니다.", "실행 실패", ToastIcon.Warning);
+                    UpdateButtonIntegrityUI(btn, false);
                     return;
                 }
 
                 try
                 {
-                    System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(targetPath)
+                    if (Directory.Exists(targetPath))
                     {
-                        UseShellExecute = true,
-                        WorkingDirectory = Path.GetDirectoryName(targetPath)
-                    };
-                    System.Diagnostics.Process.Start(psi);
-
+                        Process.Start("explorer.exe", $"\"{targetPath}\"");
+                    }
+                    else
+                    {
+                        var psi = new ProcessStartInfo(targetPath)
+                        {
+                            UseShellExecute = true,
+                            WorkingDirectory = Path.GetDirectoryName(targetPath)
+                        };
+                        Process.Start(psi);
+                    }
                     LogMessage($"바로가기 실행 성공: {targetPath}", Level.Info);
-                }
-                catch (System.ComponentModel.Win32Exception win32Ex)
-                {
-                    LogMessage($"실행 권한/경로 오류: {win32Ex.Message}", Level.Error);
-                    MessageBox.Show($"운영체제에서 파일 실행을 거부했습니다.\n사유: {win32Ex.Message}", "실행 오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
                 catch (Exception ex)
                 {
-                    LogMessage($"실행 중 알 수 없는 예외: {ex.Message}", Level.Error);
-                    MessageBox.Show($"알 수 없는 오류가 발생했습니다.\n{ex.Message}", "실행 오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    LogMessage($"바로가기 실행 오류: {ex.Message}", Level.Error);
+                    ToastNotification.Show($"실행 중 오류가 발생했습니다.\n{ex.Message}", "실행 오류", ToastIcon.Error);
                 }
             };
 
             _targetPanel.Controls.Add(btn);
         }
 
-        private string ShowRenameDialog(string currentName)
+        private static string ShowRenameDialog(string currentName)
         {
-            Color dialogBg = IsDarkMode ? Color.FromArgb(45, 45, 45) : Color.FromArgb(240, 240, 240);
-            Color dialogFg = IsDarkMode ? Color.White : Color.Black;
+            bool isDark = ThemeManager.IsDarkBased(ThemeManager.ActiveMode);
+            Color dialogBg = isDark ? Color.FromArgb(42, 45, 52) : Color.FromArgb(245, 247, 250);
+            Color dialogFg = isDark ? Color.White : Color.FromArgb(24, 30, 40);
 
-            Form prompt = new Form()
+            using (Form prompt = new Form
             {
                 Width = 320,
                 Height = 150,
@@ -416,27 +476,40 @@ namespace GateHelper
                 MinimizeBox = false,
                 BackColor = dialogBg,
                 ForeColor = dialogFg
-            };
+            })
+            {
+                Label textLabel = new Label { Left = 20, Top = 15, Text = "변경할 명칭을 입력하십시오:", Width = 260, ForeColor = dialogFg };
+                TextBox textBox = new TextBox
+                {
+                    Left = 20, Top = 40, Width = 260, Text = currentName,
+                    BackColor = isDark ? Color.FromArgb(30, 32, 38) : Color.White,
+                    ForeColor = dialogFg
+                };
+                Button confirmation = new Button { Text = "확인", Left = 110, Width = 80, Top = 75, DialogResult = DialogResult.OK, FlatStyle = FlatStyle.Flat };
+                Button cancel = new Button { Text = "취소", Left = 200, Width = 80, Top = 75, DialogResult = DialogResult.Cancel, FlatStyle = FlatStyle.Flat };
 
-            Label textLabel = new Label() { Left = 20, Top = 15, Text = "변경할 명칭을 입력하십시오:", Width = 260 };
-            TextBox textBox = new TextBox() { Left = 20, Top = 40, Width = 260, Text = currentName };
+                confirmation.FlatAppearance.BorderSize = 1;
+                cancel.FlatAppearance.BorderSize = 1;
 
-            Button confirmation = new Button() { Text = "확인", Left = 110, Width = 80, Top = 75, DialogResult = DialogResult.OK, FlatStyle = FlatStyle.Flat };
-            Button cancel = new Button() { Text = "취소", Left = 200, Width = 80, Top = 75, DialogResult = DialogResult.Cancel, FlatStyle = FlatStyle.Flat };
+                prompt.Controls.Add(textBox);
+                prompt.Controls.Add(confirmation);
+                prompt.Controls.Add(cancel);
+                prompt.Controls.Add(textLabel);
+                prompt.AcceptButton = confirmation;
+                prompt.CancelButton = cancel;
+                prompt.Load += (s, ev) => { textBox.Focus(); textBox.SelectAll(); };
 
-            confirmation.FlatAppearance.BorderSize = 1;
-            cancel.FlatAppearance.BorderSize = 1;
+                return prompt.ShowDialog() == DialogResult.OK ? textBox.Text : currentName;
+            }
+        }
 
-            prompt.Controls.Add(textBox);
-            prompt.Controls.Add(confirmation);
-            prompt.Controls.Add(cancel);
-            prompt.Controls.Add(textLabel);
-            prompt.AcceptButton = confirmation;
-            prompt.CancelButton = cancel;
-
-            prompt.Load += (s, ev) => { textBox.Focus(); textBox.SelectAll(); };
-
-            return prompt.ShowDialog() == DialogResult.OK ? textBox.Text : currentName;
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            ThemeManager.ActiveModeChanged -= OnThemeModeChanged;
+            ClearButtons();
+            _sharedToolTip?.Dispose();
         }
     }
 }

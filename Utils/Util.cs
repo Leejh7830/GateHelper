@@ -22,6 +22,9 @@ namespace GateHelper
         [DllImport("user32.dll")]
         private static extern bool SetForegroundWindow(IntPtr hWnd);
 
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
         [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
         private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
 
@@ -37,9 +40,9 @@ namespace GateHelper
         /// 실행 중인 Chrome 창 중 첫 번째 창을 찾아 포그라운드로 활성화합니다.
         /// </summary>
         /// <returns>Chrome 창을 찾아 활성화했으면 true, 아니면 false</returns>
-        public static bool SetChromeForeground()
+        public static bool SetChromeForeground(out IntPtr chromeHwnd)
         {
-            IntPtr chromeHwnd = IntPtr.Zero;
+            IntPtr found = IntPtr.Zero;
             NativeMethods.EnumWindows((hWnd, lParam) =>
             {
                 var sb = new StringBuilder(512);
@@ -47,18 +50,24 @@ namespace GateHelper
                 string title = sb.ToString();
                 if (title.IndexOf("Chrome", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
-                    chromeHwnd = hWnd;
+                    found = hWnd;
                     return false;
                 }
                 return true;
             }, IntPtr.Zero);
 
-            if (chromeHwnd != IntPtr.Zero)
+            chromeHwnd = found;
+            if (found != IntPtr.Zero)
             {
-                SetForegroundWindow(chromeHwnd);
+                SetForegroundWindow(found);
                 return true;
             }
             return false;
+        }
+
+        public static bool SetChromeForeground()
+        {
+            return SetChromeForeground(out _);
         }
 
         /// <summary>
@@ -101,15 +110,30 @@ namespace GateHelper
                 // 2. 팝업이 뜰 여유 시간
                 Thread.Sleep(bufferMs);
 
-                // 3. Chrome 창 활성화
-                if (!SetChromeForeground())
+                // 3. Chrome 창 활성화 및 실제 포그라운드 진입 여부 검증 (안전 가드)
+                if (!SetChromeForeground(out IntPtr chromeHwnd))
                 {
                     LogMessage("[MDOHelper] Chrome 창을 찾지 못했습니다.", Level.Warning);
                     return false;
                 }
 
-                LogMessage($"[MDOHelper] Chrome 창 발견, 키보드 주입 시작", Level.Info);
                 Thread.Sleep(400);
+
+                // 실제 현재 활성(포그라운드) 창이 Chrome이 아니면 키보드 주입을 중단하여 GateHelper 버튼 오동작 원천 차단
+                IntPtr activeHwnd = GetForegroundWindow();
+                var activeSb = new StringBuilder(256);
+                GetWindowText(activeHwnd, activeSb, 256);
+                string activeTitle = activeSb.ToString();
+                bool isChromeActive = (activeHwnd == chromeHwnd)
+                    || (activeTitle.IndexOf("Chrome", StringComparison.OrdinalIgnoreCase) >= 0);
+
+                if (!isChromeActive)
+                {
+                    LogMessage($"[MDOHelper] Chrome이 포그라운드가 아니므로 키보드 주입을 건너뜁니다. (현재 활성 창: '{activeTitle}')", Level.Warning);
+                    return false;
+                }
+
+                LogMessage($"[MDOHelper] Chrome 포그라운드 확인 완료, 키보드 주입 시작", Level.Info);
 
                 SendKeys.SendWait("{TAB}");  // 체크박스 포커스
                 Thread.Sleep(300);

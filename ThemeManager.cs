@@ -3,7 +3,9 @@ using MaterialSkin;
 using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Windows.Forms;
@@ -36,9 +38,6 @@ public class ThemeManager
     public static AppThemeMode ActiveMode { get; private set; } = AppThemeMode.Dark;
     public static event Action<AppThemeMode> ActiveModeChanged;
 
-    // 하단 아이콘(확장/테마/도움말) 테마별 색조 캐시 (제로 리소스: 모드·키별 1회 생성 후 재사용)
-    private static readonly Dictionary<string, Bitmap> _tintedIconCache = new Dictionary<string, Bitmap>();
-
     public static Color GetIconAccentColor(AppThemeMode mode)
     {
         switch (mode)
@@ -52,39 +51,6 @@ public class ThemeManager
             case AppThemeMode.Dark:
             default: return Color.FromArgb(92, 107, 192);
         }
-    }
-
-    public static Image GetThemedIcon(string key, Image source, AppThemeMode mode)
-    {
-        if (source == null) return null;
-        string cacheKey = $"{key}_{mode}";
-        if (_tintedIconCache.TryGetValue(cacheKey, out Bitmap cached))
-            return cached;
-
-        Color tint = GetIconAccentColor(mode);
-        float r = tint.R / 255f;
-        float g = tint.G / 255f;
-        float b = tint.B / 255f;
-
-        var bmp = new Bitmap(source.Width, source.Height, PixelFormat.Format32bppArgb);
-        using (var gr = Graphics.FromImage(bmp))
-        using (var attrs = new ImageAttributes())
-        {
-            var cm = new ColorMatrix(new float[][]
-            {
-                new float[] { 0, 0, 0, 0, 0 },
-                new float[] { 0, 0, 0, 0, 0 },
-                new float[] { 0, 0, 0, 0, 0 },
-                new float[] { 0, 0, 0, 1, 0 },
-                new float[] { r, g, b, 0, 1 }
-            });
-            attrs.SetColorMatrix(cm, ColorMatrixFlag.Default, ColorAdjustType.Bitmap);
-            gr.DrawImage(source, new Rectangle(0, 0, source.Width, source.Height),
-                0, 0, source.Width, source.Height, GraphicsUnit.Pixel, attrs);
-        }
-
-        _tintedIconCache[cacheKey] = bmp;
-        return bmp;
     }
 
     private sealed class ThemePreferenceModel
@@ -482,5 +448,570 @@ public class ThemeManager
         public override Color ImageMarginGradientEnd => GetMenuBgColor(_mode);
 
         public override Color MenuBorder => GetMenuBorderColor(_mode);
+    }
+}
+
+/// <summary>
+/// 하단 아이콘 3종(확장/축소, 테마 달↔태양, 도움말) 전용 13x13 도트 세트 및 모핑 애니메이터
+/// 전환 순간에만 타이머가 동작하고 즉시 정지하며, 단일 Bitmap/Brush/Pen 재사용으로 유휴 CPU 0% · GC 0을 보장합니다.
+/// </summary>
+public static class DotIconShapes
+{
+    public static readonly PointF[] Sun = ParseGrid(new[]
+    {
+        "......#......",
+        "..#...#...#..",
+        "...#.....#...",
+        ".....###.....",
+        "....#####....",
+        "...#######...",
+        "##.#######.##",
+        "...#######...",
+        "....#####....",
+        ".....###.....",
+        "...#.....#...",
+        "..#...#...#..",
+        "......#......"
+    });
+
+    public static readonly PointF[] Moon = ParseGrid(new[]
+    {
+        ".............",
+        ".....##......",
+        "...###.......",
+        "..###........",
+        ".###.........",
+        ".###.........",
+        ".###.........",
+        ".####........",
+        "..####....#..",
+        "..#########..",
+        "...#######...",
+        ".....####....",
+        "............."
+    });
+
+    public static readonly PointF[] ArrowRight = ParseGrid(new[]
+    {
+        ".............",
+        "....##.......",
+        ".....##......",
+        "......##.....",
+        ".......##....",
+        "........##...",
+        ".........##..",
+        "........##...",
+        ".......##....",
+        "......##.....",
+        ".....##......",
+        "....##.......",
+        "............."
+    });
+
+    public static readonly PointF[] ArrowLeft = ParseGrid(new[]
+    {
+        ".............",
+        ".......##....",
+        "......##.....",
+        ".....##......",
+        "....##.......",
+        "...##........",
+        "..##.........",
+        "...##........",
+        "....##.......",
+        ".....##......",
+        "......##.....",
+        ".......##....",
+        "............."
+    });
+
+    public static readonly PointF[] Question = ParseGrid(new[]
+    {
+        ".............",
+        "....#####....",
+        "...#######...",
+        "...##...##...",
+        "........##...",
+        ".......##....",
+        "......##.....",
+        "......##.....",
+        "......##.....",
+        ".............",
+        "......##.....",
+        "......##.....",
+        "............."
+    });
+
+    private static PointF[] ParseGrid(string[] grid)
+    {
+        var list = new List<PointF>();
+        for (int y = 0; y < grid.Length; y++)
+        {
+            for (int x = 0; x < grid[y].Length; x++)
+            {
+                if (grid[y][x] == '#') list.Add(new PointF(x, y));
+            }
+        }
+        return list.ToArray();
+    }
+}
+
+public sealed class DotMorphIconAnimator : IDisposable
+{
+    private struct MorphParticle
+    {
+        public float Fx, Fy, Tx, Ty, Mx, My;
+    }
+
+    private readonly PictureBox _target;
+    private readonly Timer _timer;
+    private readonly Stopwatch _sw = new Stopwatch();
+    private readonly Bitmap _frameBmp;
+    private readonly SolidBrush _dotBrush = new SolidBrush(Color.White);
+    private readonly Pen _borderPen = new Pen(Color.White, 1.4f);
+    private readonly float _durationMs;
+
+    private MorphParticle[] _particles;
+    private PointF[] _currentShape;
+    private Color _startColor;
+    private Color _endColor;
+    private bool _initialized = false;
+
+    public DotMorphIconAnimator(PictureBox target, float durationMs = 300f)
+    {
+        _target = target;
+        _durationMs = durationMs;
+        int w = Math.Max(16, target?.Width ?? 35);
+        int h = Math.Max(16, target?.Height ?? 33);
+        _frameBmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+        _timer = new Timer { Interval = 16 };
+        _timer.Tick += Timer_Tick;
+    }
+
+    public void SetImmediate(PointF[] shape, Color color)
+    {
+        _timer.Stop();
+        _currentShape = shape;
+        _endColor = color;
+        _startColor = color;
+        _initialized = true;
+        RenderStatic(shape, color);
+    }
+
+    public void AnimateTo(PointF[] targetShape, Color targetColor)
+    {
+        if (_target == null || _target.IsDisposed || targetShape == null) return;
+
+        if (!_initialized || _currentShape == null)
+        {
+            SetImmediate(targetShape, targetColor);
+            return;
+        }
+
+        PointF[] fromPts = _currentShape;
+        PointF[] toPts = targetShape;
+        int maxLen = Math.Max(fromPts.Length, toPts.Length);
+
+        if (_particles == null || _particles.Length != maxLen)
+            _particles = new MorphParticle[maxLen];
+
+        for (int i = 0; i < maxLen; i++)
+        {
+            var f = fromPts[i % fromPts.Length];
+            var t = toPts[i % toPts.Length];
+            double angle = (i * 2.39996) % (Math.PI * 2.0);
+            float rad = 2.5f + (i % 3);
+            _particles[i] = new MorphParticle
+            {
+                Fx = f.X,
+                Fy = f.Y,
+                Tx = t.X,
+                Ty = t.Y,
+                Mx = 6f + (float)Math.Cos(angle) * rad,
+                My = 6f + (float)Math.Sin(angle) * rad
+            };
+        }
+
+        _startColor = _endColor;
+        _endColor = targetColor;
+        _currentShape = targetShape;
+
+        _sw.Restart();
+        _timer.Start();
+    }
+
+    private void Timer_Tick(object sender, EventArgs e)
+    {
+        if (_target == null || _target.IsDisposed)
+        {
+            _timer.Stop();
+            return;
+        }
+
+        float rawT = (float)_sw.ElapsedMilliseconds / _durationMs;
+        if (rawT >= 1f)
+        {
+            _timer.Stop();
+            RenderStatic(_currentShape, _endColor);
+            return;
+        }
+
+        float et = rawT < 0.5f
+            ? 4f * rawT * rawT * rawT
+            : 1f - (float)Math.Pow(-2f * rawT + 2f, 3) / 2f;
+        float arc = (float)Math.Sin(rawT * Math.PI);
+        Color col = LerpColor(_startColor, _endColor, et);
+
+        RenderMorphFrame(et, arc, col);
+    }
+
+    private static Color LerpColor(Color a, Color b, float t)
+    {
+        int r = (int)Math.Round(a.R + (b.R - a.R) * t);
+        int g = (int)Math.Round(a.G + (b.G - a.G) * t);
+        int bl = (int)Math.Round(a.B + (b.B - a.B) * t);
+        return Color.FromArgb(255, Math.Max(0, Math.Min(255, r)), Math.Max(0, Math.Min(255, g)), Math.Max(0, Math.Min(255, bl)));
+    }
+
+    private void RenderStatic(PointF[] pts, Color color)
+    {
+        if (_target == null || _target.IsDisposed || pts == null) return;
+
+        using (var g = Graphics.FromImage(_frameBmp))
+        {
+            g.Clear(Color.Transparent);
+            DrawRoundedBorder(g, _frameBmp.Width, _frameBmp.Height, color);
+
+            _dotBrush.Color = color;
+            float px = 1.75f;
+            float gridW = 13f * px;
+            float ox = (_frameBmp.Width - gridW) / 2f;
+            float oy = (_frameBmp.Height - gridW) / 2f;
+            int sz = Math.Max(1, (int)Math.Round(px));
+
+            for (int i = 0; i < pts.Length; i++)
+            {
+                int x = (int)Math.Round(ox + pts[i].X * px);
+                int y = (int)Math.Round(oy + pts[i].Y * px);
+                g.FillRectangle(_dotBrush, x, y, sz, sz);
+            }
+        }
+
+        _target.Image = _frameBmp;
+        _target.Invalidate();
+    }
+
+    private void RenderMorphFrame(float et, float arc, Color color)
+    {
+        using (var g = Graphics.FromImage(_frameBmp))
+        {
+            g.Clear(Color.Transparent);
+            DrawRoundedBorder(g, _frameBmp.Width, _frameBmp.Height, color);
+
+            _dotBrush.Color = color;
+            float px = 1.75f;
+            float gridW = 13f * px;
+            float ox = (_frameBmp.Width - gridW) / 2f;
+            float oy = (_frameBmp.Height - gridW) / 2f;
+            float scale = 1f - arc * 0.2f;
+            float szF = px * scale;
+            int sz = Math.Max(1, (int)Math.Round(szF));
+            float off = (px - szF) / 2f;
+
+            for (int i = 0; i < _particles.Length; i++)
+            {
+                var p = _particles[i];
+                float gx = p.Fx + (p.Tx - p.Fx) * et + (p.Mx - 6f) * arc * 0.42f;
+                float gy = p.Fy + (p.Ty - p.Fy) * et + (p.My - 6f) * arc * 0.42f;
+                int x = (int)Math.Round(ox + gx * px + off);
+                int y = (int)Math.Round(oy + gy * px + off);
+                g.FillRectangle(_dotBrush, x, y, sz, sz);
+            }
+        }
+
+        _target.Image = _frameBmp;
+        _target.Invalidate();
+    }
+
+    private void DrawRoundedBorder(Graphics g, int w, int h, Color color)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        _borderPen.Color = color;
+        float pad = 1.2f;
+        float r = 4f;
+        float d = r * 2f;
+        using (var path = new GraphicsPath())
+        {
+            path.AddArc(pad, pad, d, d, 180, 90);
+            path.AddArc(w - pad - d - 1f, pad, d, d, 270, 90);
+            path.AddArc(w - pad - d - 1f, h - pad - d - 1f, d, d, 0, 90);
+            path.AddArc(pad, h - pad - d - 1f, d, d, 90, 90);
+            path.CloseFigure();
+            g.DrawPath(_borderPen, path);
+        }
+        g.SmoothingMode = SmoothingMode.None;
+    }
+
+    public void Dispose()
+    {
+        _timer?.Stop();
+        _timer?.Dispose();
+        _dotBrush?.Dispose();
+        _borderPen?.Dispose();
+        _frameBmp?.Dispose();
+    }
+}
+
+/// <summary>
+/// 작업 실행 중(START OPERATION / CONNECT 등) MaterialButton 중앙에 5-도트 웨이브 스피너를 표시하고
+/// 중복 클릭을 차단하는 초경량 헬퍼 (MaterialButton이 base.OnPaint를 호출하지 않는 특성을 우회해 전용 경량 오버레이 컨트롤 사용 · 유휴 CPU 0% · GC 0)
+/// </summary>
+public sealed class ButtonDotSpinner : IDisposable
+{
+    private sealed class DotWaveOverlayControl : Control
+    {
+        private readonly Stopwatch _sw;
+        private readonly SolidBrush _brush;
+
+        public DotWaveOverlayControl(Stopwatch sw, SolidBrush brush)
+        {
+            _sw = sw;
+            _brush = brush;
+            SetStyle(ControlStyles.AllPaintingInWmPaint
+                   | ControlStyles.UserPaint
+                   | ControlStyles.OptimizedDoubleBuffer
+                   | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            TabStop = false;
+            Enabled = false;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var g = e.Graphics;
+            double phase = _sw.ElapsedMilliseconds * 0.0085;
+            int dotCount = 5;
+            int dotSize = 4;
+            int gap = 5;
+            int totalW = dotCount * dotSize + (dotCount - 1) * gap;
+            int startX = (Width - totalW) / 2;
+            int baseY = (Height - dotSize) / 2;
+
+            Color baseCol = ThemeManager.IsDarkBased(ThemeManager.ActiveMode)
+                ? Color.White
+                : ThemeManager.GetIconAccentColor(ThemeManager.ActiveMode);
+
+            for (int i = 0; i < dotCount; i++)
+            {
+                double wave = Math.Sin(phase - i * 0.72);
+                int yOff = (int)Math.Round(-wave * 3.0);
+                int alpha = (int)Math.Round(140 + (wave + 1.0) * 57.0);
+                _brush.Color = Color.FromArgb(Math.Max(90, Math.Min(255, alpha)), baseCol);
+                g.FillRectangle(_brush, startX + i * (dotSize + gap), baseY + yOff, dotSize, dotSize);
+            }
+        }
+    }
+
+    private sealed class SpinState
+    {
+        public string OriginalText;
+        public bool RestoreEnabled;
+        public DotWaveOverlayControl Overlay;
+    }
+
+    private readonly Dictionary<Control, SpinState> _active = new Dictionary<Control, SpinState>();
+    private readonly Timer _timer;
+    private readonly Stopwatch _sw = new Stopwatch();
+    private readonly SolidBrush _dotBrush = new SolidBrush(Color.White);
+
+    public ButtonDotSpinner()
+    {
+        _timer = new Timer { Interval = 40 }; // 25fps 초경량 웨이브
+        _timer.Tick += Timer_Tick;
+    }
+
+    public void Start(Control button, bool restoreEnabled = true)
+    {
+        if (button == null || button.IsDisposed) return;
+        if (_active.ContainsKey(button)) return;
+
+        int ovW = Math.Min(56, Math.Max(44, button.Width - 8));
+        int ovH = Math.Min(18, Math.Max(14, button.Height - 6));
+        var overlay = new DotWaveOverlayControl(_sw, _dotBrush)
+        {
+            Size = new Size(ovW, ovH),
+            Location = new Point((button.Width - ovW) / 2, (button.Height - ovH) / 2)
+        };
+
+        _active[button] = new SpinState
+        {
+            OriginalText = button.Text,
+            RestoreEnabled = restoreEnabled,
+            Overlay = overlay
+        };
+
+        button.Text = "";
+        button.Enabled = false;
+        button.Controls.Add(overlay);
+        overlay.BringToFront();
+        overlay.Invalidate();
+
+        if (!_timer.Enabled)
+        {
+            _sw.Restart();
+            _timer.Start();
+        }
+    }
+
+    public void Stop(Control button, string overrideText = null, bool? overrideEnabled = null)
+    {
+        if (button == null || button.IsDisposed) return;
+        if (!_active.TryGetValue(button, out var state)) return;
+
+        _active.Remove(button);
+        if (state.Overlay != null)
+        {
+            button.Controls.Remove(state.Overlay);
+            state.Overlay.Dispose();
+        }
+        button.Text = overrideText ?? state.OriginalText;
+        button.Enabled = overrideEnabled ?? state.RestoreEnabled;
+        button.Invalidate();
+
+        if (_active.Count == 0)
+        {
+            _timer.Stop();
+        }
+    }
+
+    private void Timer_Tick(object sender, EventArgs e)
+    {
+        if (_active.Count == 0)
+        {
+            _timer.Stop();
+            return;
+        }
+
+        foreach (var state in _active.Values)
+        {
+            if (state.Overlay != null && !state.Overlay.IsDisposed)
+                state.Overlay.Invalidate();
+        }
+    }
+
+    public void Dispose()
+    {
+        _timer?.Stop();
+        _timer?.Dispose();
+        foreach (var kv in _active)
+        {
+            if (kv.Value.Overlay != null)
+            {
+                if (!kv.Key.IsDisposed) kv.Key.Controls.Remove(kv.Value.Overlay);
+                kv.Value.Overlay.Dispose();
+            }
+        }
+        _active.Clear();
+        _dotBrush?.Dispose();
+    }
+}
+
+/// <summary>
+/// 상태 뱃지(Driver/Network/Detect/UDP)가 OFF -> ON으로 전환될 때 딱 1회(300ms) 도트 펄스 피드백을
+/// 그려주고 즉시 정지하는 초경량 헬퍼 (유휴 CPU 0% · GC 0)
+/// </summary>
+public sealed class StatusBadgePulser : IDisposable
+{
+    private readonly Dictionary<Control, long> _pulses = new Dictionary<Control, long>();
+    private readonly List<Control> _expired = new List<Control>();
+    private readonly Timer _timer;
+    private readonly Stopwatch _sw = Stopwatch.StartNew();
+    private readonly SolidBrush _flashBrush = new SolidBrush(Color.White);
+    private const long DurationMs = 320;
+
+    public StatusBadgePulser()
+    {
+        _timer = new Timer { Interval = 25 };
+        _timer.Tick += Timer_Tick;
+    }
+
+    public void Trigger(Control badge)
+    {
+        if (badge == null || badge.IsDisposed) return;
+        if (!_pulses.ContainsKey(badge))
+        {
+            badge.Paint += Badge_Paint;
+        }
+        _pulses[badge] = _sw.ElapsedMilliseconds;
+        badge.Invalidate();
+        if (!_timer.Enabled) _timer.Start();
+    }
+
+    private void Timer_Tick(object sender, EventArgs e)
+    {
+        long now = _sw.ElapsedMilliseconds;
+        _expired.Clear();
+
+        foreach (var kv in _pulses)
+        {
+            if (kv.Key.IsDisposed || (now - kv.Value) >= DurationMs)
+            {
+                _expired.Add(kv.Key);
+            }
+            else
+            {
+                kv.Key.Invalidate();
+            }
+        }
+
+        for (int i = 0; i < _expired.Count; i++)
+        {
+            var ctrl = _expired[i];
+            _pulses.Remove(ctrl);
+            if (!ctrl.IsDisposed)
+            {
+                ctrl.Paint -= Badge_Paint;
+                ctrl.Invalidate();
+            }
+        }
+
+        if (_pulses.Count == 0)
+        {
+            _timer.Stop();
+        }
+    }
+
+    private void Badge_Paint(object sender, PaintEventArgs e)
+    {
+        if (!(sender is Control badge) || !_pulses.TryGetValue(badge, out long startMs)) return;
+
+        float t = Math.Max(0f, Math.Min(1f, (float)(_sw.ElapsedMilliseconds - startMs) / DurationMs));
+        int alpha = (int)Math.Round((1f - t) * 145f);
+        if (alpha <= 4) return;
+
+        var g = e.Graphics;
+        // 1. 부드러운 화이트 플래시 오버레이
+        _flashBrush.Color = Color.FromArgb(alpha / 2, Color.White);
+        g.FillRectangle(_flashBrush, badge.ClientRectangle);
+
+        // 2. 좌→우 도트 스캔 펄스 바 (3px 도트 3개)
+        int scanX = (int)Math.Round(t * (badge.Width - 6));
+        _flashBrush.Color = Color.FromArgb(alpha, Color.White);
+        g.FillRectangle(_flashBrush, scanX, 2, 3, 3);
+        g.FillRectangle(_flashBrush, scanX, (badge.Height - 3) / 2, 3, 3);
+        g.FillRectangle(_flashBrush, scanX, badge.Height - 5, 3, 3);
+    }
+
+    public void Dispose()
+    {
+        _timer?.Stop();
+        _timer?.Dispose();
+        foreach (var ctrl in _pulses.Keys)
+        {
+            if (!ctrl.IsDisposed) ctrl.Paint -= Badge_Paint;
+        }
+        _pulses.Clear();
+        _flashBrush?.Dispose();
     }
 }

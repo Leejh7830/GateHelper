@@ -470,7 +470,7 @@ namespace GateHelper
         // ==========================================================
         // [이벤트 2] 접속 버튼 클릭 (로컬 ➔ 웹 하이브리드 접속)
         // ==========================================================
-        private void BtnQuickConnect_Click(object sender, EventArgs e)
+        private async void BtnQuickConnect_Click(object sender, EventArgs e)
         {
             // 💡 [인터락] 사용자가 버튼을 클릭했으므로 뒤에서 대기 중인 5초 비활성화 타이머를 완전히 취소
             _btnDisableTokenSource?.Cancel();
@@ -484,13 +484,13 @@ namespace GateHelper
             if (!chromeDriverManager.IsDriverReady(_driver)) return;
             if (!Util.SwitchToMainHandle(_driver, mainHandle)) return;
 
-            // 중복 클릭 방지를 위해 즉시 비활성화
-            BtnQuickConnect.Enabled = false;
+            // 중복 클릭 방지 + 중앙 도트 웨이브 스피너 시작
+            _buttonDotSpinner?.Start(BtnQuickConnect, restoreEnabled: false);
 
             try
             {
                 // 통합된 스마트 접속 엔진 호출
-                ExecuteSmartConnection(targetServer);
+                await ExecuteSmartConnection(targetServer);
             }
             catch (Exception ex)
             {
@@ -498,9 +498,14 @@ namespace GateHelper
             }
             finally
             {
-                // 접속 시도가 끝나면 텍스트를 복구하고 완전히 비활성화 상태로 유지
-                BtnQuickConnect.Text = "검색 대기";
-                BtnQuickConnect.Enabled = false;
+                // 접속 시도가 끝나면 스피너 정지 및 텍스트를 복구하고 완전히 비활성화 상태로 유지
+                if (_buttonDotSpinner != null)
+                    _buttonDotSpinner.Stop(BtnQuickConnect, overrideText: "검색 대기", overrideEnabled: false);
+                else
+                {
+                    BtnQuickConnect.Text = "검색 대기";
+                    BtnQuickConnect.Enabled = false;
+                }
             }
         }
 
