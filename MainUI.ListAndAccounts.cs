@@ -58,8 +58,10 @@ namespace GateHelper
             {
                 selectedObject.IsFavorite = !selectedObject.IsFavorite;
 
-                // ⭐ 이 메서드가 FormatRow 이벤트를 자동으로 발생시킵니다.
+                // 즐겨찾기 상단 고정 재정렬 및 색상 즉시 갱신
                 this.OlvServerList.RefreshObject(selectedObject);
+                Util_ServerList.SortByLastConnected(this.OlvServerList);
+                this.OlvServerList.EnsureModelVisible(selectedObject);
 
                 Util_ServerList.SaveServerDataToFile(OlvServerList);
 
@@ -109,11 +111,21 @@ namespace GateHelper
 
         private void ObjectListView1_FormatRow(object sender, BrightIdeasSoftware.FormatRowEventArgs e)
         {
-            if (_olvBoldFont == null) _olvBoldFont = new Font(this.Font, FontStyle.Bold);
-            if (_olvRegularFont == null) _olvRegularFont = new Font(this.Font, FontStyle.Regular);
+            // MaterialForm의 큰 Roboto 폰트 상속을 차단하고 기존 리스트뷰 기본 크기(9pt) 고정
+            if (_olvRegularFont == null) _olvRegularFont = new Font("맑은 고딕", 9.0f, FontStyle.Regular);
+            if (_olvBoldFont == null) _olvBoldFont = new Font("맑은 고딕", 9.0f, FontStyle.Bold);
 
             var serverInfo = e.Model as Util_ServerList.ServerInfo;
-            e.Item.Font = (serverInfo != null && serverInfo.IsFavorite) ? _olvBoldFont : _olvRegularFont;
+            if (serverInfo != null && serverInfo.IsFavorite)
+            {
+                e.Item.Font = _olvBoldFont;
+                e.Item.ForeColor = ThemeManager.GetFavoriteHighlightColor(ThemeManager.ActiveMode);
+            }
+            else
+            {
+                e.Item.Font = _olvRegularFont;
+                e.Item.ForeColor = OlvServerList.ForeColor;
+            }
         }
 
         private void ObjectListView1_

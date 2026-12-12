@@ -89,6 +89,10 @@ namespace GateHelper
         // [ServerMapping] 엔터연타방지
         private bool _isQuickSearching = false;
 
+        // [서버 접속 중복 방지 인터락]
+        private bool _isServerConnecting = false;
+        private string _connectingServerName = string.Empty;
+
         // [ServerMapping] 타이머 제어용 취소 토큰 소스
         private CancellationTokenSource _btnDisableTokenSource;
 
@@ -231,7 +235,6 @@ namespace GateHelper
 
             // 💡 앱 세팅 초기화 시, 옵션 저장 파일이 있다면 불러옵니다.
             _appSettings = Util_Option.LoadUserOptions();
-            Util_Option.SetPopupGraceMs(_appSettings.PopupGraceMs);
 
             // UDP 기능이 처음 켜질 때 접속 송신
             if (_appSettings.UseUDP)
@@ -814,7 +817,7 @@ namespace GateHelper
             await LoadServersIntoComboBoxAsync();
 
             // 3) 옵션이 켜져 있으면 바로 연결
-            if (!string.IsNullOrEmpty(serverName) && _appSettings.FavOneClickConnect)
+            if (!string.IsNullOrEmpty(serverName))
             {
                 await ExecuteConnectionAsync(serverName);
             }
@@ -836,7 +839,7 @@ namespace GateHelper
 
             await LoadServersIntoComboBoxAsync();
 
-            if (!string.IsNullOrEmpty(serverName) && _appSettings.FavOneClickConnect)
+            if (!string.IsNullOrEmpty(serverName))
             {
                 await ExecuteConnectionAsync(serverName);
             }
@@ -853,7 +856,7 @@ namespace GateHelper
 
             await LoadServersIntoComboBoxAsync();
 
-            if (!string.IsNullOrEmpty(serverName) && _appSettings.FavOneClickConnect)
+            if (!string.IsNullOrEmpty(serverName))
             {
                 await ExecuteConnectionAsync(serverName);
             }
@@ -922,43 +925,67 @@ namespace GateHelper
         /// </summary>
         private async Task ExecuteSmartConnection(string targetServer)
         {
+            if (string.IsNullOrWhiteSpace(targetServer)) return;
+
+            if (_isServerConnecting)
+            {
+                ToastNotification.Show($"이미 '{_connectingServerName}' 서버에 접속 중입니다. 잠시만 기다려 주세요.", "접속 진행 중", ToastIcon.Warning, 2200);
+                return;
+            }
+
+            _isServerConnecting = true;
+            _connectingServerName = targetServer;
+            OlvServerList.Cursor = Cursors.WaitCursor;
+            ToastNotification.Show($"'{targetServer}' 서버로 접속을 시작합니다.", "접속 중", ToastIcon.Info, 2000);
             LogMessage($"[스마트 접속] '{targetServer}' 접속 시퀀스 시작", Level.Info);
 
-            // 1. 현재 켜진 웹 화면(DOM)에 타겟 서버가 렌더링되어 있는지 팩트 체크
-            var serverList = Util_ServerList.GetServerListFromWebPage(_driver);
-            bool existsOnWeb = serverList.Any(s => string.Equals(s.ServerName, targetServer, StringComparison.OrdinalIgnoreCase));
-
-            if (existsOnWeb)
+            try
             {
-                LogMessage($"현재 웹 화면에 [{targetServer}] 존재 - 바로 접속 시도", Level.Info);
-            }
-            else
-            {
-                LogMessage($"현재 웹 화면에 [{targetServer}] 없음 - 웹 검색 후 접속 시도 (Fallback)", Level.Info);
+                // 1. 현재 켜진 웹 화면(DOM)에 타겟 서버가 렌더링되어 있는지 비동기 팩트 체크 (UI 렉 방지)
+                var serverList = await Task.Run(() => Util_ServerList.GetServerListFromWebPage(_driver));
+                bool existsOnWeb = serverList.Any(s => string.Equals(s.ServerName, targetServer, StringComparison.OrdinalIgnoreCase));
 
-                // 기존 UI 검색 기능 강제 트리거
-                TxtSearch1.Text = targetServer;
-                BtnSearch1_Click(null, null);
-
-                try
+                if (existsOnWeb)
                 {
-                    // 검색 결과가 렌더링될 때까지 최대 10초 대기
-                    WebDriverWait wait = new WebDriverWait(_driver, TimeSpan.FromSeconds(10));
-                    wait.Until(driver =>
+                    LogMessage($"현재 웹 화면에 [{targetServer}] 존재 - 바로 접속 시도", Level.Info);
+                }
+                else
+                {
+                    LogMessage($"현재 웹 화면에 [{targetServer}] 없음 - 웹 검색 후 접속 시도 (Fallback)", Level.Info);
+
+                    // 기존 UI 검색 기능 강제 트리거
+                    TxtSearch1.Text = targetServer;
+                    BtnSearch1_Click(null, null);
+
+                    try
                     {
-                        var elements = driver.FindElements(By.XPath("//*[@id='seltable']//td[4]"));
-                        return elements.Any(el => el.Text == targetServer);
-                    });
+                        // 검색 결과가 렌더링될 때까지 최대 10초 비동기 대기
+                        await Task.Run(() =>
+                        {
+                            WebDriverWait wait = new WebDriverWait(_driver, TimeSpan.FromSeconds(10));
+                            wait.Until(driver =>
+                            {
+                                var elements = driver.FindElements(By.XPath("//*[@id='seltable']//td[4]"));
+                                return elements.Any(el => el.Text == targetServer);
+                            });
+                        });
+                    }
+                    catch (WebDriverTimeoutException)
+                    {
+                        MessageBox.Show($"웹 검색 결과가 로딩되지 않았거나 '{targetServer}' 서버를 찾을 수 없습니다.", "오류", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return; // 접속 중단
+                    }
                 }
-                catch (WebDriverTimeoutException)
-                {
-                    MessageBox.Show($"웹 검색 결과가 로딩되지 않았거나 '{targetServer}' 서버를 찾을 수 없습니다.", "오류", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return; // 접속 중단
-                }
-            }
 
-            // 2. 최종 접속 시도
-            await ExecuteConnectionAsync(targetServer);
+                // 2. 최종 접속 시도 (이미 _isServerConnecting 인터락 보유 상태)
+                await ExecuteConnectionCoreAsync(targetServer);
+            }
+            finally
+            {
+                _isServerConnecting = false;
+                _connectingServerName = string.Empty;
+                if (!OlvServerList.IsDisposed) OlvServerList.Cursor = Cursors.Default;
+            }
         }
 
 
@@ -987,7 +1014,6 @@ namespace GateHelper
                     _themeManager.SetTheme(newIsDarkMode, PicBox_Setting, OlvServerList, this);
                     ApplyBottomIconsTheme(animateThemeIcon: true);
                 }
-                Util_Option.SetPopupGraceMs(_appSettings.PopupGraceMs);
 
                 // 💡 [AI 데일리 브리핑] 임시 비활성화 상태 (재활성화 시 아래 조건 복원)
                 // if (_appSettings.AutoPreloadAiTrend && !string.IsNullOrWhiteSpace(_appSettings.GeminiApiKey))
@@ -1088,31 +1114,38 @@ namespace GateHelper
         // ✦ ListView 더블클릭 접속
         private void ObjectListView1_MouseDoubleClick(object sender, MouseEventArgs e)
         {
+            var hit = OlvServerList.OlvHitTest(e.X, e.Y);
+            if (hit.Item == null) return; // 빈 공간 빗겨 클릭 무시
+
+            if (hit.Column == Memo)  // 더블클릭이 메모열이면 편집모드
+            {
+                OlvServerList.StartCellEdit(hit.Item, hit.ColumnIndex);
+                return;
+            }
+
+            if (_isServerConnecting)
+            {
+                ToastNotification.Show($"이미 '{_connectingServerName}' 서버에 접속 중입니다. 잠시만 기다려 주세요.", "접속 진행 중", ToastIcon.Warning, 2200);
+                return;
+            }
+
             if (!chromeDriverManager.IsDriverReady(_driver))
                 return;
 
             if (!Util.SwitchToMainHandle(_driver, mainHandle)) return;
 
-            var hit = OlvServerList.OlvHitTest(e.X, e.Y);
-
-            if (hit.Column == Memo)  // 더블클릭이 메모열이면 편집모드
-            {
-                if (hit.Item != null)
-                    OlvServerList.StartCellEdit(hit.Item, hit.ColumnIndex);
-                return;
-            }
-
-            if (!_appSettings.ServerClickConnect || OlvServerList.SelectedObjects.Count == 0)
+            if (!_appSettings.ServerClickConnect)
                 return;
 
-            var selectedServerInfo = OlvServerList.SelectedObject as Util_ServerList.ServerInfo;
+            var selectedServerInfo = hit.RowObject as Util_ServerList.ServerInfo
+                ?? OlvServerList.SelectedObject as Util_ServerList.ServerInfo;
             string serverName = selectedServerInfo?.ServerName;
             if (string.IsNullOrEmpty(serverName))
                 return;
 
             LogMessage($"ListView 더블클릭 접속 시도: {serverName}", Level.Info);
 
-            // 💡 통합된 스마트 접속 엔진 호출
+            // 💡 통합된 스마트 접속 엔진 호출 (중복 접속 인터락 + 즉시 토스트 + WaitCursor)
             _ = ExecuteSmartConnection(serverName);
         }
 
@@ -1171,13 +1204,13 @@ namespace GateHelper
 
             if (_arrowIconAnimator != null)
             {
-                PointF[] arrowShape = changeArrow ? DotIconShapes.ArrowRight : DotIconShapes.ArrowLeft;
+                DotIconShape arrowShape = changeArrow ? DotIconShapes.ArrowRight : DotIconShapes.ArrowLeft;
                 if (animateArrowIcon) _arrowIconAnimator.AnimateTo(arrowShape, accent);
                 else _arrowIconAnimator.SetImmediate(arrowShape, accent);
             }
             if (updateThemeIcon && _themeIconAnimator != null)
             {
-                PointF[] themeShape = ThemeManager.IsDarkBased(mode) ? DotIconShapes.Moon : DotIconShapes.Sun;
+                DotIconShape themeShape = ThemeManager.IsDarkBased(mode) ? DotIconShapes.Moon : DotIconShapes.Sun;
                 if (animateThemeIcon) _themeIconAnimator.AnimateTo(themeShape, accent);
                 else _themeIconAnimator.SetImmediate(themeShape, accent);
             }
@@ -1399,6 +1432,27 @@ namespace GateHelper
 
         private async Task ExecuteConnectionAsync(string targetServer)
         {
+            if (_isServerConnecting)
+            {
+                ToastNotification.Show($"이미 '{_connectingServerName}' 서버에 접속 중입니다. 잠시만 기다려 주세요.", "접속 진행 중", ToastIcon.Warning, 2200);
+                return;
+            }
+
+            _isServerConnecting = true;
+            _connectingServerName = targetServer;
+            try
+            {
+                await ExecuteConnectionCoreAsync(targetServer);
+            }
+            finally
+            {
+                _isServerConnecting = false;
+                _connectingServerName = string.Empty;
+            }
+        }
+
+        private async Task ExecuteConnectionCoreAsync(string targetServer)
+        {
             try
             {
                 string connectId = GateID;
@@ -1459,7 +1513,7 @@ namespace GateHelper
 
                 if (!File.Exists(logPath))
                 {
-                    MessageBox.Show("Today's UDP receive log file does not exist.", "Notice", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    ToastNotification.Show("오늘 날짜의 UDP 수신 로그 파일이 없습니다.", "알림", ToastIcon.Info, 2500);
                     return;
                 }
 
@@ -1468,7 +1522,7 @@ namespace GateHelper
             catch (Exception ex)
             {
                 LogException(ex, Level.Error);
-                MessageBox.Show($"An error occurred while opening the log file:\n{ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show($"로그 파일을 여는 중 오류가 발생했습니다.\n{ex.Message}", "오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -1500,7 +1554,7 @@ namespace GateHelper
             catch (Exception ex)
             {
                 LogException(ex, Level.Error);
-                MessageBox.Show(this, "An error occurred while opening the Work Log window.", "Error",
+                MessageBox.Show(this, "업무 로그 창을 여는 중 오류가 발생했습니다.", "오류",
                   MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }

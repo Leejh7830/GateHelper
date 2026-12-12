@@ -53,6 +53,24 @@ public class ThemeManager
         }
     }
 
+    /// <summary>
+    /// 7종 테마별 서버 목록 즐겨찾기 강조 텍스트 색상 (배경 대비 최적화)
+    /// </summary>
+    public static Color GetFavoriteHighlightColor(AppThemeMode mode)
+    {
+        switch (mode)
+        {
+            case AppThemeMode.Nord: return Color.FromArgb(136, 192, 208);       // 프로스트 시안
+            case AppThemeMode.Forest: return Color.FromArgb(116, 198, 157);     // 브라이트 민트
+            case AppThemeMode.Amber: return Color.FromArgb(251, 191, 36);       // 허니 앰버
+            case AppThemeMode.RetroPaper: return Color.FromArgb(201, 42, 71);   // 레트로 크림슨
+            case AppThemeMode.Sage: return Color.FromArgb(194, 89, 56);         // 딥 테라코타
+            case AppThemeMode.Light: return Color.FromArgb(40, 53, 147);        // 딥 인디고
+            case AppThemeMode.Dark:
+            default: return Color.FromArgb(255, 209, 102);                      // 웜 골드
+        }
+    }
+
     private sealed class ThemePreferenceModel
     {
         public string ThemeMode { get; set; }
@@ -455,9 +473,21 @@ public class ThemeManager
 /// 하단 아이콘 3종(확장/축소, 테마 달↔태양, 도움말) 전용 13x13 도트 세트 및 모핑 애니메이터
 /// 전환 순간에만 타이머가 동작하고 즉시 정지하며, 단일 Bitmap/Brush/Pen 재사용으로 유휴 CPU 0% · GC 0을 보장합니다.
 /// </summary>
+public readonly struct DotIconShape
+{
+    public readonly PointF[] Points;
+    public readonly int GridSize;
+
+    public DotIconShape(PointF[] points, int gridSize)
+    {
+        Points = points;
+        GridSize = gridSize;
+    }
+}
+
 public static class DotIconShapes
 {
-    public static readonly PointF[] Sun = ParseGrid(new[]
+    public static readonly DotIconShape Sun = ParseGrid(new[]
     {
         "......#......",
         "..#...#...#..",
@@ -474,24 +504,31 @@ public static class DotIconShapes
         "......#......"
     });
 
-    public static readonly PointF[] Moon = ParseGrid(new[]
+    // 사용자 지정 초승달 원본 실루엣 19x19 고정밀 샘플링
+    public static readonly DotIconShape Moon = ParseGrid(new[]
     {
-        ".............",
-        ".....##......",
-        "...###.......",
-        "..###........",
-        ".###.........",
-        ".###.........",
-        ".###.........",
-        ".####........",
-        "..####....#..",
-        "..#########..",
-        "...#######...",
-        ".....####....",
-        "............."
+        "...................",
+        "...................",
+        ".......#######.....",
+        "......######.......",
+        ".....#####.........",
+        "....#####..........",
+        "...######..........",
+        "...#####...........",
+        "...#####...........",
+        "..######...........",
+        "...#####...........",
+        "...#####...........",
+        "...######..........",
+        "...#######.........",
+        "....#######........",
+        ".....############..",
+        "......#########....",
+        "........######.....",
+        "..................."
     });
 
-    public static readonly PointF[] ArrowRight = ParseGrid(new[]
+    public static readonly DotIconShape ArrowRight = ParseGrid(new[]
     {
         ".............",
         "....##.......",
@@ -508,7 +545,7 @@ public static class DotIconShapes
         "............."
     });
 
-    public static readonly PointF[] ArrowLeft = ParseGrid(new[]
+    public static readonly DotIconShape ArrowLeft = ParseGrid(new[]
     {
         ".............",
         ".......##....",
@@ -525,7 +562,7 @@ public static class DotIconShapes
         "............."
     });
 
-    public static readonly PointF[] Question = ParseGrid(new[]
+    public static readonly DotIconShape Question = ParseGrid(new[]
     {
         ".............",
         "....#####....",
@@ -542,17 +579,19 @@ public static class DotIconShapes
         "............."
     });
 
-    private static PointF[] ParseGrid(string[] grid)
+    private static DotIconShape ParseGrid(string[] grid)
     {
+        int n = grid.Length;
+        float denom = Math.Max(1, n - 1);
         var list = new List<PointF>();
-        for (int y = 0; y < grid.Length; y++)
+        for (int y = 0; y < n; y++)
         {
             for (int x = 0; x < grid[y].Length; x++)
             {
-                if (grid[y][x] == '#') list.Add(new PointF(x, y));
+                if (grid[y][x] == '#') list.Add(new PointF(x / denom, y / denom));
             }
         }
-        return list.ToArray();
+        return new DotIconShape(list.ToArray(), n);
     }
 }
 
@@ -572,7 +611,7 @@ public sealed class DotMorphIconAnimator : IDisposable
     private readonly float _durationMs;
 
     private MorphParticle[] _particles;
-    private PointF[] _currentShape;
+    private DotIconShape _currentShape;
     private Color _startColor;
     private Color _endColor;
     private bool _initialized = false;
@@ -588,7 +627,7 @@ public sealed class DotMorphIconAnimator : IDisposable
         _timer.Tick += Timer_Tick;
     }
 
-    public void SetImmediate(PointF[] shape, Color color)
+    public void SetImmediate(DotIconShape shape, Color color)
     {
         _timer.Stop();
         _currentShape = shape;
@@ -598,18 +637,18 @@ public sealed class DotMorphIconAnimator : IDisposable
         RenderStatic(shape, color);
     }
 
-    public void AnimateTo(PointF[] targetShape, Color targetColor)
+    public void AnimateTo(DotIconShape targetShape, Color targetColor)
     {
-        if (_target == null || _target.IsDisposed || targetShape == null) return;
+        if (_target == null || _target.IsDisposed || targetShape.Points == null) return;
 
-        if (!_initialized || _currentShape == null)
+        if (!_initialized || _currentShape.Points == null)
         {
             SetImmediate(targetShape, targetColor);
             return;
         }
 
-        PointF[] fromPts = _currentShape;
-        PointF[] toPts = targetShape;
+        PointF[] fromPts = _currentShape.Points;
+        PointF[] toPts = targetShape.Points;
         int maxLen = Math.Max(fromPts.Length, toPts.Length);
 
         if (_particles == null || _particles.Length != maxLen)
@@ -620,15 +659,15 @@ public sealed class DotMorphIconAnimator : IDisposable
             var f = fromPts[i % fromPts.Length];
             var t = toPts[i % toPts.Length];
             double angle = (i * 2.39996) % (Math.PI * 2.0);
-            float rad = 2.5f + (i % 3);
+            float rad = 0.20f + (i % 3) * 0.08f;
             _particles[i] = new MorphParticle
             {
                 Fx = f.X,
                 Fy = f.Y,
                 Tx = t.X,
                 Ty = t.Y,
-                Mx = 6f + (float)Math.Cos(angle) * rad,
-                My = 6f + (float)Math.Sin(angle) * rad
+                Mx = 0.5f + (float)Math.Cos(angle) * rad,
+                My = 0.5f + (float)Math.Sin(angle) * rad
             };
         }
 
@@ -673,9 +712,9 @@ public sealed class DotMorphIconAnimator : IDisposable
         return Color.FromArgb(255, Math.Max(0, Math.Min(255, r)), Math.Max(0, Math.Min(255, g)), Math.Max(0, Math.Min(255, bl)));
     }
 
-    private void RenderStatic(PointF[] pts, Color color)
+    private void RenderStatic(DotIconShape shape, Color color)
     {
-        if (_target == null || _target.IsDisposed || pts == null) return;
+        if (_target == null || _target.IsDisposed || shape.Points == null) return;
 
         using (var g = Graphics.FromImage(_frameBmp))
         {
@@ -683,16 +722,17 @@ public sealed class DotMorphIconAnimator : IDisposable
             DrawRoundedBorder(g, _frameBmp.Width, _frameBmp.Height, color);
 
             _dotBrush.Color = color;
-            float px = 1.75f;
-            float gridW = 13f * px;
-            float ox = (_frameBmp.Width - gridW) / 2f;
-            float oy = (_frameBmp.Height - gridW) / 2f;
-            int sz = Math.Max(1, (int)Math.Round(px));
+            float area = 22.5f;
+            float px = area / Math.Max(1, shape.GridSize);
+            int sz = Math.Max(1, (int)Math.Ceiling(px));
+            float ox = (_frameBmp.Width - area) / 2f;
+            float oy = (_frameBmp.Height - area) / 2f;
 
+            var pts = shape.Points;
             for (int i = 0; i < pts.Length; i++)
             {
-                int x = (int)Math.Round(ox + pts[i].X * px);
-                int y = (int)Math.Round(oy + pts[i].Y * px);
+                int x = (int)Math.Round(ox + pts[i].X * (area - px));
+                int y = (int)Math.Round(oy + pts[i].Y * (area - px));
                 g.FillRectangle(_dotBrush, x, y, sz, sz);
             }
         }
@@ -709,22 +749,19 @@ public sealed class DotMorphIconAnimator : IDisposable
             DrawRoundedBorder(g, _frameBmp.Width, _frameBmp.Height, color);
 
             _dotBrush.Color = color;
-            float px = 1.75f;
-            float gridW = 13f * px;
-            float ox = (_frameBmp.Width - gridW) / 2f;
-            float oy = (_frameBmp.Height - gridW) / 2f;
-            float scale = 1f - arc * 0.2f;
-            float szF = px * scale;
-            int sz = Math.Max(1, (int)Math.Round(szF));
-            float off = (px - szF) / 2f;
+            float area = 22.5f;
+            float px = area / Math.Max(1, _currentShape.GridSize);
+            int sz = Math.Max(1, (int)Math.Round(px * (1f - arc * 0.2f)));
+            float ox = (_frameBmp.Width - area) / 2f;
+            float oy = (_frameBmp.Height - area) / 2f;
 
             for (int i = 0; i < _particles.Length; i++)
             {
                 var p = _particles[i];
-                float gx = p.Fx + (p.Tx - p.Fx) * et + (p.Mx - 6f) * arc * 0.42f;
-                float gy = p.Fy + (p.Ty - p.Fy) * et + (p.My - 6f) * arc * 0.42f;
-                int x = (int)Math.Round(ox + gx * px + off);
-                int y = (int)Math.Round(oy + gy * px + off);
+                float nx = p.Fx + (p.Tx - p.Fx) * et + (p.Mx - 0.5f) * arc * 0.42f;
+                float ny = p.Fy + (p.Ty - p.Fy) * et + (p.My - 0.5f) * arc * 0.42f;
+                int x = (int)Math.Round(ox + nx * (area - px));
+                int y = (int)Math.Round(oy + ny * (area - px));
                 g.FillRectangle(_dotBrush, x, y, sz, sz);
             }
         }

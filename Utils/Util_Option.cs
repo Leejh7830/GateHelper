@@ -15,9 +15,6 @@ namespace GateHelper
     {
         #region [Fields & Properties]
 
-        // 그레이스 타임 (ms), 첫감지후 알림간격
-        private static AppSettings _appSettings = new AppSettings();
-
         // 비밀번호 모달을 성공적으로 처리한 누적 횟수
         private static int _lockHandledCount = 0;
 
@@ -387,17 +384,6 @@ namespace GateHelper
             popupStatusLabel.Text = $"Detect {(isPopupEnabled ? "ON" : "OFF")} ({successCount})";
             popupStatusLabel.BackColor = isPopupEnabled ? onColor : offColor;
             popupStatusLabel.ForeColor = Color.White;
-        }
-
-        public static void SetPopupGraceMs(int ms)
-        {
-            _appSettings.PopupGraceMs = ms < 0 ? 0 : ms;
-            LogMessage($"Popup grace set: {_appSettings.PopupGraceMs} ms", Level.Info);
-        }
-
-        private static string ToPrettySeconds(int ms)
-        {
-            return (ms % 1000 == 0) ? (ms / 1000).ToString() : (ms / 1000.0).ToString("0.###");
         }
 
         /////////////////////////////////////////////////////////////////////////////////////////

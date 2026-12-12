@@ -276,7 +276,7 @@ v2.4.7 / 26.09.10 신규 - EncryptCredentialsOnStart 기능 추가 (ID/PW 암호
 v2.4.8 / 26.10.07 신규 - SandBox - MysteryTime (추리 게임) 추가
 v2.5.0 / 26.10.15 신규 - SandBox - AI TREND (GitHub 실시간 급상승 및 Gemini 한국어 심층 요약 분석기) 추가 및 안정화
 v2.5.1 / 26.10.18 개선 - AI TREND 5대 핵심 뉴스(IT/세계경제/국내경제/스포츠/E스포츠) 확장 및 사용자 관심 키워드 추가/관리 기능 구축, 2단계 점진적 초고속 렌더링
-v2.5.3 / 26.10.19 신규 - GateHelper Analytics & System Dashboard (_meta/dashboard 별도 관리, 실시간 리소스 모니터リング, 총 가동시간/접속통계, 샌드박스 업적 전당, 최근 에러 로그 타임라인)
+v2.5.3 / 26.10.19 신규 - GateHelper Analytics & System Dashboard (_meta/dashboard 별도 관리, 실시간 리소스 모니터링, 총 가동시간/접속통계, 샌드박스 업적 전당, 최근 에러 로그 타임라인)
 v2.5.5 / 26.10.25 밸런스&안정화 - Core Front 전술 스킬 5종 재편
 
 v2.6.0 / 26.12.07 개선 - SandBox 분리

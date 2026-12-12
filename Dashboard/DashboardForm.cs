@@ -89,6 +89,9 @@ namespace GateHelper.Dashboard
                     tabControlMain.SelectedTab = tpLogs;
                 };
             }
+
+            // 4. RAM 정리 버튼 툴팁
+            tip.SetToolTip(btnGcCollect, "GateHelper 프로그램 자체 메모리만 안전하게 정리합니다.");
         }
 
         private void DashboardForm_FormClosing(object sender, FormClosingEventArgs e)
@@ -695,20 +698,13 @@ namespace GateHelper.Dashboard
         {
             try
             {
-                long beforeBytes = GC.GetTotalMemory(false);
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                GC.Collect();
-                long afterBytes = GC.GetTotalMemory(true);
-
-                double freedMb = Math.Max(0.0, Math.Round((double)(beforeBytes - afterBytes) / (1024 * 1024), 2));
+                double freedMb = DashboardManager.OptimizeSystem();
                 UpdateResourceAndUptimeViews();
-
-                MessageBox.Show($"메모리 가비지 컬렉션(GC)을 완료했습니다.\n\n• 회수된 메모리: 약 {freedMb} MB", "메모리 정리 완료", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                ToastNotification.Show($"GateHelper 메모리 정리가 완료되었습니다. (약 {freedMb:F1} MB 회수)", "메모리 정리 완료", ToastIcon.Success, 3000);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"메모리 정리 중 오류: {ex.Message}", "오류", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                ToastNotification.Show($"메모리 정리 중 오류: {ex.Message}", "오류", ToastIcon.Warning, 3500);
             }
         }
 

@@ -125,7 +125,50 @@ namespace GateHelper
             return n;
         }
 
-        public static void SortByLastConnected(ObjectListView lv, bool newestAtBottom = true) // 리스트 정렬
+        private sealed class FavoritePinnedComparer : System.Collections.IComparer
+        {
+            private readonly OLVColumn _column;
+            private readonly SortOrder _order;
+
+            public FavoritePinnedComparer(OLVColumn column, SortOrder order)
+            {
+                _column = column;
+                _order = order;
+            }
+
+            public int Compare(object x, object y)
+            {
+                var itemX = x as OLVListItem;
+                var itemY = y as OLVListItem;
+                var sx = itemX?.RowObject as ServerInfo;
+                var sy = itemY?.RowObject as ServerInfo;
+
+                if (sx == null && sy == null) return 0;
+                if (sx == null) return 1;
+                if (sy == null) return -1;
+
+                // 1순위: 즐겨찾기(IsFavorite == true)는 항상 최상단 고정
+                if (sx.IsFavorite != sy.IsFavorite)
+                    return sx.IsFavorite ? -1 : 1;
+
+                // 2순위: 선택된 컬럼 기준 정렬
+                int cmp;
+                if (_column == null || string.Equals(_column.AspectName, "LastConnected", StringComparison.OrdinalIgnoreCase))
+                {
+                    cmp = DateTime.Compare(sx.LastConnected, sy.LastConnected);
+                }
+                else
+                {
+                    string vx = _column.GetStringValue(sx) ?? string.Empty;
+                    string vy = _column.GetStringValue(sy) ?? string.Empty;
+                    cmp = string.Compare(vx, vy, StringComparison.OrdinalIgnoreCase);
+                }
+
+                return _order == SortOrder.Descending ? -cmp : cmp;
+            }
+        }
+
+        public static void SortByLastConnected(ObjectListView lv, bool newestAtBottom = true) // 리스트 정렬 (즐겨찾기 상단 고정)
         {
             if (lv == null) return;
 
@@ -135,12 +178,16 @@ namespace GateHelper
 
             if (col == null) return;
 
+            lv.CustomSorter = (sortCol, sortOrder) =>
+            {
+                lv.ListViewItemSorter = new FavoritePinnedComparer(sortCol, sortOrder);
+            };
+
             lv.PrimarySortColumn = col;
             lv.PrimarySortOrder = newestAtBottom ? SortOrder.Ascending : SortOrder.Descending;
-            // Ascending = 오래된 ↑ → 최신 ↓ (최신이 맨 아래)
+            // Ascending = 오래된 ↑ → 최신 ↓ (단, 즐겨찾기는 항상 최상단 고정)
 
-            lv.Sort();              // 정렬 실행
-                                    // lv.BuildList(true);  // 필요시 강제 리빌드
+            lv.Sort();
         }
 
 

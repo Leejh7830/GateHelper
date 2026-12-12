@@ -7,8 +7,6 @@ namespace GateHelper
         public bool AutoScreenUnlock { get; set; }
         public bool TestMode { get; set; }
         public bool ServerClickConnect { get; set; }
-        public int PopupGraceMs { get; set; }
-        public bool FavOneClickConnect { get; set; }
         public bool UseUDP { get; set; }
         public bool SaveOption { get; set; }
 
@@ -28,8 +26,6 @@ namespace GateHelper
             AutoScreenUnlock = false;
             TestMode = false;
             ServerClickConnect = true;
-            PopupGraceMs = 30000; // GraceTime Default Value
-            FavOneClickConnect = false;
             UseUDP = false;
             SaveOption = false;
             EncryptCredentialsOnStart = false;

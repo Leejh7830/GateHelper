@@ -57,24 +57,22 @@ namespace GateHelper
                 { CBox_AutoScreenUnlock, "GateOne 화면 잠금을 감지하여\n30분 간격 팝업 비밀번호를 자동 입력합니다." },
                 { CBox_TestMode, "실제 접속 없이 테스트 모드로 동작합니다." },
                 { CBox_AutoLogin, "Config 계정으로 자동 로그인하며,\n메일 인증번호(OTP)를 자동 입력합니다." },
-                { CBox_FavOneClickConnect, "즐겨찾기 버튼 클릭 시 해당 서버로\n바로 접속됩니다." },
                 { CBox_UseUDP, "사용자 간 서버 접속 현황을\n실시간으로 송수신합니다." },
                 { CBox_SaveOption, "현재 설정된 옵션을 저장하여\n다음 실행 시 그대로 적용됩니다." },
                 { CBox_EncryptCredentialsOnStart, "시작 시 설정 파일의 비밀번호를\n자동으로 암호화합니다." },
                 { BtnOpenMappingConfig, "서버 매핑 마스터 엑셀 설정 파일을 엽니다." },
                 { BtnGeminiApiKey, "Gemini AI API Key를 등록 및 관리합니다." },
-                { CBox_AutoPreloadAiTrend, "시작 시 AI 데일리 브리핑을\n백그라운드에서 미리 분석합니다." },
-                { ComboBoxGraceMs1, "화면 잠금 팝업 감지 주기를 설정합니다." }
+                { CBox_AutoPreloadAiTrend, "시작 시 AI 데일리 브리핑을\n백그라운드에서 미리 분석합니다." }
             };
 
-            // 설명 라벨을 동적으로 생성하여 ComboBox와 SAVE/CANCEL 버튼 사이에 배치
+            // 설명 라벨을 동적으로 생성하여 버튼과 SAVE/CANCEL 버튼 사이에 배치
             if (_descriptionLabel == null)
             {
                 _descriptionLabel = new MaterialLabel
                 {
                     AutoSize = false,
                     Size = new Size(this.ClientSize.Width - 34, 44),
-                    Location = new Point(17, 502),
+                    Location = new Point(17, 408),
                     Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
                     Font = new Font("Roboto", 11F, FontStyle.Regular), // 폰트조절안됨
                     Text = string.Empty
@@ -154,7 +152,6 @@ namespace GateHelper
                 CBox_AutoScreenUnlock.Checked = AppSettings.AutoScreenUnlock;
                 CBox_TestMode.Checked = AppSettings.TestMode;
                 CBox_ServerClickConnect.Checked = AppSettings.ServerClickConnect;
-                CBox_FavOneClickConnect.Checked = AppSettings.FavOneClickConnect;
                 CBox_UseUDP.Checked = AppSettings.UseUDP;
                 CBox_SaveOption.Checked = AppSettings.SaveOption;
                 CBox_EncryptCredentialsOnStart.Checked = AppSettings.EncryptCredentialsOnStart;
@@ -164,10 +161,6 @@ namespace GateHelper
                 CBox_AutoPreloadAiTrend.Checked = false;
                 BtnGeminiApiKey.Enabled = false;
             }
-            // ms → 초 단위로 변환 후 ComboBox에 반영
-            string graceSec = (AppSettings.PopupGraceMs / 1000).ToString();
-            if (ComboBoxGraceMs1.Items.Contains(graceSec))
-                ComboBoxGraceMs1.SelectedItem = graceSec;
 
             Focus();
         }
@@ -182,7 +175,6 @@ namespace GateHelper
                 AppSettings.AutoScreenUnlock = CBox_AutoScreenUnlock.Checked;
                 AppSettings.TestMode = CBox_TestMode.Checked;
                 AppSettings.ServerClickConnect = CBox_ServerClickConnect.Checked;
-                AppSettings.FavOneClickConnect = CBox_FavOneClickConnect.Checked;
                 AppSettings.UseUDP = CBox_UseUDP.Checked;
                 AppSettings.SaveOption = CBox_SaveOption.Checked;
                 AppSettings.EncryptCredentialsOnStart = CBox_EncryptCredentialsOnStart.Checked;
@@ -191,17 +183,6 @@ namespace GateHelper
 
             this.DialogResult = DialogResult.OK;
             this.Close();
-        }
-
-        private void ComboBoxGraceMs1_SelectedIndexChanged(object sender, EventArgs e)
-        {
-            string selectedItemString = ComboBoxGraceMs1.SelectedItem?.ToString();
-            int resultInMs;
-            if (int.TryParse(selectedItemString, out resultInMs))
-            {
-                resultInMs = resultInMs * 1000;
-                if (AppSettings != null) AppSettings.PopupGraceMs = resultInMs;
-            }
         }
 
         private void OptionForm_MouseMove(object sender, MouseEventArgs e)

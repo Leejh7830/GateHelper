@@ -643,7 +643,7 @@ namespace GateHelper
             // 
             this.LastConnected.AspectName = "LastConnected";
             this.LastConnected.IsEditable = false;
-            this.LastConnected.Text = "LastConneted";
+            this.LastConnected.Text = "LastConnected";
             this.LastConnected.Width = 180;
             // 
             // Memo
