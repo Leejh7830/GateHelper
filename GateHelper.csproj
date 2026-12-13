@@ -290,6 +290,9 @@
     <Compile Include="Utils\Util_Connect.cs" />
     <Compile Include="Utils\Util_BackgroundMonitor.cs" />
     <Compile Include="Utils\Util_ImageLoader.cs" />
+    <Compile Include="Utils\ProportionalTabSelector.cs">
+      <SubType>Component</SubType>
+    </Compile>
     <Compile Include="Utils\QuickSearchDotUI.cs">
       <SubType>Component</SubType>
     </Compile>

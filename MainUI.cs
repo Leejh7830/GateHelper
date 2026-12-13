@@ -75,6 +75,7 @@ namespace GateHelper
         private ButtonDotSpinner _buttonDotSpinner;
         private StatusBadgePulser _statusBadgePulser;
         private DotKeyRenderer _dotKeyRenderer;
+        private ProportionalTabSelector _proportionalTabSelector;
         private Font _olvBoldFont;
         private Font _olvRegularFont;
 
@@ -1294,6 +1295,9 @@ namespace GateHelper
             tabSelector1OriginalSize = TabSelector1.Size;
             tabControl1OriginalSize = TabControl1.Size;
 
+            // [균등 비율 탭] 기본 폼 너비(365px)에서도 SERVER / HISTORY / REFERENCE 3개 탭이 모두 보이도록 1/N 균등 배치
+            _proportionalTabSelector = new ProportionalTabSelector(TabControl1, TabSelector1);
+
             Util_ImageLoader.EnsureReferenceImagesFolderExists(); // ReferenceImages Folder Check
             Util_ImageLoader.LoadReferenceImages(flowLayoutPanel1); // Images Load
 
@@ -1413,6 +1417,7 @@ namespace GateHelper
             _buttonDotSpinner?.Dispose();
             _statusBadgePulser?.Dispose();
             _dotKeyRenderer?.Dispose();
+            _proportionalTabSelector?.Dispose();
             _quickConnectGauge?.Dispose();
             _quickSearchDropdown?.Dispose();
             _shortcutManager?.Dispose();
