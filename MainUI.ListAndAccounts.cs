@@ -65,15 +65,9 @@ namespace GateHelper
 
                 Util_ServerList.SaveServerDataToFile(OlvServerList);
 
-                string logMessage;
-                if (selectedObject.IsFavorite)
-                {
-                    logMessage = $"Server '{selectedObject.ServerName}' Favorited!";
-                }
-                else
-                {
-                    logMessage = $"Server '{selectedObject.ServerName}' Unfavorited!";
-                }
+                string logMessage = selectedObject.IsFavorite
+                    ? $"Server '{selectedObject.ServerName}' Favorited!"
+                    : $"Server '{selectedObject.ServerName}' Unfavorited!";
 
                 LogMessage(logMessage, Level.Info);
             }

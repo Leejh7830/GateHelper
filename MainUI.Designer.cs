@@ -1184,7 +1184,7 @@ namespace GateHelper
             this.TxtQuickSearch.HideSelection = true;
             this.TxtQuickSearch.ImeMode = System.Windows.Forms.ImeMode.NoControl;
             this.TxtQuickSearch.LeadingIcon = null;
-            this.TxtQuickSearch.Location = new System.Drawing.Point(139, 549);
+            this.TxtQuickSearch.Location = new System.Drawing.Point(118, 549);
             this.TxtQuickSearch.Margin = new System.Windows.Forms.Padding(2);
             this.TxtQuickSearch.MaxLength = 32767;
             this.TxtQuickSearch.MouseState = MaterialSkin.MouseState.OUT;
@@ -1214,7 +1214,7 @@ namespace GateHelper
             this.BtnQuickConnect.Enabled = false;
             this.BtnQuickConnect.HighEmphasis = true;
             this.BtnQuickConnect.Icon = null;
-            this.BtnQuickConnect.Location = new System.Drawing.Point(280, 547);
+            this.BtnQuickConnect.Location = new System.Drawing.Point(263, 547);
             this.BtnQuickConnect.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.BtnQuickConnect.MouseState = MaterialSkin.MouseState.HOVER;
             this.BtnQuickConnect.Name = "BtnQuickConnect";

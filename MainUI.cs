@@ -74,6 +74,7 @@ namespace GateHelper
         private DotMorphIconAnimator _questionIconAnimator;
         private ButtonDotSpinner _buttonDotSpinner;
         private StatusBadgePulser _statusBadgePulser;
+        private DotKeyRenderer _dotKeyRenderer;
         private Font _olvBoldFont;
         private Font _olvRegularFont;
 
@@ -86,15 +87,16 @@ namespace GateHelper
         // [Dashboard] 관리용
         private DashboardForm _dashboardForm = null;
 
-        // [ServerMapping] 엔터연타방지
+        // [ServerMapping] 엔터연타방지 및 도트 게이지/드롭다운
         private bool _isQuickSearching = false;
+        private QuickConnectDotGauge _quickConnectGauge;
+        private QuickSearchDropdown _quickSearchDropdown;
+        private bool _suppressQuickSearchTextChanged = false;
+        private string _lastMatchedQuickKeyword = string.Empty;
 
         // [서버 접속 중복 방지 인터락]
         private bool _isServerConnecting = false;
         private string _connectingServerName = string.Empty;
-
-        // [ServerMapping] 타이머 제어용 취소 토큰 소스
-        private CancellationTokenSource _btnDisableTokenSource;
 
         // [MGMT] 수집 루프 긴급 정지를 위한 전역 취소 토큰
         private System.Threading.CancellationTokenSource _cancelTokenSource;
@@ -1295,18 +1297,35 @@ namespace GateHelper
             Util_ImageLoader.EnsureReferenceImagesFolderExists(); // ReferenceImages Folder Check
             Util_ImageLoader.LoadReferenceImages(flowLayoutPanel1); // Images Load
 
+            // [도트 UI] Key(전용 계정 9x5 도트 열쇠) 열 설정 (Fav 열은 볼드/색상으로 표현하므로 숨김 유지)
+            OlvServerList.OwnerDraw = true;
+            _dotKeyRenderer = new DotKeyRenderer();
+
+            this.IsFavorite.IsVisible = false;
+
             // [전용 계정] 기존 Use 열을 열쇠(Key) 열로 표시 (UDP 관련 기능 코드는 삭제하지 않고 보존)
             this.IsInUse.Text = "Key";
+            this.IsInUse.Width = 48;
+            this.IsInUse.MinimumWidth = 44;
             this.IsInUse.TextAlign = HorizontalAlignment.Center;
             this.IsInUse.Name = "IsInUse";
+            this.IsInUse.LastDisplayIndex = 0;
             IsInUse.AspectGetter = rowObj =>
             {
                 if (rowObj is Util_ServerList.ServerInfo si && ServerCredentialManager.HasCredential(si.ServerName))
                 {
-                    return "🔑";
+                    return "Key";
                 }
                 return string.Empty;
             };
+            this.IsInUse.AspectToStringConverter = _ => string.Empty;
+            this.IsInUse.Renderer = _dotKeyRenderer;
+
+            this.ServerName.LastDisplayIndex = 1;
+            this.LastConnected.LastDisplayIndex = 2;
+            this.Memo.LastDisplayIndex = 3;
+
+            OlvServerList.RebuildColumns();
 
             // [통합 계정 관리] 기존 settings.config 프리셋 1회 자동 이관 및 버튼 텍스트 초기 반영
             ServerCredentialManager.MigrateFromLegacyConfigIfNeeded(_config);
@@ -1332,6 +1351,7 @@ namespace GateHelper
 
             // [Server Mapping]
             Util.LoadServerMappingCache();
+            InitializeQuickSearchUI();
 
             // [Drag & Drop]
             _shortcutManager.BindPanel(flowLayoutPanel_DropZone);
@@ -1392,6 +1412,9 @@ namespace GateHelper
             _questionIconAnimator?.Dispose();
             _buttonDotSpinner?.Dispose();
             _statusBadgePulser?.Dispose();
+            _dotKeyRenderer?.Dispose();
+            _quickConnectGauge?.Dispose();
+            _quickSearchDropdown?.Dispose();
             _shortcutManager?.Dispose();
             _olvBoldFont?.Dispose();
             _olvRegularFont?.Dispose();

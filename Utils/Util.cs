@@ -200,7 +200,7 @@ namespace GateHelper
             string metaNotesPath = GetMetaPath("ReleaseNotes.txt");
             string content =
 @"
-v2.6.2 / 26.12.12 / Test Version
+v2.6.3 / 26.12.13 / Test Version
 - leejh7830@lgespartner.com
 - 비영리 목적으로 제작한 유틸리티입니다.
 
@@ -282,6 +282,7 @@ v2.5.5 / 26.10.25 밸런스&안정화 - Core Front 전술 스킬 5종 재편
 v2.6.0 / 26.12.07 개선 - SandBox 분리
 v2.6.1 / 26.12.08 신규 - 통합계정관리 기능 추가 (기본 프리셋 A/B 및 서버별 전용 ID/PW 암호화 통합 관리, ListView Key 열·우클릭 설정 및 자동 우선 접속) - 테스트필요
 v2.6.2 / 26.12.12 신규 - 7종 테마 팔레트 추가 (Dark/Nord/Forest/Amber · Light/Retro/Sage), 테마 자동 저장 및 대시보드·워크로그·하단 아이콘 실시간 색상 연동
+v2.6.3 / 26.12.13 개선 - 도트 UI 확장 (ListView Key 도트 열쇠, 토스트 도트 아이콘·좌→우 게이지) 및 서버 매핑 UX 개선 (실시간 키워드 드롭다운, 버튼 내부 5초 도트 게이지, Enter 2연타 접속, 엑셀 변경 감지 캐싱)
         
 ";
             try
@@ -508,8 +509,24 @@ v2.6.2 / 26.12.12 신규 - 7종 테마 팔레트 추가 (Dark/Nord/Forest/Amber 
 
         ////////////////////////////////////////////////////////// Server Keyword Mapping START /////////////////////////////////////////////////////////////////////////////
 
+        private static readonly object _mappingCacheLock = new object();
         private static Dictionary<string, string> _serverMappingCache =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly List<KeyValuePair<string, string>> _serverMappingDisplayList =
+            new List<KeyValuePair<string, string>>();
+        private static DateTime _lastMappingWriteUtc = DateTime.MinValue;
+        private static long _lastMappingFileLength = -1;
+
+        public static int ServerMappingCount
+        {
+            get
+            {
+                lock (_mappingCacheLock)
+                {
+                    return _serverMappingCache.Count;
+                }
+            }
+        }
 
         /// <summary>
         /// 매핑 마스터 엑셀 파일의 존재 여부를 확인하고 없으면 자동 생성합니다.
@@ -552,76 +569,115 @@ v2.6.2 / 26.12.12 신규 - 7종 테마 팔레트 추가 (Dark/Nord/Forest/Amber 
         }
 
         /// <summary>
-        /// 매핑 엑셀 파일을 읽어와 N:1 구조를 메모리(Dictionary)에 실시간 캐싱합니다.
-        /// 파일이 엑셀에 의해 열려 있어도 FileShare.ReadWrite 권한으로 강제 복사하여 읽어옵니다.
+        /// 매핑 엑셀 파일의 수정 시각/크기 변경을 감지하여, 변경된 경우에만 N:1 구조를 메모리에 재적재합니다.
+        /// 파일이 엑셀에 의해 열려 있어도 FileShare.ReadWrite 권한으로 안전하게 읽어옵니다.
         /// </summary>
-        public static void LoadServerMappingCache()
+        /// <returns>실제로 엑셀을 다시 읽었으면 true, 변경 없음으로 캐시를 재사용했으면 false</returns>
+        public static bool LoadServerMappingCache(bool forceReload = false)
         {
             string filePath = EnsureMappingFileExists();
 
             if (!File.Exists(filePath))
             {
                 LogMessage("[캐시 로드 실패] 매핑 파일이 존재하지 않습니다.", Level.Error);
-                return;
+                return false;
+            }
+
+            DateTime writeUtc;
+            long fileLen;
+            try
+            {
+                var fi = new FileInfo(filePath);
+                writeUtc = fi.LastWriteTimeUtc;
+                fileLen = fi.Length;
+            }
+            catch
+            {
+                writeUtc = DateTime.MinValue;
+                fileLen = -1;
+            }
+
+            lock (_mappingCacheLock)
+            {
+                if (!forceReload &&
+                    _serverMappingCache.Count > 0 &&
+                    writeUtc == _lastMappingWriteUtc &&
+                    fileLen == _lastMappingFileLength)
+                {
+                    return false; // 변경 없음 → 0ms 메모리 캐시 즉시 재사용
+                }
             }
 
             // 중복 발생 내역을 메모리에 임시 수집할 리스트 생성
             List<string> conflictLogs = new List<string>();
+            var newCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var newDisplayList = new List<KeyValuePair<string, string>>();
 
             try
             {
-                // 딕셔너리 초기화 (새로고침 대응)
-                _serverMappingCache.Clear();
-
                 // 💡 [핵심 방어] 사용자가 엑셀을 열어두었어도 ReadWrite 공유 모드로 스트림을 열어 락 붕괴 방지
                 using (var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 {
                     using (var workbook = new XLWorkbook(stream))
                     {
                         var worksheet = workbook.Worksheet(1); // 첫 번째 시트 접근
-                        var rows = worksheet.RangeUsed().RowsUsed().Skip(1); // 헤더행(1행) 제외
-
-                        foreach (var row in rows)
+                        var usedRange = worksheet.RangeUsed();
+                        if (usedRange != null)
                         {
-                            string targetServer = row.Cell(1).GetValue<string>().Trim();
-                            string keywordsToken = row.Cell(2).GetValue<string>().Trim();
+                            var rows = usedRange.RowsUsed().Skip(1); // 헤더행(1행) 제외
 
-                            if (string.IsNullOrEmpty(targetServer) || string.IsNullOrEmpty(keywordsToken))
-                                continue;
-
-                            // 콤마(,)를 기준으로 키워드 분리 및 공백 정제
-                            string[] keywords = keywordsToken.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
-
-                            foreach (string kw in keywords)
+                            foreach (var row in rows)
                             {
-                                // 대소문자 차이로 인한 검색 실패 및 중복을 막기 위해 무조건 소문자로 통일
-                                string cleanKeyword = kw.Trim().ToLower();
-                                if (string.IsNullOrEmpty(cleanKeyword)) continue;
+                                string targetServer = row.Cell(1).GetValue<string>().Trim();
+                                string keywordsToken = row.Cell(2).GetValue<string>().Trim();
 
-                                if (!_serverMappingCache.ContainsKey(cleanKeyword))
-                                {
-                                    _serverMappingCache.Add(cleanKeyword, targetServer);
-                                }
-                                else
-                                {
-                                    // 이미 등록된 키워드일 경우, 동일한 서버를 가리키는지 확인
-                                    string existingServer = _serverMappingCache[cleanKeyword];
+                                if (string.IsNullOrEmpty(targetServer) || string.IsNullOrEmpty(keywordsToken))
+                                    continue;
 
-                                    if (existingServer != targetServer)
+                                // 콤마(,)를 기준으로 키워드 분리 및 공백 정제
+                                string[] keywords = keywordsToken.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+
+                                foreach (string kw in keywords)
+                                {
+                                    string displayKeyword = kw.Trim();
+                                    string cleanKeyword = displayKeyword.ToLower();
+                                    if (string.IsNullOrEmpty(cleanKeyword)) continue;
+
+                                    if (!newCache.ContainsKey(cleanKeyword))
                                     {
-                                        string conflictInfo = $"'{cleanKeyword}' ➔ [{existingServer}] vs [{targetServer}]";
-                                        LogMessage($"[캐시 경고] 중복 키워드 충돌: {conflictInfo} (우선 적용: {existingServer})", Level.Warning);
-                                        conflictLogs.Add(conflictInfo);
+                                        newCache.Add(cleanKeyword, targetServer);
+                                        newDisplayList.Add(new KeyValuePair<string, string>(displayKeyword, targetServer));
+                                    }
+                                    else
+                                    {
+                                        // 이미 등록된 키워드일 경우, 동일한 서버를 가리키는지 확인
+                                        string existingServer = newCache[cleanKeyword];
+
+                                        if (!string.Equals(existingServer, targetServer, StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            string conflictInfo = $"'{displayKeyword}' ➔ [{existingServer}] vs [{targetServer}]";
+                                            LogMessage($"[캐시 경고] 중복 키워드 충돌: {conflictInfo} (우선 적용: {existingServer})", Level.Warning);
+                                            conflictLogs.Add(conflictInfo);
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
+
+                lock (_mappingCacheLock)
+                {
+                    _serverMappingCache = newCache;
+                    _serverMappingDisplayList.Clear();
+                    _serverMappingDisplayList.AddRange(newDisplayList);
+                    _lastMappingWriteUtc = writeUtc;
+                    _lastMappingFileLength = fileLen;
+                }
+
                 // 루프가 종료된 후, 수집된 충돌 내역이 있다면 사용자에게 1회 경고 팝업
                 if (conflictLogs.Count > 0)
                 {
-                    // 화면 밖으로 창이 길어지는 것을 방지하기 위해 최대 10건만 팝업에 표시
                     var displayConflicts = conflictLogs.Take(10).ToList();
                     string alertMessage = $"엑셀 매핑 데이터에서 {conflictLogs.Count}건의 중복 서버가 발견되었습니다.\n" +
                                           "시스템 보호를 위해 상단에 먼저 기록된 서버가 유지됩니다.\n\n" +
@@ -639,12 +695,15 @@ v2.6.2 / 26.12.12 신규 - 7종 테마 팔레트 추가 (Dark/Nord/Forest/Amber 
                 }
                 else
                 {
-                    LogMessage("[캐시 로드 완료] 매핑 파일이 정상적으로 메모리에 적재되었습니다.", Level.Info);
+                    LogMessage($"[캐시 로드 완료] 매핑 파일 변경 감지 및 적재 완료 ({newCache.Count}건).", Level.Info);
                 }
+
+                return true;
             }
             catch (Exception ex)
             {
                 LogException(ex, Level.Error, "서버 매핑 엑셀 파일 캐싱 중 치명적 오류 발생");
+                return false;
             }
         }
 
@@ -656,12 +715,63 @@ v2.6.2 / 26.12.12 신규 - 7종 테마 팔레트 추가 (Dark/Nord/Forest/Amber 
             if (string.IsNullOrWhiteSpace(keyword)) return string.Empty;
 
             string cleanKeyword = keyword.Trim();
-            if (_serverMappingCache.TryGetValue(cleanKeyword, out string targetServer))
+            lock (_mappingCacheLock)
             {
-                return targetServer;
+                if (_serverMappingCache.TryGetValue(cleanKeyword, out string targetServer))
+                {
+                    return targetServer;
+                }
             }
 
             return string.Empty; // 검색 결과 없음
+        }
+
+        /// <summary>
+        /// 실시간 드롭다운 필터링: 입력 문자열이 키워드(Keywords)에 포함된 매핑 후보만 우선순위 순으로 반환합니다.
+        /// </summary>
+        public static List<KeyValuePair<string, string>> FilterServerMappings(string query, int maxResults = 8)
+        {
+            var result = new List<KeyValuePair<string, string>>();
+            if (string.IsNullOrWhiteSpace(query)) return result;
+
+            string q = query.Trim();
+            List<KeyValuePair<string, string>> snapshot;
+            lock (_mappingCacheLock)
+            {
+                snapshot = new List<KeyValuePair<string, string>>(_serverMappingDisplayList);
+            }
+
+            var scored = new List<Tuple<int, KeyValuePair<string, string>>>();
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                var kv = snapshot[i];
+                int rank = -1;
+                if (string.Equals(kv.Key, q, StringComparison.OrdinalIgnoreCase))
+                    rank = 0;
+                else if (kv.Key.StartsWith(q, StringComparison.OrdinalIgnoreCase))
+                    rank = 1;
+                else if (kv.Key.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0)
+                    rank = 2;
+
+                if (rank >= 0)
+                {
+                    scored.Add(Tuple.Create(rank, kv));
+                }
+            }
+
+            scored.Sort((a, b) =>
+            {
+                int cmp = a.Item1.CompareTo(b.Item1);
+                if (cmp != 0) return cmp;
+                return string.Compare(a.Item2.Key, b.Item2.Key, StringComparison.OrdinalIgnoreCase);
+            });
+
+            int take = Math.Min(maxResults, scored.Count);
+            for (int i = 0; i < take; i++)
+            {
+                result.Add(scored[i].Item2);
+            }
+            return result;
         }
 
         ////////////////////////////////////////////////////////// Server Keyword Mapping END /////////////////////////////////////////////////////////////////////////////

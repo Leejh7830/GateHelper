@@ -71,10 +71,10 @@
 
 ---
 
-### 11. `MaterialSkin.2`의 `MaterialButton`에 연결한 `Paint` 이벤트가 호출되지 않는 함정
-- **증상**: `MaterialButton`의 `Paint` 이벤트에 커스텀 테두리/글로우 그리기 핸들러를 연결해도 화면에 아무것도 그려지지 않음.
-- **원인**: `MaterialSkin.2`의 `MaterialButton.OnPaint`는 `base.OnPaint(pevent)`를 호출하지 않고 자체 렌더링으로 종료하므로 외부 `Paint` 이벤트 구독자가 실행되지 않음.
-- **해결 공식**: `MaterialButton` 주변에 강조 테두리/네온 글로우를 그릴 때는 버튼 자신이 아니라 **부모 컨테이너(`GroupBox`/`Panel`)의 `Paint` 이벤트**에서 `button.Bounds` 외곽(`Inflate`)에 그릴 것.
+### 11. `MaterialSkin.2`의 `MaterialButton` / `MaterialForm`에 연결한 `Paint` 이벤트가 호출되지 않는 함정
+- **증상**: `MaterialButton`이나 `MaterialForm`의 `Paint` 이벤트에 커스텀 테두리/글로우/게이지 그리기 핸들러를 연결해도 화면에 아무것도 그려지지 않음.
+- **원인**: `MaterialSkin.2`의 `MaterialButton.OnPaint`와 `MaterialForm.OnPaint`는 `base.OnPaint(pevent)`를 호출하지 않고 자체 렌더링으로 종료하므로 외부 `Paint` 이벤트 구독자가 실행되지 않음.
+- **해결 공식**: 일반 `GroupBox`/`Panel` 내부라면 부모 컨테이너의 `Paint` 이벤트를 사용하고, 부모가 `MaterialForm`이라면 **독립 경량 `Control` 서브클래스(`override OnPaint`)**를 배치해 렌더링할 것.
 
 ---
 
@@ -83,6 +83,31 @@
 - **원인**: `static` 필드로 선언한 GDI+ 객체(`_badgePath`)를 `FormClosing`에서 `Dispose()`만 하고 `null`로 초기화하지 않으면, 폼을 다시 열었을 때 `if (_badgePath == null)` 체크를 통과하고 이미 해제된 네이티브 GDI+ 핸들로 `FillPath`/`DrawPath`를 호출해 `ArgumentException`이 발생함.
 - **해결 공식**: 폼 닫힘 시 해제할 캐시는 반드시 **인스턴스 필드**로 선언하고, `Dispose()` 직후 `= null;`을 명시할 것. 반대로 앱 전역 `static readonly` 캐시는 `FormClosing`에서 절대 `Dispose()`하지 말 것.
 
+---
+
+### 13. `MaterialSkinManager.AddFormToManage(subForm)` 호출 시 타 폼(`MainUI`)의 일반 컨트롤 폰트가 `Roboto 14px`로 강제 덮어쓰기되는 함정
+- **증상**: `WorkLogForm` 등 서브 `MaterialForm`을 여는 순간, 메인폼(`MainUI`)의 파일바로가기 버튼(`ShortcutManager`)이나 일반 WinForms `Button`/`TextBox`/`ObjectListView` 폰트가 갑자기 거대한 `Roboto 14px`로 변경됨. 또한 서브폼을 닫을 때 `RemoveFormToManage(this)`를 누락하면 닫힌 폼이 싱글톤에 누적됨.
+- **원인**: `MaterialSkinManager.Instance.AddFormToManage(form)` 내부가 `UpdateBackgrounds()`를 실행하며 등록된 **모든 폼(`formsToManage`)의 자식 컨트롤을 재귀 순회**하여 `IMaterialControl`이 아닌 일반 컨트롤의 `Font`를 `ROBOTO_MEDIUM_12`로 덮어씀.
+- **해결 공식**:
+  1. 고유 폰트를 유지해야 하는 일반 WinForms 컨트롤(`ShortcutManager` 버튼, `OlvWorkLog`, `txtContent`, `txtMemo`, `txtTitle` 등)에 `FontChanged` 가드를 걸어 정적/인스턴스 캐시 폰트와 다르면 즉시 복원 (`if (!ReferenceEquals(ctrl.Font, expected)) ctrl.Font = expected;`).
+  2. 모든 서브 `MaterialForm`의 `FormClosing`에서 반드시 `_materialSkinManager?.RemoveFormToManage(this);`를 호출할 것.
+  3. 폰트 교체 시 반드시 **새 `Font`를 컨트롤에 먼저 할당한 뒤 이전 `Font?.Dispose()`** 순서를 지킬 것.
 
 
 
+
+
+
+---
+
+### 14. ObjectListView 숨김 열 활성화 시 `RebuildColumns()` 전 `DisplayIndex` 할당으로 `ArgumentOutOfRangeException` 발생
+- **증상**: 디자이너에서 `IsVisible = false`였던 열을 런타임에 `IsVisible = true`로 바꾸고 열 순서를 조정할 때 `DisplayIndex`를 `Columns.Count` 이상 값으로 설정하면 `MainUI_Load`에서 `ArgumentOutOfRangeException`이 발생하며 이후 데이터 로딩(`LoadServerDataFromFile`)이 통째로 중단됨.
+- **원인**: `RebuildColumns()` 호출 전까지는 `ListView.Columns`에 숨김 열이 아직 추가되지 않아 실제 열 개수가 부족한 상태인데, WinForms `ColumnHeader.set_DisplayIndex`가 현재 `Columns.Count - 1` 기준으로 즉시 범위 검사를 수행하기 때문.
+- **해결 공식**: `RebuildColumns()` 호출 전에는 `DisplayIndex`를 직접 건드리지 말고, ObjectListView 전용 속성인 `col.LastDisplayIndex`만 설정한 뒤 `RebuildColumns()`를 호출할 것.
+
+---
+
+### 15. `MaterialTextBox2.Focus()` 호출 시 내부 `TextBox` 포커스 이탈로 `KeyDown` 끊김 현상
+- **증상**: `MaterialTextBox2`의 `KeyDown`에서 1차 `Enter` 처리 후 `TxtQuickSearch.Focus()`를 호출하면, 포커스가 내부 `TextBox`에서 외부 `MaterialTextBox2` 래퍼로 이동해 2차 `Enter` 시 `KeyDown` 이벤트가 호출되지 않음.
+- **원인**: `MaterialSkin.2`의 `MaterialTextBox2`는 `Control.Focus()`를 오버라이드하지 않고, `KeyDown` 이벤트는 내부 자식 `TextBox`에 바인딩되어 있음.
+- **해결 공식**: `MaterialTextBox2`에 프로그래밍 방식으로 포커스를 줄 때는 `tb.Focus()` 대신 `tb.Controls.OfType<TextBox>().FirstOrDefault()?.Focus()`로 내부 `TextBox` 자식에 직접 포커스를 부여할 것.

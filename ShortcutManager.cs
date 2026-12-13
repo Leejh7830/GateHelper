@@ -195,6 +195,11 @@ namespace GateHelper
             }
         }
 
+        private static Font GetTargetFont(string text)
+        {
+            return (!string.IsNullOrEmpty(text) && text.Length > 5) ? FontSmall : FontNormal;
+        }
+
         private void UpdateButtonIntegrityUI(Button btn, bool exists)
         {
             var colors = GetButtonColors(exists);
@@ -203,7 +208,7 @@ namespace GateHelper
             btn.FlatAppearance.BorderColor = colors.BorderColor;
             btn.FlatAppearance.BorderSize = 1;
 
-            Font targetFont = (!string.IsNullOrEmpty(btn.Text) && btn.Text.Length > 5) ? FontSmall : FontNormal;
+            Font targetFont = GetTargetFont(btn.Text);
             if (!ReferenceEquals(btn.Font, targetFont))
             {
                 btn.Font = targetFont;
@@ -346,6 +351,17 @@ namespace GateHelper
 
             bool initialExists = PathExists(item.AbsolutePath);
             UpdateButtonIntegrityUI(btn, initialExists);
+
+            // MaterialSkinManager.AddFormToManage/UpdateBackgrounds가 MainUI의 일반 Button 폰트를 Roboto 14px로 덮어쓰는 현상 원천 차단
+            btn.FontChanged += (s, ev) =>
+            {
+                if (btn.IsDisposed) return;
+                Font expected = GetTargetFont(btn.Text);
+                if (!ReferenceEquals(btn.Font, expected))
+                {
+                    btn.Font = expected;
+                }
+            };
 
             if (initialExists)
             {

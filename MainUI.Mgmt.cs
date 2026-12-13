@@ -406,62 +406,306 @@ namespace GateHelper
 
 
         // ==========================================================
-        // [이벤트 1] 텍스트박스 엔터 키 입력 (실시간 로드 + 검색)
+        // [Server Mapping] 실시간 필터 드롭다운 + Hint + 5초 도트 게이지 초기화
+        // ==========================================================
+        private void InitializeQuickSearchUI()
+        {
+            UpdateQuickSearchHint();
+            BtnQuickConnect.Text = "검색 대기";
+            BtnQuickConnect.Enabled = false;
+
+            _quickConnectGauge = new QuickConnectDotGauge(BtnQuickConnect);
+
+            _quickSearchDropdown = new QuickSearchDropdown();
+            _quickSearchDropdown.ItemPicked += pair =>
+            {
+                ApplyQuickSearchSelection(pair.Key, pair.Value);
+            };
+            _quickSearchDropdown.Leave += (s, ev) =>
+            {
+                if (!TxtQuickSearch.ContainsFocus)
+                {
+                    _quickSearchDropdown.HideDropdown();
+                }
+            };
+            this.Controls.Add(_quickSearchDropdown);
+
+            TxtQuickSearch.TextChanged -= TxtQuickSearch_TextChanged;
+            TxtQuickSearch.TextChanged += TxtQuickSearch_TextChanged;
+
+            TxtQuickSearch.Enter -= TxtQuickSearch_Enter;
+            TxtQuickSearch.Enter += TxtQuickSearch_Enter;
+
+            TxtQuickSearch.Leave -= TxtQuickSearch_Leave;
+            TxtQuickSearch.Leave += TxtQuickSearch_Leave;
+
+            TxtQuickSearch.LocationChanged -= TxtQuickSearch_LocationChanged;
+            TxtQuickSearch.LocationChanged += TxtQuickSearch_LocationChanged;
+
+            this.Activated -= MainUI_Activated_RefreshMapping;
+            this.Activated += MainUI_Activated_RefreshMapping;
+
+            this.Deactivate -= MainUI_Deactivate_HideDropdown;
+            this.Deactivate += MainUI_Deactivate_HideDropdown;
+
+            if (toolTip_Question1 != null)
+            {
+                toolTip_Question1.SetToolTip(TxtQuickSearch, "호기/키워드 입력 시 실시간 필터링 · Enter 선택 후 한 번 더 Enter 시 즉시 접속");
+            }
+        }
+
+        private void UpdateQuickSearchHint()
+        {
+            int count = Util.ServerMappingCount;
+            string nextHint = count > 0 ? $"호기/키워드 ({count}건)" : "호기/키워드 입력";
+            if (!string.Equals(TxtQuickSearch.Hint, nextHint, StringComparison.Ordinal))
+            {
+                TxtQuickSearch.Hint = nextHint;
+                TxtQuickSearch.Invalidate();
+            }
+        }
+
+        private void RefreshMappingCacheIfChanged()
+        {
+            if (Util.LoadServerMappingCache())
+            {
+                UpdateQuickSearchHint();
+            }
+        }
+
+        private void MainUI_Activated_RefreshMapping(object sender, EventArgs e)
+        {
+            RefreshMappingCacheIfChanged();
+        }
+
+        private void MainUI_Deactivate_HideDropdown(object sender, EventArgs e)
+        {
+            _quickSearchDropdown?.HideDropdown();
+        }
+
+        private void TxtQuickSearch_LocationChanged(object sender, EventArgs e)
+        {
+            _quickSearchDropdown?.HideDropdown();
+        }
+
+        private void TxtQuickSearch_Enter(object sender, EventArgs e)
+        {
+            RefreshMappingCacheIfChanged();
+        }
+
+        private void TxtQuickSearch_Leave(object sender, EventArgs e)
+        {
+            // 드롭다운을 마우스로 클릭하는 순간에는 닫지 않음
+            if (_quickSearchDropdown != null && _quickSearchDropdown.Focused)
+                return;
+
+            _quickSearchDropdown?.HideDropdown();
+        }
+
+        private void TxtQuickSearch_TextChanged(object sender, EventArgs e)
+        {
+            if (_suppressQuickSearchTextChanged || _isQuickSearching) return;
+
+            string text = TxtQuickSearch.Text.Trim();
+
+            // 이미 매칭된 키워드에서 텍스트가 바뀌면 대기 상태 초기화
+            if (!string.Equals(text, _lastMatchedQuickKeyword, StringComparison.OrdinalIgnoreCase))
+            {
+                _quickConnectGauge?.Cancel();
+                _lastMatchedQuickKeyword = string.Empty;
+                if (BtnQuickConnect.Enabled || BtnQuickConnect.Text != "검색 대기")
+                {
+                    BtnQuickConnect.Enabled = false;
+                    BtnQuickConnect.Text = "검색 대기";
+                }
+            }
+
+            if (string.IsNullOrEmpty(text))
+            {
+                _quickSearchDropdown?.HideDropdown();
+                return;
+            }
+
+            // 변경 감지 캐싱: 엑셀 수정 시각/크기가 안 바뀌었으면 0ms 스킵
+            if (Util.LoadServerMappingCache())
+            {
+                UpdateQuickSearchHint();
+            }
+
+            var matches = Util.FilterServerMappings(text, 8);
+            if (matches.Count > 0)
+            {
+                _quickSearchDropdown?.ShowMatches(TxtQuickSearch, BtnQuickConnect, matches);
+            }
+            else
+            {
+                _quickSearchDropdown?.HideDropdown();
+            }
+        }
+
+        private void ApplyQuickSearchSelection(string keyword, string targetServer)
+        {
+            _suppressQuickSearchTextChanged = true;
+            try
+            {
+                TxtQuickSearch.Text = keyword;
+                TxtQuickSearch.SelectionStart = keyword.Length;
+                TxtQuickSearch.SelectionLength = 0;
+            }
+            finally
+            {
+                _suppressQuickSearchTextChanged = false;
+            }
+
+            _lastMatchedQuickKeyword = keyword;
+            _quickSearchDropdown?.HideDropdown();
+
+            BtnQuickConnect.Text = targetServer;
+            BtnQuickConnect.Enabled = true;
+            LogMessage($"[매핑 검색] '{keyword}' ➔ '{targetServer}' 발견", Level.Info);
+
+            // 5초 도트 카운트다운 게이지 가동 (좌→우 감소)
+            _quickConnectGauge?.Start(5000, () =>
+            {
+                if (this.IsDisposed) return;
+                BtnQuickConnect.Enabled = false;
+                BtnQuickConnect.Text = "검색 대기";
+                _lastMatchedQuickKeyword = string.Empty;
+                LogMessage("[시간 초과] 사용자가 5초간 접속 버튼을 누르지 않아 검색 대기 상태로 초기화되었습니다.", Level.Info);
+            });
+
+            FocusQuickSearchInput();
+        }
+
+        private void FocusQuickSearchInput()
+        {
+            if (TxtQuickSearch == null || TxtQuickSearch.IsDisposed) return;
+
+            // MaterialTextBox2.Focus()는 외부 래퍼 컨트롤에 포커스를 주어 내부 TextBox의 KeyDown이 끊길 수 있으므로
+            // 내부 TextBox 자식에 직접 포커스를 부여합니다.
+            var innerBox = TxtQuickSearch.Controls.OfType<TextBox>().FirstOrDefault();
+            if (innerBox != null)
+            {
+                if (!innerBox.Focused)
+                {
+                    innerBox.Focus();
+                }
+                innerBox.SelectionStart = innerBox.TextLength;
+                innerBox.SelectionLength = 0;
+            }
+            else if (!TxtQuickSearch.ContainsFocus)
+            {
+                TxtQuickSearch.Focus();
+            }
+        }
+
+        // ==========================================================
+        // [이벤트 1] 텍스트박스 키 입력 (↑/↓ 드롭다운 탐색 + 1차 Enter 선택 / 2차 Enter 즉시 접속)
         // ==========================================================
         private async void TxtQuickSearch_KeyDown(object sender, KeyEventArgs e)
         {
-            // 엔터 키를 누른 순간에만 가동
+            if (e.KeyCode == System.Windows.Forms.Keys.Down)
+            {
+                if (_quickSearchDropdown != null)
+                {
+                    if (_quickSearchDropdown.Visible)
+                    {
+                        _quickSearchDropdown.MoveSelection(1);
+                    }
+                    else
+                    {
+                        string q = TxtQuickSearch.Text.Trim();
+                        if (!string.IsNullOrEmpty(q))
+                        {
+                            RefreshMappingCacheIfChanged();
+                            var matches = Util.FilterServerMappings(q, 8);
+                            if (matches.Count > 0)
+                            {
+                                _quickSearchDropdown.ShowMatches(TxtQuickSearch, BtnQuickConnect, matches);
+                            }
+                        }
+                    }
+                    e.SuppressKeyPress = true;
+                }
+                return;
+            }
+
+            if (e.KeyCode == System.Windows.Forms.Keys.Up)
+            {
+                if (_quickSearchDropdown != null && _quickSearchDropdown.Visible)
+                {
+                    _quickSearchDropdown.MoveSelection(-1);
+                    e.SuppressKeyPress = true;
+                }
+                return;
+            }
+
+            if (e.KeyCode == System.Windows.Forms.Keys.Escape)
+            {
+                if (_quickSearchDropdown != null && _quickSearchDropdown.Visible)
+                {
+                    _quickSearchDropdown.HideDropdown();
+                    e.SuppressKeyPress = true;
+                }
+                return;
+            }
+
             if (e.KeyCode == System.Windows.Forms.Keys.Enter)
             {
                 e.SuppressKeyPress = true; // 띵 소리 방지
 
-                // 이미 검색이 진행 중이면 추가 입력을 강제 무시
                 if (_isQuickSearching) return;
+
+                // 1) 드롭다운이 열려 있으면 현재 하이라이트된 후보 확정
+                if (_quickSearchDropdown != null && _quickSearchDropdown.TryGetSelected(out var picked))
+                {
+                    ApplyQuickSearchSelection(picked.Key, picked.Value);
+                    return;
+                }
 
                 string keyword = TxtQuickSearch.Text.Trim();
                 if (string.IsNullOrEmpty(keyword)) return;
 
+                // 2) 이미 매칭 완료된 상태에서 Enter 한 번 더 누르면 즉시 접속
+                if (BtnQuickConnect.Enabled &&
+                    string.Equals(keyword, _lastMatchedQuickKeyword, StringComparison.OrdinalIgnoreCase))
+                {
+                    BtnQuickConnect_Click(BtnQuickConnect, EventArgs.Empty);
+                    return;
+                }
+
+                // 3) 직접 입력 후 Enter 검색 (변경 감지 캐싱 활용)
                 try
                 {
-                    _isQuickSearching = true;            // 빗장 잠금
-                    TxtQuickSearch.Enabled = false;      // 입력창 잠금
-                    BtnQuickConnect.Text = "검색 중..."; // 시각적 피드백
+                    _isQuickSearching = true;
+                    TxtQuickSearch.Enabled = false;
+                    BtnQuickConnect.Text = "검색 중...";
 
-                    // 1. [실시간 엑셀 동기화] 비동기 처리
-                    await Task.Run(() => Util.LoadServerMappingCache());
+                    bool reloaded = await Task.Run(() => Util.LoadServerMappingCache());
+                    if (reloaded)
+                    {
+                        UpdateQuickSearchHint();
+                    }
 
-                    // 2. 메모리 검색
                     string targetServer = Util.SearchServerByKeyword(keyword);
 
-                    // 3. UI 상태 업데이트
                     if (!string.IsNullOrEmpty(targetServer))
                     {
-                        BtnQuickConnect.Text = targetServer; // 성공: 버튼 글씨를 서버명으로 변경
-                        BtnQuickConnect.Enabled = true;
-                        LogMessage($"[매핑 검색] '{keyword}' ➔ '{targetServer}' 발견", Level.Info);
-
-                        // 💡 [인터락] 기존에 돌고 있던 5초 타이머가 있다면 즉시 취소하고 새로 시작
-                        _btnDisableTokenSource?.Cancel();
-                        _btnDisableTokenSource = new CancellationTokenSource();
-                        StartButtonDisableTimer(_btnDisableTokenSource.Token);
+                        ApplyQuickSearchSelection(keyword, targetServer);
                     }
                     else
                     {
-                        BtnQuickConnect.Text = "결과 없음";  // 실패: 버튼 글씨를 결과 없음으로 변경
+                        _quickConnectGauge?.Cancel();
+                        _lastMatchedQuickKeyword = string.Empty;
+                        BtnQuickConnect.Text = "결과 없음";
                         BtnQuickConnect.Enabled = false;
                         LogMessage($"[매핑 검색] '{keyword}'에 대한 매핑 서버가 없습니다.", Level.Warning);
-
-                        // 검색 실패 시에도 기존 타이머는 소각
-                        _btnDisableTokenSource?.Cancel();
                     }
-
-                    // 물리적인 0.5초 쿨타임 부여 (하드디스크 보호)
-                    await Task.Delay(500);
                 }
                 finally
                 {
                     TxtQuickSearch.Enabled = true;
-                    TxtQuickSearch.Focus();
+                    FocusQuickSearchInput();
                     _isQuickSearching = false;
                 }
             }
@@ -472,8 +716,9 @@ namespace GateHelper
         // ==========================================================
         private async void BtnQuickConnect_Click(object sender, EventArgs e)
         {
-            // 💡 [인터락] 사용자가 버튼을 클릭했으므로 뒤에서 대기 중인 5초 비활성화 타이머를 완전히 취소
-            _btnDisableTokenSource?.Cancel();
+            _quickConnectGauge?.Cancel();
+            _quickSearchDropdown?.HideDropdown();
+            _lastMatchedQuickKeyword = string.Empty;
 
             string targetServer = BtnQuickConnect.Text;
 
@@ -481,8 +726,12 @@ namespace GateHelper
             if (string.IsNullOrEmpty(targetServer) || targetServer == "결과 없음" ||
                 targetServer == "검색 중..." || targetServer == "검색 대기") return;
 
-            if (!chromeDriverManager.IsDriverReady(_driver)) return;
-            if (!Util.SwitchToMainHandle(_driver, mainHandle)) return;
+            if (!chromeDriverManager.IsDriverReady(_driver) || !Util.SwitchToMainHandle(_driver, mainHandle))
+            {
+                BtnQuickConnect.Text = "검색 대기";
+                BtnQuickConnect.Enabled = false;
+                return;
+            }
 
             // 중복 클릭 방지 + 중앙 도트 웨이브 스피너 시작
             _buttonDotSpinner?.Start(BtnQuickConnect, restoreEnabled: false);
@@ -506,30 +755,6 @@ namespace GateHelper
                     BtnQuickConnect.Text = "검색 대기";
                     BtnQuickConnect.Enabled = false;
                 }
-            }
-        }
-
-        /// <summary>
-        /// [비동기 타이머] 5초간 대기 후 사용자의 입력 액션이 없으면 버튼을 초기화합니다.
-        /// </summary>
-        private async void StartButtonDisableTimer(CancellationToken token)
-        {
-            try
-            {
-                // UI 스레드를 굳히지 않고 백그라운드에서 정확히 5초(5000ms) 대기
-                await Task.Delay(5000, token);
-
-                // 제한 시간 동안 취소 요청이 없었을 경우에만 안전하게 UI 업데이트 수행
-                if (!token.IsCancellationRequested)
-                {
-                    BtnQuickConnect.Enabled = false;
-                    BtnQuickConnect.Text = "검색 대기";
-                    LogMessage("[시간 초과] 사용자가 5초간 접속 버튼을 누르지 않아 검색 대기 상태로 초기화되었습니다.", Level.Info);
-                }
-            }
-            catch (TaskCanceledException)
-            {
-                // 사용자가 5초 이내에 버튼을 누르거나, 다른 검색을 수행하여 타이머가 취소된 경우 예외를 터뜨리지 않고 조용히 소각
             }
         }
 

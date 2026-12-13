@@ -290,6 +290,10 @@
     <Compile Include="Utils\Util_Connect.cs" />
     <Compile Include="Utils\Util_BackgroundMonitor.cs" />
     <Compile Include="Utils\Util_ImageLoader.cs" />
+    <Compile Include="Utils\QuickSearchDotUI.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="Utils\ServerListDotRenderers.cs" />
     <Compile Include="Utils\ToastNotification.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -325,6 +329,15 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="WorkLog\WorkLogForm.Designer.cs">
+      <DependentUpon>WorkLogForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="WorkLog\WorkLogForm.Theme.cs">
+      <DependentUpon>WorkLogForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="WorkLog\WorkLogForm.Render.cs">
+      <DependentUpon>WorkLogForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="WorkLog\WorkLogForm.DetailAndImages.cs">
       <DependentUpon>WorkLogForm.cs</DependentUpon>
     </Compile>
     <Compile Include="WorkLog\WorkLogModel.cs" />
