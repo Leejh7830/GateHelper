@@ -93,6 +93,15 @@
   2. 모든 서브 `MaterialForm`의 `FormClosing`에서 반드시 `_materialSkinManager?.RemoveFormToManage(this);`를 호출할 것.
   3. 폰트 교체 시 반드시 **새 `Font`를 컨트롤에 먼저 할당한 뒤 이전 `Font?.Dispose()`** 순서를 지킬 것.
 
+---
+
+### 14. `ObjectListView`에서 `DrawSubItem` 이벤트가 무시되고 비포커스 선택 행이 회색으로 덮어쓰이는 함정
+- **증상**: `OwnerDraw = true`로 두고 `ListView.DrawSubItem`에 커스텀 배경/뱃지 렌더링을 작성해도 화면에 반영되지 않으며, 폼 오픈 직후 자동 선택된 행(포커스 없음)이 `FormatRow` 색상 대신 Windows 기본 회색(`Control`)+검정 글씨로 덮어씌워짐.
+- **원인**: `ObjectListView`는 내부 `OnDrawSubItem`에서 자체 `DefaultRenderer`(`BaseRenderer`)로 셀을 처리하며, `UseExplorerTheme`/`UseTranslucentSelection` 및 비포커스 선택 하이라이트가 `FormatRow` 색상을 덮어씀.
+- **해결 공식**: `DrawSubItem` 대신 `BaseRenderer` 서브클래스를 작성해 `OlvWorkLog.DefaultRenderer`에 할당하고, `UseExplorerTheme = false`, `UseTranslucentSelection = false`, `UseCustomSelectionColors = false`를 명시할 것.
+- **⚠️ 추가 주의**: `BaseRenderer.Render(Graphics g, Rectangle r)`에 넘어오는 `g`는 `TranslateTransform`이 적용된 `BufferedGraphics`이므로, GDI `TextRenderer.DrawText`는 `Transform`을 무시해 글자가 사라짐! **반드시 GDI+ `g.DrawString` + 정적 캐시 `SolidBrush`/`StringFormat`**으로 텍스트를 그릴 것.
+
+
 
 
 

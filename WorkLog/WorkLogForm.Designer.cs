@@ -390,7 +390,7 @@ namespace GateHelper
             this.colDate.AspectToStringFormat = "{0:yyyy-MM-dd}";
             this.colDate.Text = "일자";
             this.colDate.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
-            this.colDate.Width = 95;
+            this.colDate.Width = 110;
             // 
             // colTags
             // 

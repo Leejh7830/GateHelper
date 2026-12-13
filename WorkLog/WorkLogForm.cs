@@ -593,7 +593,20 @@ namespace GateHelper
             _boldFont = new Font("맑은 고딕", _data.FontSize, FontStyle.Bold);
 
             OlvWorkLog.Font = _regularFont;
-            OlvWorkLog.RowHeight = (int)(_data.FontSize * 3.0);
+            OlvWorkLog.RowHeight = Math.Max(28, (int)(_data.FontSize * 3.0));
+
+            // 폰트 크기에 맞춰 고정 열 너비 동적 보정 (스플리터 폭 안에서 6개 열이 밀리지 않고 일자도 잘리지 않도록 최적화)
+            int dateW = TextRenderer.MeasureText("2026-12-31", _boldFont).Width + 12;
+            int noW = TextRenderer.MeasureText("#999", _boldFont).Width + 10;
+            int statusW = TextRenderer.MeasureText("FIXED", _boldFont).Width + 16;
+            int prioW = TextRenderer.MeasureText("★긴급", _boldFont).Width + 12;
+
+            colDate.Width = Math.Max(100, dateW);
+            colNo.Width = Math.Max(46, noW);
+            colStatus.Width = Math.Max(66, statusW);
+            colPriority.Width = Math.Max(60, prioW);
+            colImages.Width = 38;
+
             OlvWorkLog.BuildList(true);
             OlvWorkLog.Refresh();
 

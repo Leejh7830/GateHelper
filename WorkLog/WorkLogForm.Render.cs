@@ -14,42 +14,48 @@ namespace GateHelper
             OlvWorkLog.ShowGroups = false;
             OlvWorkLog.UseFiltering = true;
             OlvWorkLog.OwnerDraw = true;
+            OlvWorkLog.UseExplorerTheme = false;
+            OlvWorkLog.UseTranslucentSelection = false;
+            OlvWorkLog.UseCustomSelectionColors = false;
             OlvWorkLog.HeaderUsesThemes = false;
             OlvWorkLog.ShowItemToolTips = false;
             OlvWorkLog.RowHeight = 32;
 
             colNo.AspectGetter = row => $"#{((WorkLogEntry)row).No}";
             colNo.Width = 48;
-            colStatus.Width = 70;
+            colStatus.Width = 68;
 
             colPriority.AspectGetter = row =>
             {
                 var entry = (WorkLogEntry)row;
                 switch (entry.Priority)
                 {
-                    case "HIGH": return "🔥긴급";
+                    case "HIGH": return "★긴급";
                     case "LOW": return "낮음";
                     default: return "보통";
                 }
             };
-            colPriority.Width = 70;
+            colPriority.Width = 62;
 
             colTitle.FillsFreeSpace = true;
-            colTitle.MinimumWidth = 200;
-            colTitle.Width = 240;
+            colTitle.MinimumWidth = 120;
+            colTitle.Width = 220;
 
             colImages.AspectGetter = row =>
             {
                 var entry = (WorkLogEntry)row;
-                return entry.HasImage ? $"📸 {entry.ImagePaths.Count}" : "";
+                return entry.HasImage ? $"[{entry.ImagePaths.Count}]" : "";
             };
-            colImages.Width = 40;
+            colImages.Width = 38;
 
             colDate.AspectToStringFormat = "{0:yyyy-MM-dd}";
-            colDate.Width = 95;
+            colDate.Width = 104;
             colDate.TextAlign = HorizontalAlignment.Center;
 
-            // 행 포맷터 (3대 핵심 룰: 1. 긴급(빨강), 2. 7일 경과(노랑), 3. DONE(음영), fixed=색상조건 없음 · 3-테마 연동)
+            // ObjectListView 정석 커스텀 셀 렌더러 (포커스 유무와 무관하게 3대 색상 룰·상태 뱃지·선택 바 100% 렌더링)
+            OlvWorkLog.DefaultRenderer = new WorkLogCellRenderer(this);
+
+            // 행 포맷터 (비-OwnerDraw 폴백 및 데이터 상태 동기화용)
             OlvWorkLog.FormatRow += (s, e) =>
             {
                 if (!(e.Model is WorkLogEntry entry)) return;
@@ -61,35 +67,31 @@ namespace GateHelper
 
                 if (isDone)
                 {
-                    // 1. DONE(Close): 차분하게 가라앉은 음영 (우선순위 최상위)
                     e.Item.BackColor = p.BrushRowDone.Color;
                     e.Item.ForeColor = p.DoneText;
                     e.Item.Font = _regularFont;
                 }
                 else if (isHigh)
                 {
-                    // 2. 긴급(HIGH): 레드 음영 + 볼드
                     e.Item.BackColor = p.BrushRowHigh.Color;
                     e.Item.ForeColor = p.HighText;
                     e.Item.Font = _boldFont;
                 }
                 else if (isOverdue)
                 {
-                    // 3. 7일 이상 경과: 웜 옐로우 음영
                     e.Item.BackColor = p.BrushRowOverdue.Color;
                     e.Item.ForeColor = p.OverdueText;
                     e.Item.Font = _regularFont;
                 }
                 else
                 {
-                    // 4. 그 외 기본 행
                     e.Item.BackColor = p.BrushRowDefault.Color;
                     e.Item.ForeColor = p.TextPrimary;
                     e.Item.Font = _regularFont;
                 }
             };
 
-            // 커스텀 렌더링
+            // 커스텀 컬럼 헤더 렌더링
             OlvWorkLog.DrawColumnHeader += (s, e) =>
             {
                 var p = CurrentPalette;
@@ -99,155 +101,177 @@ namespace GateHelper
                     : (TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
                 TextRenderer.DrawText(e.Graphics, e.Header.Text, e.Font, e.Bounds, p.HeaderText, align);
             };
+        }
 
-            OlvWorkLog.DrawItem += (s, e) => e.DrawBackground();
+        private static readonly StringFormat _sfCenter = new StringFormat
+        {
+            Alignment = StringAlignment.Center,
+            LineAlignment = StringAlignment.Center,
+            FormatFlags = StringFormatFlags.NoWrap,
+            Trimming = StringTrimming.EllipsisCharacter
+        };
 
-            OlvWorkLog.DrawSubItem += (s, e) =>
+        private static readonly StringFormat _sfLeftEllipsis = new StringFormat
+        {
+            Alignment = StringAlignment.Near,
+            LineAlignment = StringAlignment.Center,
+            FormatFlags = StringFormatFlags.NoWrap,
+            Trimming = StringTrimming.EllipsisCharacter
+        };
+
+        private sealed class WorkLogCellRenderer : BaseRenderer
+        {
+            private readonly WorkLogForm _owner;
+
+            public WorkLogCellRenderer(WorkLogForm owner)
             {
-                if (!(e.Item is OLVListItem olvItem) || !(olvItem.RowObject is WorkLogEntry entry))
+                _owner = owner;
+            }
+
+            public override void Render(Graphics g, Rectangle r)
+            {
+                if (!(this.RowObject is WorkLogEntry entry))
                 {
-                    e.DrawDefault = true;
+                    base.Render(g, r);
                     return;
                 }
 
                 var p = CurrentPalette;
-                bool isSelected = e.Item.Selected;
-                var g = e.Graphics;
-
+                bool isSelected = this.ListItem != null && this.ListItem.Selected;
                 bool isDone = entry.Status == "DONE";
                 bool isHigh = !isDone && entry.Priority == "HIGH";
                 bool isOverdue = !isDone && !isHigh && (DateTime.Now.Date - entry.Date.Date).TotalDays >= 7;
 
-                // 배경 칠하기 (3대 핵심 룰: DONE > 긴급 > 7일 경과 > 기본)
+                // 1. 배경 칠하기 (포커스 유무와 관계없이 Windows 기본 회색/파랑 덮어쓰기 원천 차단)
                 Brush bgBrush;
                 if (isSelected)
                 {
-                    if (isDone)
-                        bgBrush = p.BrushSelectedDone;
-                    else if (isHigh)
-                        bgBrush = p.BrushSelectedHigh;
-                    else if (isOverdue)
-                        bgBrush = p.BrushSelectedOverdue;
-                    else
-                        bgBrush = p.BrushSelectedDefault;
+                    if (isDone) bgBrush = p.BrushSelectedDone;
+                    else if (isHigh) bgBrush = p.BrushSelectedHigh;
+                    else if (isOverdue) bgBrush = p.BrushSelectedOverdue;
+                    else bgBrush = p.BrushSelectedDefault;
                 }
                 else
                 {
-                    if (isDone)
-                        bgBrush = p.BrushRowDone;
-                    else if (isHigh)
-                        bgBrush = p.BrushRowHigh;
-                    else if (isOverdue)
-                        bgBrush = p.BrushRowOverdue;
-                    else
-                        bgBrush = p.BrushRowDefault;
+                    if (isDone) bgBrush = p.BrushRowDone;
+                    else if (isHigh) bgBrush = p.BrushRowHigh;
+                    else if (isOverdue) bgBrush = p.BrushRowOverdue;
+                    else bgBrush = p.BrushRowDefault;
                 }
-                g.FillRectangle(bgBrush, e.Bounds);
+                g.FillRectangle(bgBrush, r);
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-                var col = OlvWorkLog.GetColumn(e.ColumnIndex);
-                if (col == colStatus)
-                {
-                    // 상태 뱃지 렌더링
-                    DrawStatusBadge(g, entry.Status, e.Bounds);
-                }
-                else if (col == colPriority)
-                {
-                    Color pColor = isDone ? p.DoneText :
-                                   isHigh ? p.HighText :
-                                   (entry.Priority == "LOW" ? p.TextMuted : p.TextSecondary);
-                    TextRenderer.DrawText(g, colPriority.GetStringValue(entry), isHigh ? _boldFont : _regularFont, e.Bounds,
-                        pColor, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
-                }
-                else if (col == colNo)
-                {
-                    Color noColor = isDone ? p.DoneText :
-                                    isHigh ? p.HighText :
-                                    p.Accent;
-                    TextRenderer.DrawText(g, $"#{entry.No}", isHigh ? _boldFont : _regularFont, e.Bounds,
-                        noColor, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
-                }
-                else if (col == colTitle)
-                {
-                    Color titleColor;
-                    Font titleFont = (isSelected || isHigh) ? _boldFont : _regularFont;
+                var col = this.Column;
+                var regFont = _owner._regularFont ?? _owner.OlvWorkLog.Font;
+                var boldFont = _owner._boldFont ?? regFont;
 
-                    if (isDone) titleColor = p.DoneText;
-                    else if (isHigh) titleColor = p.HighText;
-                    else if (isOverdue) titleColor = p.OverdueText;
-                    else titleColor = p.TextPrimary;
-
-                    TextRenderer.DrawText(g, entry.Title, titleFont, e.Bounds,
-                        titleColor, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+                // 선택된 행의 첫 번째 컬럼 좌측에 3px 선택 인디케이터 바 표시
+                if (isSelected && col == _owner.colNo)
+                {
+                    Brush barBrush = isHigh ? p.BrushHighText : p.BrushAccent;
+                    g.FillRectangle(barBrush, r.X, r.Y, 3, r.Height);
                 }
-                else if (col == colImages)
+
+                // 2. 컬럼별 셀 콘텐츠 렌더링 (BaseRenderer의 BufferedGraphics/Transform과 100% 호환되는 GDI+ DrawString 사용)
+                if (col == _owner.colStatus)
+                {
+                    _owner.DrawStatusBadge(g, entry.Status, r);
+                }
+                else if (col == _owner.colPriority)
+                {
+                    Brush pBrush = isDone ? p.BrushDoneText :
+                                   isHigh ? p.BrushHighText :
+                                   (entry.Priority == "LOW" ? p.BrushTextMuted : p.BrushTextSecondary);
+                    string pText = entry.Priority == "HIGH" ? "★긴급" : (entry.Priority == "LOW" ? "낮음" : "보통");
+                    g.DrawString(pText, isHigh ? boldFont : regFont, pBrush, r, _sfCenter);
+                }
+                else if (col == _owner.colNo)
+                {
+                    Brush noBrush = isDone ? p.BrushDoneText :
+                                    isHigh ? p.BrushHighText :
+                                    p.BrushAccent;
+                    g.DrawString($"#{entry.No}", isHigh ? boldFont : regFont, noBrush, r, _sfCenter);
+                }
+                else if (col == _owner.colTitle)
+                {
+                    Brush titleBrush;
+                    Font titleFont = (isSelected || isHigh) ? boldFont : regFont;
+
+                    if (isDone) titleBrush = p.BrushDoneText;
+                    else if (isHigh) titleBrush = p.BrushHighText;
+                    else if (isOverdue) titleBrush = p.BrushOverdueText;
+                    else titleBrush = p.BrushTextPrimary;
+
+                    var titleRect = new RectangleF(r.X + 4, r.Y, Math.Max(0, r.Width - 6), r.Height);
+                    g.DrawString(entry.Title ?? "", titleFont, titleBrush, titleRect, _sfLeftEllipsis);
+                }
+                else if (col == _owner.colImages)
                 {
                     if (entry.HasImage)
                     {
-                        Color imgCol = isDone ? p.DoneText : p.ImageCountText;
-                        TextRenderer.DrawText(g, $"📸{entry.ImagePaths.Count}", _regularFont, e.Bounds,
-                            imgCol, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+                        Brush imgBrush = isDone ? p.BrushDoneText : p.BrushImageCountText;
+                        g.DrawString($"[{entry.ImagePaths.Count}]", boldFont, imgBrush, r, _sfCenter);
                     }
                 }
-                else if (col == colDate)
+                else if (col == _owner.colDate)
                 {
-                    Color dateColor;
-                    Font dateFont = (isHigh || isOverdue) ? _boldFont : _regularFont;
+                    Brush dateBrush;
+                    Font dateFont = (isHigh || isOverdue) ? boldFont : regFont;
 
-                    if (isDone) dateColor = p.DoneText;
-                    else if (isHigh) dateColor = p.HighText;
-                    else if (isOverdue) dateColor = p.DateOverdueText;
-                    else dateColor = p.TextSecondary;
+                    if (isDone) dateBrush = p.BrushDoneText;
+                    else if (isHigh) dateBrush = p.BrushHighText;
+                    else if (isOverdue) dateBrush = p.BrushDateOverdueText;
+                    else dateBrush = p.BrushTextSecondary;
 
                     string dtText = entry.Date.ToString("yyyy-MM-dd");
-                    TextRenderer.DrawText(g, dtText, dateFont, e.Bounds,
-                        dateColor, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+                    g.DrawString(dtText, dateFont, dateBrush, r, _sfCenter);
                 }
                 else
                 {
-                    Color foreColor = isDone ? p.DoneText :
-                                      isHigh ? p.HighText :
-                                      isOverdue ? p.OverdueText : p.TextSecondary;
-                    TextRenderer.DrawText(g, e.SubItem.Text, isHigh ? _boldFont : _regularFont, e.Bounds,
-                        foreColor, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+                    Brush foreBrush = isDone ? p.BrushDoneText :
+                                      isHigh ? p.BrushHighText :
+                                      isOverdue ? p.BrushOverdueText : p.BrushTextSecondary;
+                    g.DrawString(this.GetText() ?? "", isHigh ? boldFont : regFont, foreBrush, r, _sfLeftEllipsis);
                 }
-            };
+            }
         }
 
         private void DrawStatusBadge(Graphics g, string status, Rectangle bounds)
         {
             var p = CurrentPalette;
-            var badgeRect = new Rectangle(bounds.X + 4, bounds.Y + 5, bounds.Width - 8, bounds.Height - 10);
+            var badgeRect = new Rectangle(bounds.X + 4, bounds.Y + 5, Math.Max(10, bounds.Width - 8), Math.Max(10, bounds.Height - 10));
             Brush bg;
-            Color textCol;
+            Pen borderPen;
+            Brush textBrush;
 
             switch (status)
             {
                 case "ING..":
                     bg = p.BrushBadgeIng;
-                    textCol = p.StatusIngText;
+                    borderPen = p.PenStatusIng;
+                    textBrush = p.BrushStatusIngText;
                     break;
                 case "DONE":
                     bg = p.BrushBadgeDone;
-                    textCol = p.StatusDoneText;
+                    borderPen = p.PenStatusDone;
+                    textBrush = p.BrushStatusDoneText;
                     break;
                 case "FIXED":
                     bg = p.BrushBadgeFixed;
-                    textCol = p.StatusFixedText;
+                    borderPen = p.PenStatusFixed;
+                    textBrush = p.BrushStatusFixedText;
                     break;
                 case "OPEN":
                 default:
                     bg = p.BrushBadgeOpen;
-                    textCol = p.StatusOpenText;
+                    borderPen = p.PenStatusOpen;
+                    textBrush = p.BrushStatusOpenText;
                     break;
             }
 
             g.FillRectangle(bg, badgeRect);
-            using (var borderPen = new Pen(textCol, 1f))
-            {
-                g.DrawRectangle(borderPen, badgeRect);
-            }
-            TextRenderer.DrawText(g, status, _boldFont, badgeRect, textCol,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+            g.DrawRectangle(borderPen, badgeRect);
+            g.DrawString(status, _boldFont ?? OlvWorkLog.Font, textBrush, badgeRect, _sfCenter);
         }
 
         private static GraphicsPath CreateRoundedRectPath(Rectangle rect, int radius)

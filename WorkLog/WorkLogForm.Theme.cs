@@ -49,6 +49,42 @@ namespace GateHelper
             public Pen PenTitleBoxNormal;
             public Pen PenTitleBoxFocus;
             public Pen PenTitleBoxHover;
+
+            private Pen _penStatusOpen;
+            private Pen _penStatusIng;
+            private Pen _penStatusDone;
+            private Pen _penStatusFixed;
+            private SolidBrush _brushAccent;
+            private SolidBrush _brushHighText;
+            private SolidBrush _brushTextPrimary;
+            private SolidBrush _brushTextSecondary;
+            private SolidBrush _brushTextMuted;
+            private SolidBrush _brushOverdueText;
+            private SolidBrush _brushDoneText;
+            private SolidBrush _brushDateOverdueText;
+            private SolidBrush _brushImageCountText;
+            private SolidBrush _brushStatusOpenText;
+            private SolidBrush _brushStatusIngText;
+            private SolidBrush _brushStatusDoneText;
+            private SolidBrush _brushStatusFixedText;
+
+            public Pen PenStatusOpen => _penStatusOpen ?? (_penStatusOpen = new Pen(StatusOpenText, 1f));
+            public Pen PenStatusIng => _penStatusIng ?? (_penStatusIng = new Pen(StatusIngText, 1f));
+            public Pen PenStatusDone => _penStatusDone ?? (_penStatusDone = new Pen(StatusDoneText, 1f));
+            public Pen PenStatusFixed => _penStatusFixed ?? (_penStatusFixed = new Pen(StatusFixedText, 1f));
+            public SolidBrush BrushAccent => _brushAccent ?? (_brushAccent = new SolidBrush(Accent));
+            public SolidBrush BrushHighText => _brushHighText ?? (_brushHighText = new SolidBrush(HighText));
+            public SolidBrush BrushTextPrimary => _brushTextPrimary ?? (_brushTextPrimary = new SolidBrush(TextPrimary));
+            public SolidBrush BrushTextSecondary => _brushTextSecondary ?? (_brushTextSecondary = new SolidBrush(TextSecondary));
+            public SolidBrush BrushTextMuted => _brushTextMuted ?? (_brushTextMuted = new SolidBrush(TextMuted));
+            public SolidBrush BrushOverdueText => _brushOverdueText ?? (_brushOverdueText = new SolidBrush(OverdueText));
+            public SolidBrush BrushDoneText => _brushDoneText ?? (_brushDoneText = new SolidBrush(DoneText));
+            public SolidBrush BrushDateOverdueText => _brushDateOverdueText ?? (_brushDateOverdueText = new SolidBrush(DateOverdueText));
+            public SolidBrush BrushImageCountText => _brushImageCountText ?? (_brushImageCountText = new SolidBrush(ImageCountText));
+            public SolidBrush BrushStatusOpenText => _brushStatusOpenText ?? (_brushStatusOpenText = new SolidBrush(StatusOpenText));
+            public SolidBrush BrushStatusIngText => _brushStatusIngText ?? (_brushStatusIngText = new SolidBrush(StatusIngText));
+            public SolidBrush BrushStatusDoneText => _brushStatusDoneText ?? (_brushStatusDoneText = new SolidBrush(StatusDoneText));
+            public SolidBrush BrushStatusFixedText => _brushStatusFixedText ?? (_brushStatusFixedText = new SolidBrush(StatusFixedText));
         }
 
         private static readonly WorkLogPalette PaletteDark = new WorkLogPalette
