@@ -872,6 +872,7 @@ namespace GateHelper
             {
                 configManager.ReloadConfig();
                 _config = configManager.LoadedConfig;
+                Util_Option.ResetUnlockCooldown(); // 설정 재로드 시 5분 쿨다운 즉시 해제
 
                 if (_config != null)
                 {
@@ -1042,6 +1043,7 @@ namespace GateHelper
 
                 if (oldAutoScreenUnlock != _appSettings.AutoScreenUnlock)
                 {
+                    Util_Option.ResetUnlockCooldown();
                     Util_Option.UpdatePopupStatus(lblPopupStatus, _appSettings.AutoScreenUnlock, Util_Option.GetLockHandledCount());
                     if (_appSettings.AutoScreenUnlock) _statusBadgePulser?.Trigger(lblPopupStatus);
                 }

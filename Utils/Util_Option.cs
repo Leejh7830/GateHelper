@@ -1,5 +1,6 @@
 ﻿using OpenQA.Selenium;
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -19,8 +20,17 @@ namespace GateHelper
         private static int _lockHandledCount = 0;
         private static DateTime? _lastLockHandledUtc = null;
 
+        // [Circuit Breaker] 연속 실패 / 단시간 반복 감지 시 5분 쿨다운 제어
+        private const int MaxUnlockAttemptsBeforePause = 3;
+        private static readonly TimeSpan RapidRetryWindow = TimeSpan.FromMinutes(2);
+        private static readonly TimeSpan PauseDuration = TimeSpan.FromMinutes(5);
+        private static int _consecutiveFailures = 0;
+        private static readonly Queue<DateTime> _recentUnlockAttemptsUtc = new Queue<DateTime>();
+        private static DateTime? _pausedUntilUtc = null;
+
         private static readonly Color PopupOnColor = ColorTranslator.FromHtml("#4CAF50");
         private static readonly Color PopupOffColor = ColorTranslator.FromHtml("#F44336");
+        private static readonly Color PopupPauseColor = ColorTranslator.FromHtml("#F59E0B");
 
         // 이전 상태 저장
         private static bool? _lastLoggedEnabled = null;
@@ -28,6 +38,68 @@ namespace GateHelper
         // 현재 카운트 및 마지막 해제 시각을 외부(MainUI)에서 가져갈 수 있게 Getter 추가
         public static int GetLockHandledCount() => _lockHandledCount;
         public static DateTime? GetLastLockHandledUtc() => _lastLockHandledUtc;
+
+        /// <summary>
+        /// 사용자가 설정을 재로드하거나 옵션을 다시 켤 때 5분 쿨다운을 즉시 해제합니다.
+        /// </summary>
+        public static void ResetUnlockCooldown()
+        {
+            _consecutiveFailures = 0;
+            _recentUnlockAttemptsUtc.Clear();
+            _pausedUntilUtc = null;
+        }
+
+        public static bool IsUnlockPaused(DateTime nowUtc, out TimeSpan remaining)
+        {
+            if (_pausedUntilUtc.HasValue)
+            {
+                remaining = _pausedUntilUtc.Value - nowUtc;
+                if (remaining > TimeSpan.Zero)
+                {
+                    return true;
+                }
+                // 5분 쿨다운 만료 → 자동 재가동
+                _pausedUntilUtc = null;
+                _consecutiveFailures = 0;
+                _recentUnlockAttemptsUtc.Clear();
+                LogMessage("[AutoUnlock] 5분 일시 중지 해제 — 스크린락 자동 감지를 재가동합니다.", Level.Info);
+            }
+            remaining = TimeSpan.Zero;
+            return false;
+        }
+
+        /// <summary>
+        /// 해제 시도 결과를 기록하고, 3회 연속 실패 또는 2분 내 3회 반복 감지 시 5분 쿨다운을 발동합니다.
+        /// </summary>
+        public static bool RecordUnlockAttempt(bool succeeded, DateTime nowUtc)
+        {
+            // 2분 윈도우 밖의 오래된 시도 기록 정리
+            while (_recentUnlockAttemptsUtc.Count > 0 && (nowUtc - _recentUnlockAttemptsUtc.Peek()) > RapidRetryWindow)
+            {
+                _recentUnlockAttemptsUtc.Dequeue();
+            }
+            _recentUnlockAttemptsUtc.Enqueue(nowUtc);
+
+            if (succeeded)
+            {
+                _consecutiveFailures = 0;
+            }
+            else
+            {
+                _consecutiveFailures++;
+            }
+
+            // 3회 연속 실패 OR 짧은 시간(2분) 내 3회 이상 반복 감지(=실제 해제 안 됨)
+            if (_consecutiveFailures >= MaxUnlockAttemptsBeforePause || _recentUnlockAttemptsUtc.Count >= MaxUnlockAttemptsBeforePause)
+            {
+                _pausedUntilUtc = nowUtc.Add(PauseDuration);
+                _consecutiveFailures = 0;
+                _recentUnlockAttemptsUtc.Clear();
+                return true; // 5분 쿨다운 진입
+            }
+
+            return false;
+        }
 
         #endregion
 
@@ -99,47 +171,64 @@ namespace GateHelper
             // 옵션이 꺼져 있으면 로직을 타지 않고 바로 리턴
             if (!isFeatureEnabled) return false;
 
+            // [Circuit Breaker] 5분 일시 중지(쿨다운) 중이면 락 감지/입력 시도 스킵
+            if (IsUnlockPaused(DateTime.UtcNow, out _))
+            {
+                UpdatePopupStatus(popupStatusLabel, isFeatureEnabled, _lockHandledCount);
+                return false;
+            }
+
             try
             {
                 // 2. 잠금 화면(비밀번호) 모달 처리
                 if (IsLockModalPresent(driver))
                 {
                     LogMessage("Detected a Lock screen Modal. Processing...", Level.Info);
+                    bool attemptSucceeded = false;
+
                     try
                     {
-                        // 비밀번호 입력 시도
-                        if (await EnterModalPassword(driver, config))
-                        {
-                            _lockHandledCount++;
-                            _lastLockHandledUtc = DateTime.UtcNow;
-                            wasHandled = true;
-
-                            // 성공 시 카운트와 경과 시간이 갱신되었으므로 UI 즉시 업데이트
-                            UpdatePopupStatus(popupStatusLabel, isFeatureEnabled, _lockHandledCount);
-                        }
+                        attemptSucceeded = await EnterModalPassword(driver, config);
                     }
                     catch (UnhandledAlertException ex)
                     {
-                        // [보안 복구] 입력 중 브라우저 보안 알럿(alert) 발생 시
+                        // [보안 복구] 비밀번호 불일치 등 브라우저 알럿 발생 시 알럿만 닫고 1회 실패로 집계 (즉시 연타 방지)
                         LogMessage($"[Action] Security alert detected: {ex.AlertText}", Level.Error);
-
-                        // 알럿을 닫고 다시 시도
                         await HandleUnexpectedAlert(driver);
-
-                        if (await EnterModalPassword(driver, config))
-                        {
-                            _lockHandledCount++;
-                            _lastLockHandledUtc = DateTime.UtcNow;
-                            wasHandled = true;
-                            UpdatePopupStatus(popupStatusLabel, isFeatureEnabled, _lockHandledCount);
-                        }
+                        attemptSucceeded = false;
                     }
+
+                    DateTime nowUtc = DateTime.UtcNow;
+                    if (attemptSucceeded)
+                    {
+                        _lockHandledCount++;
+                        _lastLockHandledUtc = nowUtc;
+                        wasHandled = true;
+                    }
+
+                    // 3회 연속 실패 또는 2분 내 3회 반복 감지 시 5분 일시 중지 + 토스트 경고
+                    if (RecordUnlockAttempt(attemptSucceeded, nowUtc))
+                    {
+                        LogMessage("[AutoUnlock] 스크린락 해제 3회 반복 실패/감지로 5분간 자동 해제를 일시 중지합니다.", Level.Warning);
+                        ToastNotification.Show(
+                            "스크린락 해제가 3회 연속 정상 처리되지 않아\n5분간 자동 해제를 일시 중지합니다. (비밀번호 설정 확인)",
+                            "자동 잠금 해제 일시 중지",
+                            ToastIcon.Warning,
+                            5000);
+                    }
+
+                    UpdatePopupStatus(popupStatusLabel, isFeatureEnabled, _lockHandledCount);
                 }
                 // 3. 비밀번호 모달은 없지만, 다른 '알 수 없는 모달'이 떠 있는 경우
                 else if (IsUnknownModalPresent(driver))
                 {
                     // 다른 작업 없이 로그로만 기록 (사용자 확인용)
                     LogMessage("[Detect] Unknown modal or dialog is currently displayed.", Level.Info);
+                }
+                else
+                {
+                    // 정상 화면(모달 없음)이면 연속 실패 카운터 초기화
+                    _consecutiveFailures = 0;
                 }
             }
             catch (Exception ex)
@@ -385,13 +474,28 @@ namespace GateHelper
                 return;
             }
 
-            string nextText = FormatPopupStatusText(isPopupEnabled, successCount, _lastLockHandledUtc, DateTime.UtcNow);
+            DateTime nowUtc = DateTime.UtcNow;
+            TimeSpan pauseRemaining = TimeSpan.Zero;
+            bool isPaused = isPopupEnabled && IsUnlockPaused(nowUtc, out pauseRemaining);
+
+            string nextText = isPaused
+                ? FormatPausedStatusText(successCount, pauseRemaining)
+                : FormatPopupStatusText(isPopupEnabled, successCount, _lastLockHandledUtc, nowUtc);
+
             if (!string.Equals(popupStatusLabel.Text, nextText, StringComparison.Ordinal))
             {
                 popupStatusLabel.Text = nextText;
             }
-            popupStatusLabel.BackColor = isPopupEnabled ? PopupOnColor : PopupOffColor;
+            popupStatusLabel.BackColor = isPaused
+                ? PopupPauseColor
+                : (isPopupEnabled ? PopupOnColor : PopupOffColor);
             popupStatusLabel.ForeColor = Color.White;
+        }
+
+        public static string FormatPausedStatusText(int successCount, TimeSpan remaining)
+        {
+            if (remaining < TimeSpan.Zero) remaining = TimeSpan.Zero;
+            return $"Detect PAUSE ({successCount}, {remaining.Minutes:D2}:{remaining.Seconds:D2})";
         }
 
         public static string FormatPopupStatusText(bool isPopupEnabled, int successCount, DateTime? lastUnlockUtc, DateTime nowUtc)

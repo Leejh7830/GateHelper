@@ -200,7 +200,7 @@ namespace GateHelper
             string metaNotesPath = GetMetaPath("ReleaseNotes.txt");
             string content =
 @"
-v2.6.3 / 26.12.13 / Test Version
+v2.6.4 / 26.12.14 / Test Version
 - leejh7830@lgespartner.com
 - 비영리 목적으로 제작한 유틸리티입니다.
 
@@ -283,6 +283,7 @@ v2.6.0 / 26.12.07 개선 - SandBox 분리
 v2.6.1 / 26.12.08 신규 - 통합계정관리 기능 추가 (기본 프리셋 A/B 및 서버별 전용 ID/PW 암호화 통합 관리, ListView Key 열·우클릭 설정 및 자동 우선 접속) - 테스트필요
 v2.6.2 / 26.12.12 신규 - 7종 테마 팔레트 추가 (Dark/Nord/Forest/Amber · Light/Retro/Sage), 테마 자동 저장 및 대시보드·워크로그·하단 아이콘 실시간 색상 연동
 v2.6.3 / 26.12.13 개선 - 도트 UI 확장 / 서버 매핑 UI/UX / 탭 셀렉터 UI 개선
+v2.6.4 / 26.12.14 개선 - Detect 경과 시간·3회 실패 5분 쿨다운 / 드롭다운 자동 확장 / 테마 가독성 보완
         
 ";
             try
