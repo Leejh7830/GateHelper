@@ -97,6 +97,7 @@ namespace GateHelper.Dashboard
         private void DashboardForm_FormClosing(object sender, FormClosingEventArgs e)
         {
             ThemeManager.ActiveModeChanged -= OnThemeModeChanged;
+            _materialSkinManager?.RemoveFormToManage(this);
             timerRefresh?.Stop();
             try { _gridBoldFont?.Dispose(); } catch { }
         }

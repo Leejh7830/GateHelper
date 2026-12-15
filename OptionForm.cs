@@ -46,6 +46,12 @@ namespace GateHelper
             };
         }
 
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            materialSkinManager?.RemoveFormToManage(this);
+            base.OnFormClosing(e);
+        }
+
 
         // 옵션설명라벨
         private void InitializeTooltipsAndDescription()

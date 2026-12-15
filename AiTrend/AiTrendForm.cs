@@ -44,6 +44,7 @@ namespace GateHelper.AiTrend
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            materialSkinManager?.RemoveFormToManage(this);
             base.OnFormClosing(e);
         }
     }
