@@ -415,6 +415,7 @@ namespace GateHelper
             BtnQuickConnect.Enabled = false;
 
             _quickConnectGauge = new QuickConnectDotGauge(BtnQuickConnect);
+            _quickConnectTwoLineOverlay = new QuickConnectTwoLineOverlay(BtnQuickConnect);
 
             _quickSearchDropdown = new QuickSearchDropdown();
             _quickSearchDropdown.ItemPicked += pair =>
@@ -512,6 +513,7 @@ namespace GateHelper
             if (!string.Equals(text, _lastMatchedQuickKeyword, StringComparison.OrdinalIgnoreCase))
             {
                 _quickConnectGauge?.Cancel();
+                _quickConnectTwoLineOverlay?.HideOverlay();
                 _lastMatchedQuickKeyword = string.Empty;
                 if (BtnQuickConnect.Enabled || BtnQuickConnect.Text != "검색 대기")
                 {
@@ -562,12 +564,14 @@ namespace GateHelper
 
             BtnQuickConnect.Text = targetServer;
             BtnQuickConnect.Enabled = true;
+            _quickConnectTwoLineOverlay?.SetServerText(targetServer);
             LogMessage($"[매핑 검색] '{keyword}' ➔ '{targetServer}' 발견", Level.Info);
 
             // 5초 도트 카운트다운 게이지 가동 (좌→우 감소)
             _quickConnectGauge?.Start(5000, () =>
             {
                 if (this.IsDisposed) return;
+                _quickConnectTwoLineOverlay?.HideOverlay();
                 BtnQuickConnect.Enabled = false;
                 BtnQuickConnect.Text = "검색 대기";
                 _lastMatchedQuickKeyword = string.Empty;
@@ -696,6 +700,7 @@ namespace GateHelper
                     else
                     {
                         _quickConnectGauge?.Cancel();
+                        _quickConnectTwoLineOverlay?.HideOverlay();
                         _lastMatchedQuickKeyword = string.Empty;
                         BtnQuickConnect.Text = "결과 없음";
                         BtnQuickConnect.Enabled = false;
@@ -717,6 +722,7 @@ namespace GateHelper
         private async void BtnQuickConnect_Click(object sender, EventArgs e)
         {
             _quickConnectGauge?.Cancel();
+            _quickConnectTwoLineOverlay?.HideOverlay();
             _quickSearchDropdown?.HideDropdown();
             _lastMatchedQuickKeyword = string.Empty;
 

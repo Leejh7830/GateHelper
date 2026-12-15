@@ -91,6 +91,7 @@ namespace GateHelper
         // [ServerMapping] 엔터연타방지 및 도트 게이지/드롭다운
         private bool _isQuickSearching = false;
         private QuickConnectDotGauge _quickConnectGauge;
+        private QuickConnectTwoLineOverlay _quickConnectTwoLineOverlay;
         private QuickSearchDropdown _quickSearchDropdown;
         private bool _suppressQuickSearchTextChanged = false;
         private string _lastMatchedQuickKeyword = string.Empty;
@@ -1421,6 +1422,7 @@ namespace GateHelper
             _dotKeyRenderer?.Dispose();
             _proportionalTabSelector?.Dispose();
             _quickConnectGauge?.Dispose();
+            _quickConnectTwoLineOverlay?.Dispose();
             _quickSearchDropdown?.Dispose();
             _shortcutManager?.Dispose();
             _olvBoldFont?.Dispose();
