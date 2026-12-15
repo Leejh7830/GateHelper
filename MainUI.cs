@@ -1042,7 +1042,7 @@ namespace GateHelper
 
                 if (oldAutoScreenUnlock != _appSettings.AutoScreenUnlock)
                 {
-                    Util_Option.UpdatePopupStatus(lblPopupStatus, _appSettings.AutoScreenUnlock, _popupCount);
+                    Util_Option.UpdatePopupStatus(lblPopupStatus, _appSettings.AutoScreenUnlock, Util_Option.GetLockHandledCount());
                     if (_appSettings.AutoScreenUnlock) _statusBadgePulser?.Trigger(lblPopupStatus);
                 }
 

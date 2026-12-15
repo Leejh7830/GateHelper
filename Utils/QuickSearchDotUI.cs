@@ -20,8 +20,9 @@ namespace GateHelper
         private readonly Control _button;
         private readonly Timer _timer;
         private readonly Stopwatch _sw = new Stopwatch();
-        private SolidBrush _litBrush = new SolidBrush(Color.FromArgb(235, 255, 255, 255));
-        private SolidBrush _offBrush = new SolidBrush(Color.FromArgb(70, 255, 255, 255));
+        private SolidBrush _bgBrush = new SolidBrush(Color.FromArgb(55, 71, 79));
+        private SolidBrush _litBrush = new SolidBrush(Color.FromArgb(245, 255, 255, 255));
+        private SolidBrush _offBrush = new SolidBrush(Color.FromArgb(75, 255, 255, 255));
 
         private Action _onExpired;
         private int _durationMs = 5000;
@@ -36,10 +37,8 @@ namespace GateHelper
             this.SetStyle(
                 ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.OptimizedDoubleBuffer |
-                ControlStyles.UserPaint |
-                ControlStyles.SupportsTransparentBackColor,
+                ControlStyles.UserPaint,
                 true);
-            this.BackColor = Color.Transparent;
             this.TabStop = false;
             this.Enabled = false; // 클릭 시 부모 버튼으로 자연스럽게 통과
             this.Visible = false;
@@ -142,19 +141,29 @@ namespace GateHelper
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            if (_disposed || !_isActive || _litBrush == null || _offBrush == null) return;
+            if (_disposed || !_isActive || _bgBrush == null || _litBrush == null || _offBrush == null) return;
+
+            var scheme = MaterialSkin.MaterialSkinManager.Instance.ColorScheme;
+            Color primary = scheme.PrimaryColor;
+            Color textOnPrimary = scheme.TextColor;
+
+            // 라이트/다크 모든 테마에서 Contained 버튼 본체(PrimaryColor)와 100% 일체화되도록 배경 직접 채움
+            _bgBrush.Color = primary;
+            Graphics g = e.Graphics;
+            g.FillRectangle(_bgBrush, this.ClientRectangle);
 
             int totalW = (DotCount - 1) * DotPitch + DotSize;
             int startX = (this.Width - totalW) / 2;
             int y = (this.Height - DotSize) / 2;
 
-            // Contained 버튼 내부 배경 위에서 모든 테마에 선명하게 보이는 밝은 도트 컬러
-            _litBrush.Color = Color.FromArgb(240, 255, 255, 255);
-            _offBrush.Color = Color.FromArgb(65, 255, 255, 255);
+            // PrimaryColor 밝기에 따라 고대비 도트 색상 자동 선택
+            double lum = (0.299 * primary.R + 0.587 * primary.G + 0.114 * primary.B);
+            Color baseDot = lum > 170 ? Color.FromArgb(30, 41, 59) : textOnPrimary;
+            _litBrush.Color = Color.FromArgb(245, baseDot.R, baseDot.G, baseDot.B);
+            _offBrush.Color = Color.FromArgb(65, baseDot.R, baseDot.G, baseDot.B);
 
             // 좌 → 우 감소
             int offThreshold = DotCount - _activeDots;
-            Graphics g = e.Graphics;
             for (int i = 0; i < DotCount; i++)
             {
                 SolidBrush b = (i >= offThreshold) ? _litBrush : _offBrush;
@@ -174,6 +183,8 @@ namespace GateHelper
                 {
                     _button.SizeChanged -= Button_BoundsChanged;
                 }
+                _bgBrush?.Dispose();
+                _bgBrush = null;
                 _litBrush?.Dispose();
                 _litBrush = null;
                 _offBrush?.Dispose();
@@ -193,7 +204,9 @@ namespace GateHelper
         private Font _srvFont = new Font("맑은 고딕", 8.5f, FontStyle.Regular);
         private SolidBrush _bgBrush = new SolidBrush(Color.FromArgb(38, 42, 50));
         private SolidBrush _selBgBrush = new SolidBrush(Color.FromArgb(56, 82, 112));
+        private ToolTip _itemToolTip = new ToolTip { InitialDelay = 300, ReshowDelay = 100 };
         private int _hoverIndex = -1;
+        private int _kwColumnWidth = 90;
 
         public event Action<KeyValuePair<string, string>> ItemPicked;
 
@@ -242,11 +255,43 @@ namespace GateHelper
             int maxHeightBelow = Math.Max(this.ItemHeight + 4, parent.ClientSize.Height - y - 6);
             int visibleCount = Math.Min(matches.Count, 5);
             int desiredHeight = Math.Min(visibleCount * this.ItemHeight + 4, maxHeightBelow);
-            int width = anchorRight != null
+            bool hasScrollBar = matches.Count > visibleCount || (matches.Count * this.ItemHeight + 4 > desiredHeight);
+
+            int baseWidth = anchorRight != null
                 ? Math.Max(anchorLeft.Width, anchorRight.Right - anchorLeft.Left)
                 : anchorLeft.Width;
 
-            this.Bounds = new Rectangle(anchorLeft.Left, y, width, desiredHeight);
+            // 실제 키워드/서버명 길이를 측정하여 긴 서버명이 잘리지 않도록 드롭다운 폭을 자동 확장
+            int maxKwW = 48;
+            int maxSrvW = 80;
+            for (int i = 0; i < matches.Count; i++)
+            {
+                int kwW = TextRenderer.MeasureText(matches[i].Key ?? string.Empty, _kwFont, Size.Empty, TextFormatFlags.NoPrefix).Width;
+                int srvW = TextRenderer.MeasureText("➔ " + (matches[i].Value ?? string.Empty), _srvFont, Size.Empty, TextFormatFlags.NoPrefix).Width;
+                if (kwW > maxKwW) maxKwW = kwW;
+                if (srvW > maxSrvW) maxSrvW = srvW;
+            }
+
+            const int padX = 8;
+            const int gap = 10;
+            int scrollW = hasScrollBar ? SystemInformation.VerticalScrollBarWidth : 0;
+            int maxAllowedWidth = Math.Max(baseWidth, parent.ClientSize.Width - 16);
+            int neededWidth = padX * 2 + maxKwW + gap + maxSrvW + scrollW + 6;
+            int width = Math.Min(maxAllowedWidth, Math.Max(baseWidth, neededWidth));
+
+            // 키워드가 짧을수록 서버명이 더 넓은 영역을 차지하도록 동적 분할
+            int usableW = Math.Max(80, width - padX * 2 - scrollW);
+            _kwColumnWidth = Math.Min(maxKwW + 6, Math.Max(52, (int)(usableW * 0.42)));
+
+            // 우측 끝을 버튼 우측에 맞추고 왼쪽으로 자연스럽게 확장 (폼 좌우 경계 보호)
+            int rightEdge = anchorRight != null ? anchorRight.Right : (anchorLeft.Left + baseWidth);
+            int left = Math.Max(8, Math.Min(anchorLeft.Left, rightEdge - width));
+            if (left + width > parent.ClientSize.Width - 8)
+            {
+                left = Math.Max(8, parent.ClientSize.Width - 8 - width);
+            }
+
+            this.Bounds = new Rectangle(left, y, width, desiredHeight);
             this._hoverIndex = -1;
             this.Visible = true;
             this.BringToFront();
@@ -335,6 +380,12 @@ namespace GateHelper
                 if (idx >= 0 && idx < this.Items.Count)
                 {
                     this.SelectedIndex = idx;
+                    var pair = (KeyValuePair<string, string>)this.Items[idx];
+                    _itemToolTip?.SetToolTip(this, $"{pair.Key} ➔ {pair.Value}");
+                }
+                else
+                {
+                    _itemToolTip?.SetToolTip(this, string.Empty);
                 }
             }
         }
@@ -368,10 +419,11 @@ namespace GateHelper
             Color srvColor = isLight ? Color.FromArgb(51, 65, 85) : Color.FromArgb(226, 232, 240);
 
             int padX = 8;
-            int splitX = e.Bounds.X + (int)(e.Bounds.Width * 0.44);
+            int kwW = Math.Min(_kwColumnWidth, Math.Max(40, e.Bounds.Width - padX * 2 - 50));
+            int splitX = e.Bounds.X + padX + kwW;
 
-            var kwRect = new Rectangle(e.Bounds.X + padX, e.Bounds.Y, Math.Max(40, splitX - e.Bounds.X - padX), e.Bounds.Height);
-            var srvRect = new Rectangle(splitX, e.Bounds.Y, Math.Max(40, e.Bounds.Right - splitX - padX), e.Bounds.Height);
+            var kwRect = new Rectangle(e.Bounds.X + padX, e.Bounds.Y, kwW, e.Bounds.Height);
+            var srvRect = new Rectangle(splitX + 4, e.Bounds.Y, Math.Max(40, e.Bounds.Right - (splitX + 4) - padX), e.Bounds.Height);
 
             TextRenderer.DrawText(e.Graphics, pair.Key, _kwFont, kwRect, kwColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
@@ -392,6 +444,8 @@ namespace GateHelper
                 _bgBrush = null;
                 _selBgBrush?.Dispose();
                 _selBgBrush = null;
+                _itemToolTip?.Dispose();
+                _itemToolTip = null;
             }
             base.Dispose(disposing);
         }

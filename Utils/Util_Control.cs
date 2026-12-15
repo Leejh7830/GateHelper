@@ -176,6 +176,11 @@ namespace GateHelper
                     mb.Type = isSelected
                         ? MaterialButton.MaterialButtonType.Contained
                         : MaterialButton.MaterialButtonType.Outlined;
+                    // 미선택 Outlined 버튼은 HighEmphasis=false(TextMediumEmphasisColor)로 설정하여
+                    // 다크/포레스트/노드/앰버/라이트 전 테마에서 배경에 묻히지 않고 살짝 연한 색으로 선명히 표시
+                    mb.HighEmphasis = isSelected;
+                    mb.UseAccentColor = false;
+                    mb.Invalidate();
                 }
                 else
                 {

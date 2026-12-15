@@ -15,14 +15,19 @@ namespace GateHelper
     {
         #region [Fields & Properties]
 
-        // 비밀번호 모달을 성공적으로 처리한 누적 횟수
+        // 비밀번호 모달을 성공적으로 처리한 누적 횟수 및 마지막 해제 시각(UTC)
         private static int _lockHandledCount = 0;
+        private static DateTime? _lastLockHandledUtc = null;
+
+        private static readonly Color PopupOnColor = ColorTranslator.FromHtml("#4CAF50");
+        private static readonly Color PopupOffColor = ColorTranslator.FromHtml("#F44336");
 
         // 이전 상태 저장
         private static bool? _lastLoggedEnabled = null;
 
-        // 현재 카운트를 외부(MainUI)에서 가져갈 수 있게 Getter 추가
+        // 현재 카운트 및 마지막 해제 시각을 외부(MainUI)에서 가져갈 수 있게 Getter 추가
         public static int GetLockHandledCount() => _lockHandledCount;
+        public static DateTime? GetLastLockHandledUtc() => _lastLockHandledUtc;
 
         #endregion
 
@@ -106,9 +111,10 @@ namespace GateHelper
                         if (await EnterModalPassword(driver, config))
                         {
                             _lockHandledCount++;
+                            _lastLockHandledUtc = DateTime.UtcNow;
                             wasHandled = true;
 
-                            // 성공 시 카운트가 올라갔으므로 UI 즉시 업데이트
+                            // 성공 시 카운트와 경과 시간이 갱신되었으므로 UI 즉시 업데이트
                             UpdatePopupStatus(popupStatusLabel, isFeatureEnabled, _lockHandledCount);
                         }
                     }
@@ -123,6 +129,7 @@ namespace GateHelper
                         if (await EnterModalPassword(driver, config))
                         {
                             _lockHandledCount++;
+                            _lastLockHandledUtc = DateTime.UtcNow;
                             wasHandled = true;
                             UpdatePopupStatus(popupStatusLabel, isFeatureEnabled, _lockHandledCount);
                         }
@@ -378,12 +385,31 @@ namespace GateHelper
                 return;
             }
 
-            Color onColor = ColorTranslator.FromHtml("#4CAF50");
-            Color offColor = ColorTranslator.FromHtml("#F44336");
-
-            popupStatusLabel.Text = $"Detect {(isPopupEnabled ? "ON" : "OFF")} ({successCount})";
-            popupStatusLabel.BackColor = isPopupEnabled ? onColor : offColor;
+            string nextText = FormatPopupStatusText(isPopupEnabled, successCount, _lastLockHandledUtc, DateTime.UtcNow);
+            if (!string.Equals(popupStatusLabel.Text, nextText, StringComparison.Ordinal))
+            {
+                popupStatusLabel.Text = nextText;
+            }
+            popupStatusLabel.BackColor = isPopupEnabled ? PopupOnColor : PopupOffColor;
             popupStatusLabel.ForeColor = Color.White;
+        }
+
+        public static string FormatPopupStatusText(bool isPopupEnabled, int successCount, DateTime? lastUnlockUtc, DateTime nowUtc)
+        {
+            string state = isPopupEnabled ? "ON" : "OFF";
+            if (successCount > 0 && lastUnlockUtc.HasValue)
+            {
+                TimeSpan elapsed = nowUtc - lastUnlockUtc.Value;
+                if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
+
+                string elapsedStr = elapsed.TotalHours >= 1.0
+                    ? $"{(int)elapsed.TotalHours}:{elapsed.Minutes:D2}:{elapsed.Seconds:D2}"
+                    : $"{elapsed.Minutes:D2}:{elapsed.Seconds:D2}";
+
+                return $"Detect {state} ({successCount}, {elapsedStr})";
+            }
+
+            return $"Detect {state} ({successCount})";
         }
 
         /////////////////////////////////////////////////////////////////////////////////////////
