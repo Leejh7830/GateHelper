@@ -22,6 +22,13 @@ namespace GateHelper
         private MaterialLabel _descriptionLabel;
         private Dictionary<Control, string> _descriptions;
 
+        // [세션 한정 숨김 해금] 비활성화된 옵션 컨트롤을 10초 내 5회 클릭 시 현재 실행 세션 동안만 무음 활성화
+        private static readonly HashSet<string> _sessionUnlockedControls = new HashSet<string>();
+        private readonly Dictionary<string, Queue<DateTime>> _unlockClickHistory = new Dictionary<string, Queue<DateTime>>();
+        private DisabledOptionUnlockFilter _unlockMessageFilter;
+        private const int UnlockRequiredClicks = 5;
+        private const double UnlockWindowSeconds = 10.0;
+
         // ⭐ AppSettings 객체와 isDarkMode 상태를 인자로 받는 새로운 생성자
         public OptionForm(AppSettings appSettings, bool isDarkMode)
         {
@@ -48,6 +55,7 @@ namespace GateHelper
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            RemoveUnlockMessageFilter();
             materialSkinManager?.RemoveFormToManage(this);
             base.OnFormClosing(e);
         }
@@ -68,7 +76,8 @@ namespace GateHelper
                 { CBox_EncryptCredentialsOnStart, "시작 시 설정 파일의 비밀번호를\n자동으로 암호화합니다." },
                 { BtnOpenMappingConfig, "서버 매핑 마스터 엑셀 설정 파일을 엽니다." },
                 { BtnGeminiApiKey, "Gemini AI API Key를 등록 및 관리합니다." },
-                { CBox_AutoPreloadAiTrend, "시작 시 AI 데일리 브리핑을\n백그라운드에서 미리 분석합니다." }
+                { CBox_AutoPreloadAiTrend, "시작 시 AI 데일리 브리핑을\n백그라운드에서 미리 분석합니다." },
+                { CBox_EnablePerfProfiling, "접속/로그인 구간별 소요 시간(ms)과 RAM/GDI 핸들을\n민감정보 없이 로그([PERF])에 1줄 요약 기록합니다." }
             };
 
             // 설명 라벨을 동적으로 생성하여 버튼과 SAVE/CANCEL 버튼 사이에 배치
@@ -78,7 +87,7 @@ namespace GateHelper
                 {
                     AutoSize = false,
                     Size = new Size(this.ClientSize.Width - 34, 44),
-                    Location = new Point(17, 408),
+                    Location = new Point(17, 438),
                     Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
                     Font = new Font("Roboto", 11F, FontStyle.Regular), // 폰트조절안됨
                     Text = string.Empty
@@ -156,16 +165,27 @@ namespace GateHelper
                 CBox_RemoveDuplicate.Checked = AppSettings.RemoveDuplicates;
                 CBox_AutoLogin.Checked = AppSettings.AutoLogin;
                 CBox_AutoScreenUnlock.Checked = AppSettings.AutoScreenUnlock;
-                CBox_TestMode.Checked = AppSettings.TestMode;
                 CBox_ServerClickConnect.Checked = AppSettings.ServerClickConnect;
-                CBox_UseUDP.Checked = AppSettings.UseUDP;
                 CBox_SaveOption.Checked = AppSettings.SaveOption;
                 CBox_EncryptCredentialsOnStart.Checked = AppSettings.EncryptCredentialsOnStart;
 
-                // [임시 비활성화] AI Trend 관련 옵션 및 Gemini API Key 버튼 비활성화
-                CBox_AutoPreloadAiTrend.Enabled = false;
-                CBox_AutoPreloadAiTrend.Checked = false;
-                BtnGeminiApiKey.Enabled = false;
+                // 기본 비활성화 대상 옵션 초기화 (세션 중 해금된 항목만 활성화 복원, 프로그램 종료 시 초기화)
+                CBox_TestMode.Enabled = _sessionUnlockedControls.Contains(CBox_TestMode.Name);
+                CBox_UseUDP.Enabled = _sessionUnlockedControls.Contains(CBox_UseUDP.Name);
+                CBox_AutoPreloadAiTrend.Enabled = _sessionUnlockedControls.Contains(CBox_AutoPreloadAiTrend.Name);
+                BtnGeminiApiKey.Enabled = _sessionUnlockedControls.Contains(BtnGeminiApiKey.Name);
+                CBox_EnablePerfProfiling.Enabled = _sessionUnlockedControls.Contains(CBox_EnablePerfProfiling.Name);
+
+                CBox_TestMode.Checked = CBox_TestMode.Enabled && AppSettings.TestMode;
+                CBox_UseUDP.Checked = CBox_UseUDP.Enabled && AppSettings.UseUDP;
+                CBox_AutoPreloadAiTrend.Checked = CBox_AutoPreloadAiTrend.Enabled && AppSettings.AutoPreloadAiTrend;
+                CBox_EnablePerfProfiling.Checked = CBox_EnablePerfProfiling.Enabled && AppSettings.EnablePerfProfiling;
+
+                if (HasAnyLockedOptionControl() && _unlockMessageFilter == null)
+                {
+                    _unlockMessageFilter = new DisabledOptionUnlockFilter(this);
+                    Application.AddMessageFilter(_unlockMessageFilter);
+                }
             }
 
             Focus();
@@ -179,12 +199,13 @@ namespace GateHelper
                 AppSettings.RemoveDuplicates = CBox_RemoveDuplicate.Checked;
                 AppSettings.AutoLogin = CBox_AutoLogin.Checked;
                 AppSettings.AutoScreenUnlock = CBox_AutoScreenUnlock.Checked;
-                AppSettings.TestMode = CBox_TestMode.Checked;
+                AppSettings.TestMode = CBox_TestMode.Enabled && CBox_TestMode.Checked;
                 AppSettings.ServerClickConnect = CBox_ServerClickConnect.Checked;
-                AppSettings.UseUDP = CBox_UseUDP.Checked;
+                AppSettings.UseUDP = CBox_UseUDP.Enabled && CBox_UseUDP.Checked;
                 AppSettings.SaveOption = CBox_SaveOption.Checked;
                 AppSettings.EncryptCredentialsOnStart = CBox_EncryptCredentialsOnStart.Checked;
                 AppSettings.AutoPreloadAiTrend = CBox_AutoPreloadAiTrend.Enabled && CBox_AutoPreloadAiTrend.Checked;
+                AppSettings.EnablePerfProfiling = CBox_EnablePerfProfiling.Enabled && CBox_EnablePerfProfiling.Checked;
             }
 
             this.DialogResult = DialogResult.OK;
@@ -195,6 +216,114 @@ namespace GateHelper
         {
             // 마우스 위치를 화면 좌표로 변환해 중앙 처리 함수 호출
             UpdateDescriptionFromScreenPoint(this.PointToScreen(e.Location));
+        }
+
+        private bool HasAnyLockedOptionControl()
+        {
+            foreach (Control ctrl in this.Controls)
+            {
+                if ((ctrl is MaterialCheckbox || ctrl is MaterialButton) && !ctrl.Enabled)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void RemoveUnlockMessageFilter()
+        {
+            if (_unlockMessageFilter != null)
+            {
+                Application.RemoveMessageFilter(_unlockMessageFilter);
+                _unlockMessageFilter = null;
+            }
+        }
+
+        internal void HandleDisabledOptionClick(Point screenPt)
+        {
+            if (this.IsDisposed || !this.Visible) return;
+
+            Control matched = null;
+            int bestDistY = int.MaxValue;
+            int rowRight = this.PointToScreen(new Point(this.ClientSize.Width - 17, 0)).X;
+
+            foreach (Control ctrl in this.Controls)
+            {
+                if (ctrl == null || ctrl.IsDisposed || !ctrl.Visible || ctrl.Enabled) continue;
+                if (!(ctrl is MaterialCheckbox) && !(ctrl is MaterialButton)) continue;
+
+                Rectangle hitRect = ctrl.RectangleToScreen(ctrl.ClientRectangle);
+                if (ctrl is MaterialCheckbox && rowRight > hitRect.Right)
+                {
+                    hitRect.Width = rowRight - hitRect.Left;
+                }
+
+                if (!hitRect.Contains(screenPt)) continue;
+
+                int centerY = (hitRect.Top + hitRect.Bottom) / 2;
+                int distY = Math.Abs(screenPt.Y - centerY);
+                if (distY < bestDistY)
+                {
+                    bestDistY = distY;
+                    matched = ctrl;
+                }
+            }
+
+            if (matched == null) return;
+
+            if (!_unlockClickHistory.TryGetValue(matched.Name, out var clicks))
+            {
+                clicks = new Queue<DateTime>();
+                _unlockClickHistory[matched.Name] = clicks;
+            }
+
+            DateTime now = DateTime.UtcNow;
+            while (clicks.Count > 0 && (now - clicks.Peek()).TotalSeconds > UnlockWindowSeconds)
+            {
+                clicks.Dequeue();
+            }
+            clicks.Enqueue(now);
+
+            if (clicks.Count >= UnlockRequiredClicks)
+            {
+                clicks.Clear();
+                _sessionUnlockedControls.Add(matched.Name);
+                matched.Enabled = true;
+                matched.Invalidate();
+
+                if (!HasAnyLockedOptionControl())
+                {
+                    RemoveUnlockMessageFilter();
+                }
+            }
+        }
+
+        private sealed class DisabledOptionUnlockFilter : IMessageFilter
+        {
+            private const int WM_LBUTTONDOWN = 0x0201;
+            private const int WM_LBUTTONDBLCLK = 0x0203;
+            private readonly OptionForm _owner;
+
+            public DisabledOptionUnlockFilter(OptionForm owner)
+            {
+                _owner = owner;
+            }
+
+            public bool PreFilterMessage(ref Message m)
+            {
+                if (m.Msg == WM_LBUTTONDOWN || m.Msg == WM_LBUTTONDBLCLK)
+                {
+                    if (_owner != null && !_owner.IsDisposed && _owner.Visible)
+                    {
+                        Control target = Control.FromHandle(m.HWnd);
+                        if (target == _owner || (target != null && _owner.Contains(target)))
+                        {
+                            _owner.HandleDisabledOptionClick(Cursor.Position);
+                        }
+                    }
+                }
+                return false;
+            }
         }
 
         // 매핑 설정 엑셀 파일 열기

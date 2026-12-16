@@ -277,6 +277,7 @@
     <Compile Include="TransparentPictureBox.cs">
       <SubType>Component</SubType>
     </Compile>
+    <Compile Include="Utils\ConnectionProfiler.cs" />
     <Compile Include="Utils\CredentialHelper.cs" />
     <Compile Include="Utils\PresetManager.cs" />
     <Compile Include="Utils\ServerCredentialManager.cs" />

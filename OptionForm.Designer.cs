@@ -43,6 +43,7 @@ namespace GateHelper
             this.CBox_SaveOption = new MaterialSkin.Controls.MaterialCheckbox();
             this.CBox_EncryptCredentialsOnStart = new MaterialSkin.Controls.MaterialCheckbox();
             this.CBox_AutoPreloadAiTrend = new MaterialSkin.Controls.MaterialCheckbox();
+            this.CBox_EnablePerfProfiling = new MaterialSkin.Controls.MaterialCheckbox();
             this.SuspendLayout();
             // 
             // CBox_RemoveDuplicate
@@ -134,7 +135,7 @@ namespace GateHelper
             this.materialButton1.DialogResult = System.Windows.Forms.DialogResult.OK;
             this.materialButton1.HighEmphasis = true;
             this.materialButton1.Icon = null;
-            this.materialButton1.Location = new System.Drawing.Point(173, 462);
+            this.materialButton1.Location = new System.Drawing.Point(173, 492);
             this.materialButton1.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.materialButton1.MouseState = MaterialSkin.MouseState.HOVER;
             this.materialButton1.Name = "materialButton1";
@@ -155,7 +156,7 @@ namespace GateHelper
             this.materialButton2.DialogResult = System.Windows.Forms.DialogResult.Cancel;
             this.materialButton2.HighEmphasis = true;
             this.materialButton2.Icon = null;
-            this.materialButton2.Location = new System.Drawing.Point(245, 462);
+            this.materialButton2.Location = new System.Drawing.Point(245, 492);
             this.materialButton2.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.materialButton2.MouseState = MaterialSkin.MouseState.HOVER;
             this.materialButton2.Name = "materialButton2";
@@ -199,7 +200,7 @@ namespace GateHelper
             this.BtnOpenMappingConfig.Depth = 0;
             this.BtnOpenMappingConfig.HighEmphasis = true;
             this.BtnOpenMappingConfig.Icon = null;
-            this.BtnOpenMappingConfig.Location = new System.Drawing.Point(17, 356);
+            this.BtnOpenMappingConfig.Location = new System.Drawing.Point(17, 386);
             this.BtnOpenMappingConfig.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.BtnOpenMappingConfig.MouseState = MaterialSkin.MouseState.HOVER;
             this.BtnOpenMappingConfig.Name = "BtnOpenMappingConfig";
@@ -220,7 +221,7 @@ namespace GateHelper
             this.BtnGeminiApiKey.Depth = 0;
             this.BtnGeminiApiKey.HighEmphasis = true;
             this.BtnGeminiApiKey.Icon = null;
-            this.BtnGeminiApiKey.Location = new System.Drawing.Point(95, 356);
+            this.BtnGeminiApiKey.Location = new System.Drawing.Point(95, 386);
             this.BtnGeminiApiKey.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.BtnGeminiApiKey.MouseState = MaterialSkin.MouseState.HOVER;
             this.BtnGeminiApiKey.Name = "BtnGeminiApiKey";
@@ -281,11 +282,29 @@ namespace GateHelper
             this.CBox_AutoPreloadAiTrend.Text = "Auto Preload AI Trend (Background)";
             this.CBox_AutoPreloadAiTrend.UseVisualStyleBackColor = true;
             // 
+            // CBox_EnablePerfProfiling
+            // 
+            this.CBox_EnablePerfProfiling.AutoSize = true;
+            this.CBox_EnablePerfProfiling.Depth = 0;
+            this.CBox_EnablePerfProfiling.Enabled = false;
+            this.CBox_EnablePerfProfiling.Location = new System.Drawing.Point(17, 337);
+            this.CBox_EnablePerfProfiling.Margin = new System.Windows.Forms.Padding(0);
+            this.CBox_EnablePerfProfiling.MouseLocation = new System.Drawing.Point(-1, -1);
+            this.CBox_EnablePerfProfiling.MouseState = MaterialSkin.MouseState.HOVER;
+            this.CBox_EnablePerfProfiling.Name = "CBox_EnablePerfProfiling";
+            this.CBox_EnablePerfProfiling.ReadOnly = false;
+            this.CBox_EnablePerfProfiling.Ripple = true;
+            this.CBox_EnablePerfProfiling.Size = new System.Drawing.Size(260, 37);
+            this.CBox_EnablePerfProfiling.TabIndex = 108;
+            this.CBox_EnablePerfProfiling.Text = "Connection Perf Profiling (PERF)";
+            this.CBox_EnablePerfProfiling.UseVisualStyleBackColor = true;
+            // 
             // OptionForm
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 12F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(340, 514);
+            this.ClientSize = new System.Drawing.Size(340, 544);
+            this.Controls.Add(this.CBox_EnablePerfProfiling);
             this.Controls.Add(this.CBox_AutoPreloadAiTrend);
             this.Controls.Add(this.CBox_EncryptCredentialsOnStart);
             this.Controls.Add(this.CBox_SaveOption);
@@ -328,5 +347,6 @@ namespace GateHelper
         private MaterialSkin.Controls.MaterialCheckbox CBox_SaveOption;
         private MaterialSkin.Controls.MaterialCheckbox CBox_EncryptCredentialsOnStart;
         private MaterialSkin.Controls.MaterialCheckbox CBox_AutoPreloadAiTrend;
+        private MaterialSkin.Controls.MaterialCheckbox CBox_EnablePerfProfiling;
     }
 }

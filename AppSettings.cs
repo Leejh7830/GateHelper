@@ -19,6 +19,10 @@ namespace GateHelper
         // AI 샌드박스 옵션: 프로그램 시작 시 AI 데일리 브리핑 백그라운드 자동 예열 여부
         public bool AutoPreloadAiTrend { get; set; }
 
+        // 진단 옵션: 접속/로그인 구간별 성능(ms) 및 메모리/GDI 핸들 추이([PERF]) 로그 기록 (세션 한정, 프로그램 종료 시 초기화)
+        [Newtonsoft.Json.JsonIgnore]
+        public bool EnablePerfProfiling { get; set; }
+
         public AppSettings() // 옵션 변수들
         {
             RemoveDuplicates = true;
@@ -31,6 +35,7 @@ namespace GateHelper
             EncryptCredentialsOnStart = false;
             GeminiApiKey = "";
             AutoPreloadAiTrend = false;
+            EnablePerfProfiling = false;
         }
     }
 }

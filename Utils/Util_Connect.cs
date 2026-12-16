@@ -63,6 +63,8 @@ namespace GateHelper
 
                 bool foundAndConnected = false;
                 bool scrollActivatedLogged = false; // 스크롤 로직 최초 발동 로깅 플래그
+                var perf = ConnectionProfiler.ActiveConnectSession;
+                long tRowFind = perf?.MarkStart() ?? 0;
 
                 // 스크롤하며 모든 표시 영역 탐색 (가상화/지연 로드 대응)
                 long lastHeight = -1;
@@ -102,12 +104,16 @@ namespace GateHelper
                                 continue;
                             }
 
+                            perf?.RecordStep("RowFind", tRowFind, $"scroll={attempt},tbody={tbodyIndex}");
+
                             // --- 클릭 전 현재 열려있는 모든 탭/창 목록 캡처 ---
                             var oldHandles = driver.WindowHandles;
+                            long tClick = perf?.MarkStart() ?? 0;
 
                             // 버튼을 뷰포트로 스크롤 및 클릭 가능 대기
                             try { ((IJavaScriptExecutor)driver).ExecuteScript("arguments[0].scrollIntoView(true);", aElement); } catch { }
 
+                            bool usedJsClick = false;
                             try
                             {
                                 wait.Until(ExpectedConditions.ElementToBeClickable(aElement));
@@ -117,6 +123,7 @@ namespace GateHelper
                             {
                                 try
                                 {
+                                    usedJsClick = true;
                                     ((IJavaScriptExecutor)driver).ExecuteScript("arguments[0].click();", aElement);
                                 }
                                 catch (Exception ex)
@@ -128,23 +135,29 @@ namespace GateHelper
 
                             Thread.Sleep(1000); // Alert 대기 시간
 
+                            bool alertSeen = false;
                             try
                             {
                                 var alert = driver.SwitchTo().Alert();
                                 alert.Accept();
+                                alertSeen = true;
                             }
                             catch (NoAlertPresentException)
                             {
                                 SafeSendKeys(driver, mainHandle, "{TAB}");
                                 SafeSendKeys(driver, mainHandle, " ");
                             }
+                            perf?.RecordStep("RdpClick", tClick, $"sleep=1000,alert={(alertSeen ? "Y" : "N")},js={(usedJsClick ? "Y" : "N")}");
 
                             // 💡 기존의 단순 개수(Count) 비교 로직에서 '새로운 핸들' 식별 로직으로 변경 (공지사항 팝업 등 간섭 방지)
                             string popupHandle = "";
+                            long tPopup = perf?.MarkStart() ?? 0;
+                            int popupPolls = 0;
                             try
                             {
                                 var handleWait = new WebDriverWait(driver, TimeSpan.FromSeconds(10));
                                 handleWait.Until(d => {
+                                    popupPolls++;
                                     var newHandles = d.WindowHandles;
                                     foreach(var h in newHandles) {
                                         if (!oldHandles.Contains(h)) {
@@ -154,10 +167,12 @@ namespace GateHelper
                                     }
                                     return false;
                                 });
+                                perf?.RecordStep("PopupWait", tPopup, $"polls={popupPolls}");
                                 LogMessage($"새로운 팝업 감지 완료 (popupHandle: {popupHandle})", Level.Info);
                             }
                             catch (WebDriverTimeoutException)
                             {
+                                perf?.RecordStep("PopupWait", tPopup, $"timeout,polls={popupPolls}");
                                 LogMessage("10초 동안 대기했으나 새 팝업창이 생성되지 않았습니다.", Level.Error);
                                 return false; // 창이 안 떴으므로 중단
                             }
@@ -168,7 +183,9 @@ namespace GateHelper
                                 LogMessage("서버 접속 팝업으로 포커스 이동 완료", Level.Info);
 
                                 // 포커스 이동 성공 시에만 로그인 정보 입력 시도
+                                long tCred = perf?.MarkStart() ?? 0;
                                 EnterCredentials(driver, popupHandle, GateID, GatePW);
+                                perf?.RecordStep("CredInput", tCred);
                             }
                             else
                             {

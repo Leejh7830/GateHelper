@@ -240,6 +240,7 @@ namespace GateHelper
 
             // 💡 앱 세팅 초기화 시, 옵션 저장 파일이 있다면 불러옵니다.
             _appSettings = Util_Option.LoadUserOptions();
+            ConnectionProfiler.Enabled = _appSettings.EnablePerfProfiling;
 
             // UDP 기능이 처음 켜질 때 접속 송신
             if (_appSettings.UseUDP)
@@ -588,6 +589,8 @@ namespace GateHelper
 
             string originalHandle = null;
             string err = "";
+            var perf = ConnectionProfiler.BeginAuth();
+            string perfResult = "OK";
 
             Util_Connect.IsAuthInProgress = true;
             try
@@ -596,38 +599,67 @@ namespace GateHelper
                 {
                     string localErr = "";
 
-                    if (!Util_Connect.AutoConnect_1_Step_IDPWInput(_driver, _config, mainHandle, out localErr))
+                    long t1 = perf?.MarkStart() ?? 0;
+                    bool ok1 = Util_Connect.AutoConnect_1_Step_IDPWInput(_driver, _config, mainHandle, out localErr);
+                    perf?.RecordStep("Step1_IDPW", t1, ok1 ? "OK" : "FAIL");
+                    if (!ok1)
                     {
-                    }
-                    else if (!Util_Connect.AutoConnect_2_Step_RequestOTPClick(_driver, out localErr))
-                    {
+                        perfResult = "FAIL:Step1_IDPW";
                     }
                     else
                     {
-                        originalHandle = _driver.CurrentWindowHandle;
-                        
-                        if (!Util_Connect.AutoConnect_3_Step_FetchOTP(_driver, _config, out localErr))
+                        long t2 = perf?.MarkStart() ?? 0;
+                        bool ok2 = Util_Connect.AutoConnect_2_Step_RequestOTPClick(_driver, out localErr);
+                        perf?.RecordStep("Step2_OTPReq", t2, ok2 ? "OK" : "FAIL");
+                        if (!ok2)
                         {
-                        }
-                        else if (!Util_Connect.AutoConnect_4_Step_FindAndClickMail(_driver, out localErr))
-                        {
+                            perfResult = "FAIL:Step2_OTPReq";
                         }
                         else
                         {
-                            string otpCode = Util_Connect.AutoConnect_5_Step_ExtractOTP(_driver, out localErr);
-                            if (string.IsNullOrEmpty(otpCode))
+                            originalHandle = _driver.CurrentWindowHandle;
+
+                            long t3 = perf?.MarkStart() ?? 0;
+                            bool ok3 = Util_Connect.AutoConnect_3_Step_FetchOTP(_driver, _config, out localErr);
+                            perf?.RecordStep("Step3_MailOpen", t3, ok3 ? "OK" : "FAIL");
+                            if (!ok3)
                             {
+                                perfResult = "FAIL:Step3_MailOpen";
                             }
                             else
                             {
-                                LogMessage($"[결과] 인증번호 추출 성공: {otpCode}", Level.Info);
-                                if (!Util_Connect.AutoConnect_6_Step_EnterOTP(_driver, otpCode, originalHandle, out localErr))
+                                long t4 = perf?.MarkStart() ?? 0;
+                                bool ok4 = Util_Connect.AutoConnect_4_Step_FindAndClickMail(_driver, out localErr);
+                                perf?.RecordStep("Step4_MailFind", t4, ok4 ? "OK" : "FAIL");
+                                if (!ok4)
                                 {
+                                    perfResult = "FAIL:Step4_MailFind";
                                 }
                                 else
                                 {
-                                    DashboardManager.RecordAutoLogin(true);
-                                    LogMessage("자동 로그인 전 과정이 성공적으로 완료되었습니다!", Level.Info);
+                                    long t5 = perf?.MarkStart() ?? 0;
+                                    string otpCode = Util_Connect.AutoConnect_5_Step_ExtractOTP(_driver, out localErr);
+                                    perf?.RecordStep("Step5_OTPExtract", t5, string.IsNullOrEmpty(otpCode) ? "FAIL" : "OK");
+                                    if (string.IsNullOrEmpty(otpCode))
+                                    {
+                                        perfResult = "FAIL:Step5_OTPExtract";
+                                    }
+                                    else
+                                    {
+                                        LogMessage($"[결과] 인증번호 추출 성공: {otpCode}", Level.Info);
+                                        long t6 = perf?.MarkStart() ?? 0;
+                                        bool ok6 = Util_Connect.AutoConnect_6_Step_EnterOTP(_driver, otpCode, originalHandle, out localErr);
+                                        perf?.RecordStep("Step6_OTPEnter", t6, ok6 ? "OK" : "FAIL");
+                                        if (!ok6)
+                                        {
+                                            perfResult = "FAIL:Step6_OTPEnter";
+                                        }
+                                        else
+                                        {
+                                            DashboardManager.RecordAutoLogin(true);
+                                            LogMessage("자동 로그인 전 과정이 성공적으로 완료되었습니다!", Level.Info);
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -644,6 +676,7 @@ namespace GateHelper
             }
             finally
             {
+                perf?.Complete(perfResult);
                 Util_Connect.IsAuthInProgress = false;
                 try
                 {
@@ -807,6 +840,9 @@ namespace GateHelper
         {
             LogMessage("BtnFav1 Click", Level.Info);
 
+            if (!EnsureFavoriteRegistered(1))
+                return;
+
             if (!chromeDriverManager.IsDriverReady(_driver))
                 return; // ChromeDriver 없음
 
@@ -832,6 +868,9 @@ namespace GateHelper
         {
             LogMessage("BtnFav2 Click", Level.Info);
 
+            if (!EnsureFavoriteRegistered(2))
+                return;
+
             if (!chromeDriverManager.IsDriverReady(_driver))
                 return; // ChromeDriver 없음
 
@@ -854,6 +893,9 @@ namespace GateHelper
         {
             LogMessage("BtnFav3 Click", Level.Info);
 
+            if (!EnsureFavoriteRegistered(3))
+                return;
+
             if (!chromeDriverManager.IsDriverReady(_driver))
                 return;
 
@@ -865,6 +907,31 @@ namespace GateHelper
             {
                 await ExecuteConnectionAsync(serverName);
             }
+        }
+
+        private bool EnsureFavoriteRegistered(int favIndex)
+        {
+            string configured = favIndex == 1 ? _config?.Fav1
+                              : favIndex == 2 ? _config?.Fav2
+                              : favIndex == 3 ? _config?.Fav3
+                              : null;
+
+            string trimmed = configured?.Trim();
+            bool isUnregistered = string.IsNullOrEmpty(trimmed)
+                || string.Equals(trimmed, $"FAV{favIndex}", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, $"FAVORITE{favIndex}", StringComparison.OrdinalIgnoreCase);
+
+            if (isUnregistered)
+            {
+                ToastNotification.Show(
+                    $"FAV{favIndex}에 등록된 서버가 없습니다.\nOPEN CONFIG에서 즐겨찾기를 설정해 주세요.",
+                    "알림",
+                    ToastIcon.Warning,
+                    2500);
+                return false;
+            }
+
+            return true;
         }
 
         private void ApplyFavoriteButtonTexts()
@@ -881,7 +948,6 @@ namespace GateHelper
             {
                 configManager.ReloadConfig();
                 _config = configManager.LoadedConfig;
-            ApplyFavoriteButtonTexts();
                 Util_Option.ResetUnlockCooldown(); // 설정 재로드 시 5분 쿨다운 즉시 해제
 
                 if (_config != null)
@@ -897,10 +963,14 @@ namespace GateHelper
                     
                     // 백그라운드 모니터에 MGMT URL 동적 업데이트
                     _bgMonitor?.UpdateManagementUrl(_config.ManagementUrl);
+
+                    ToastNotification.Show("설정을 다시 불러왔습니다.", "알림", ToastIcon.Success, 2000);
                 }
                 else
                 {
+                    ApplyFavoriteButtonTexts();
                     LogMessage("Fail Config Re-Load", Level.Info);
+                    ToastNotification.Show("설정 파일을 불러오지 못했습니다.", "알림", ToastIcon.Warning, 2500);
                 }
             }
             catch (ConfigurationErrorsException ex)
@@ -951,11 +1021,16 @@ namespace GateHelper
             ToastNotification.Show($"'{targetServer}' 서버로 접속을 시작합니다.", "접속 중", ToastIcon.Info, 2000);
             LogMessage($"[스마트 접속] '{targetServer}' 접속 시퀀스 시작", Level.Info);
 
+            var perf = ConnectionProfiler.BeginConnect("Smart");
+            string perfResult = "OK";
+
             try
             {
                 // 1. 현재 켜진 웹 화면(DOM)에 타겟 서버가 렌더링되어 있는지 비동기 팩트 체크 (UI 렉 방지)
+                long tScan = perf?.MarkStart() ?? 0;
                 var serverList = await Task.Run(() => Util_ServerList.GetServerListFromWebPage(_driver));
                 bool existsOnWeb = serverList.Any(s => string.Equals(s.ServerName, targetServer, StringComparison.OrdinalIgnoreCase));
+                perf?.RecordStep("DomScan", tScan, $"rows={serverList.Count},hit={(existsOnWeb ? "Y" : "N")}");
 
                 if (existsOnWeb)
                 {
@@ -966,6 +1041,8 @@ namespace GateHelper
                     LogMessage($"현재 웹 화면에 [{targetServer}] 없음 - 웹 검색 후 접속 시도 (Fallback)", Level.Info);
 
                     // 기존 UI 검색 기능 강제 트리거
+                    long tSearch = perf?.MarkStart() ?? 0;
+                    int searchPolls = 0;
                     TxtSearch1.Text = targetServer;
                     BtnSearch1_Click(null, null);
 
@@ -977,23 +1054,34 @@ namespace GateHelper
                             WebDriverWait wait = new WebDriverWait(_driver, TimeSpan.FromSeconds(10));
                             wait.Until(driver =>
                             {
+                                searchPolls++;
                                 var elements = driver.FindElements(By.XPath("//*[@id='seltable']//td[4]"));
                                 return elements.Any(el => el.Text == targetServer);
                             });
                         });
+                        perf?.RecordStep("WebSearch", tSearch, $"polls={searchPolls}");
                     }
                     catch (WebDriverTimeoutException)
                     {
+                        perf?.RecordStep("WebSearch", tSearch, $"timeout,polls={searchPolls}");
+                        perfResult = "FAIL:WebSearchTimeout";
                         MessageBox.Show($"웹 검색 결과가 로딩되지 않았거나 '{targetServer}' 서버를 찾을 수 없습니다.", "오류", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return; // 접속 중단
                     }
                 }
 
                 // 2. 최종 접속 시도 (이미 _isServerConnecting 인터락 보유 상태)
-                await ExecuteConnectionCoreAsync(targetServer);
+                bool connected = await ExecuteConnectionCoreAsync(targetServer);
+                if (!connected) perfResult = "FAIL:ConnectCore";
+            }
+            catch
+            {
+                perfResult = "FAIL:Exception";
+                throw;
             }
             finally
             {
+                perf?.Complete(perfResult);
                 _isServerConnecting = false;
                 _connectingServerName = string.Empty;
                 if (!OlvServerList.IsDisposed) OlvServerList.Cursor = Cursors.Default;
@@ -1048,6 +1136,8 @@ namespace GateHelper
                 {
                     ApplyTestMode(_appSettings.TestMode);
                 }
+
+                ConnectionProfiler.Enabled = _appSettings.EnablePerfProfiling;
 
                 if (oldAutoScreenUnlock != _appSettings.AutoScreenUnlock)
                 {
@@ -1351,6 +1441,8 @@ namespace GateHelper
             this.Memo.LastDisplayIndex = 3;
 
             OlvServerList.RebuildColumns();
+            OlvServerList.EmptyListMsg = "접속한 서버 이력이 여기에 표시됩니다.\n(우클릭: 즐겨찾기 / 전용 ID·PW 설정 / 삭제)";
+            OlvServerList.EmptyListMsgFont = _olvRegularFont;
 
             // [통합 계정 관리] 기존 settings.config 프리셋 1회 자동 이관 및 버튼 텍스트 초기 반영
             ServerCredentialManager.MigrateFromLegacyConfigIfNeeded(_config);
@@ -1370,9 +1462,14 @@ namespace GateHelper
             // 초기 로딩 시 이벤트가 이미 지나갔을 수 있으므로 강제 수동 정렬
             LblResetUI.Left = lblVersion.Right + 5;
             
-            // LblResetUI의 배경색을 MaterialSkin의 타이틀 바(DarkPrimaryColor)와 일치시킵니다.
-            lblVersion.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
-            LblResetUI.BackColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
+            // LblResetUI / lblVersion의 배경색을 MaterialSkin 타이틀 바(DarkPrimaryColor)와 항상 일치시키고
+            // 서브 MaterialForm 오픈/테마 전환 시 MaterialSkinManager.UpdateBackgrounds()의 덮어쓰기를 자동 방어합니다.
+            SyncTopBarVersionLabels();
+            lblVersion.BackColorChanged += TopBarLabel_ColorGuard;
+            lblVersion.ForeColorChanged += TopBarLabel_ColorGuard;
+            LblResetUI.BackColorChanged += TopBarLabel_ColorGuard;
+            LblResetUI.ForeColorChanged += TopBarLabel_ColorGuard;
+            ThemeManager.ActiveModeChanged += OnMainThemeChanged_SyncTopBar;
 
             // [Server Mapping]
             Util.LoadServerMappingCache();
@@ -1381,6 +1478,37 @@ namespace GateHelper
             // [Drag & Drop]
             _shortcutManager.BindPanel(flowLayoutPanel_DropZone);
 
+            // [처음 사용자 UX] 주요 버튼/아이콘 및 매핑 기능 툴팁 일괄 등록
+            InitializeMainTooltips();
+        }
+
+        private void InitializeMainTooltips()
+        {
+            if (toolTip_Question1 == null) return;
+
+            toolTip_Question1.SetToolTip(BtnStart1, "GateOne 브라우저 실행 및 자동 로그인");
+            toolTip_Question1.SetToolTip(BtnReConfig1, "수정된 설정 파일(settings.config) 다시 불러오기");
+            toolTip_Question1.SetToolTip(BtnOpenConfig1, "설정 파일(settings.config) 열기");
+            toolTip_Question1.SetToolTip(LblResetUI, "창 위치 및 레이아웃 기본값으로 원복");
+            toolTip_Question1.SetToolTip(PicBox_Arrow, "창 크기 확장 / 축소");
+            toolTip_Question1.SetToolTip(PicBox_Setting, "테마 변경");
+            toolTip_Question1.SetToolTip(PicBox_Question, "릴리즈 노트 열기");
+            toolTip_Question1.SetToolTip(BtnDashboard, "대시보드 열기");
+            toolTip_Question1.SetToolTip(BtnOption1, "환경 설정 및 매핑 파일(MAPPING) 관리");
+
+            if (_btnManageAccounts != null)
+            {
+                toolTip_Question1.SetToolTip(_btnManageAccounts, "프리셋 및 서버별 전용 ID/PW 관리");
+            }
+
+            const string mappingTip = "OPTION → MAPPING 엑셀에 등록된 호기/키워드로 빠른 서버 접속";
+            toolTip_Question1.SetToolTip(TxtQuickSearch, mappingTip);
+            var innerQuickSearch = TxtQuickSearch.Controls.OfType<TextBox>().FirstOrDefault();
+            if (innerQuickSearch != null)
+            {
+                toolTip_Question1.SetToolTip(innerQuickSearch, mappingTip);
+            }
+            toolTip_Question1.SetToolTip(BtnQuickConnect, mappingTip);
         }
 
         private void SystemEvents_DisplaySettingsChanged(object sender, EventArgs e)
@@ -1428,6 +1556,7 @@ namespace GateHelper
             }
 
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= SystemEvents_DisplaySettingsChanged;
+            ThemeManager.ActiveModeChanged -= OnMainThemeChanged_SyncTopBar;
 
             DashboardManager.OnAppClosing();
             Util_Rdp.SendExitMessage(_config); // 프로그램 종료 시 메시지 송신
@@ -1456,6 +1585,35 @@ namespace GateHelper
             LogMessage("프로그램 종료", Level.Info);
 
             // Environment.Exit(0);
+        }
+
+        private void TopBarLabel_ColorGuard(object sender, EventArgs e)
+        {
+            SyncTopBarVersionLabels();
+        }
+
+        private void OnMainThemeChanged_SyncTopBar(AppThemeMode mode)
+        {
+            SyncTopBarVersionLabels();
+        }
+
+        private void SyncTopBarVersionLabels()
+        {
+            if (materialSkinManager == null || this.IsDisposed) return;
+
+            Color barColor = materialSkinManager.ColorScheme.DarkPrimaryColor;
+            Color textColor = materialSkinManager.ColorScheme.TextColor;
+
+            if (lblVersion != null && !lblVersion.IsDisposed)
+            {
+                if (lblVersion.BackColor != barColor) lblVersion.BackColor = barColor;
+                if (lblVersion.ForeColor != textColor) lblVersion.ForeColor = textColor;
+            }
+            if (LblResetUI != null && !LblResetUI.IsDisposed)
+            {
+                if (LblResetUI.BackColor != barColor) LblResetUI.BackColor = barColor;
+                if (LblResetUI.ForeColor != textColor) LblResetUI.ForeColor = textColor;
+            }
         }
 
         private void DisposeDeferredFonts()
@@ -1497,29 +1655,42 @@ namespace GateHelper
 
             _isServerConnecting = true;
             _connectingServerName = targetServer;
+            var perf = ConnectionProfiler.BeginConnect("Direct");
+            string perfResult = "OK";
             try
             {
-                await ExecuteConnectionCoreAsync(targetServer);
+                bool ok = await ExecuteConnectionCoreAsync(targetServer);
+                if (!ok) perfResult = "FAIL:ConnectCore";
+            }
+            catch
+            {
+                perfResult = "FAIL:Exception";
+                throw;
             }
             finally
             {
+                perf?.Complete(perfResult);
                 _isServerConnecting = false;
                 _connectingServerName = string.Empty;
             }
         }
 
-        private async Task ExecuteConnectionCoreAsync(string targetServer)
+        private async Task<bool> ExecuteConnectionCoreAsync(string targetServer)
         {
             try
             {
+                var perf = ConnectionProfiler.ActiveConnectSession;
                 string connectId = GateID;
                 string connectPw = GatePW;
+                bool isDedicated = false;
                 if (ServerCredentialManager.TryGetCredential(targetServer, out string customId, out string customPw))
                 {
                     connectId = customId;
                     connectPw = customPw;
+                    isDedicated = true;
                     LogMessage($"[전용 계정] '{targetServer}' 서버에 등록된 전용 ID({connectId})로 접속을 시도합니다.", Level.Info);
                 }
+                perf?.SetTag("Cred", isDedicated ? "Dedicated" : "Preset");
 
                 if (string.IsNullOrWhiteSpace(connectId) || string.IsNullOrEmpty(connectPw))
                 {
@@ -1529,7 +1700,7 @@ namespace GateHelper
                         "계정 미설정",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Warning);
-                    return;
+                    return false;
                 }
 
                 StartRdpDetect(targetServer);
@@ -1542,11 +1713,13 @@ namespace GateHelper
                 {
                     ToastNotification.Show("자동 로그인 진행 중 시간 초과 또는 오류가 발생했습니다.\n로그 창을 확인해 주세요.", "로그인 실패", ToastIcon.Warning, 4000);
                 }
+                return success;
             }
             catch (Exception ex)
             {
                 LogException(ex, Level.Error);
                 MessageBox.Show($"접속 중 오류가 발생했습니다.\n{ex.Message}", "오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return false;
             }
         }
 
