@@ -151,6 +151,7 @@ namespace GateHelper
             ApplyManageAccountsButtonTheme(true);
 
             _config = configManager.LoadedConfig;
+            ApplyFavoriteButtonTexts();
 
             this.FormClosing += MainUI_FormClosing; // 폼 닫기 이벤트 연결
 
@@ -866,6 +867,13 @@ namespace GateHelper
             }
         }
 
+        private void ApplyFavoriteButtonTexts()
+        {
+            BtnFav1.Text = string.IsNullOrWhiteSpace(_config?.Fav1) ? "FAV1" : _config.Fav1.Trim();
+            BtnFav2.Text = string.IsNullOrWhiteSpace(_config?.Fav2) ? "FAV2" : _config.Fav2.Trim();
+            BtnFav3.Text = string.IsNullOrWhiteSpace(_config?.Fav3) ? "FAV3" : _config.Fav3.Trim();
+        }
+
         private void BtnReConfig1_Click(object sender, EventArgs e)
         {
             LogMessage("BtnConfig1 Click", Level.Info);
@@ -873,14 +881,13 @@ namespace GateHelper
             {
                 configManager.ReloadConfig();
                 _config = configManager.LoadedConfig;
+            ApplyFavoriteButtonTexts();
                 Util_Option.ResetUnlockCooldown(); // 설정 재로드 시 5분 쿨다운 즉시 해제
 
                 if (_config != null)
                 {
-                    // 즐겨찾기 버튼 텍스트 설정
-                    BtnFav1.Text = string.IsNullOrEmpty(_config.Fav1) ? "Fav1" : _config.Fav1;
-                    BtnFav2.Text = string.IsNullOrEmpty(_config.Fav2) ? "Fav2" : _config.Fav2;
-                    BtnFav3.Text = string.IsNullOrEmpty(_config.Fav3) ? "Fav3" : _config.Fav3;
+                    // 즐겨찾기 버튼 텍스트 설정 (공백/미설정 시 기본값 FAV1~3)
+                    ApplyFavoriteButtonTexts();
 
                     // 기존 settings.config 프리셋이 있으면 통합 저장소로 1회 자동 이관
                     ServerCredentialManager.MigrateFromLegacyConfigIfNeeded(_config);
@@ -1308,6 +1315,17 @@ namespace GateHelper
             OlvServerList.OwnerDraw = true;
             _dotKeyRenderer = new DotKeyRenderer();
 
+            // [종료 크래시 방지] ObjectListView 내부 ToolTipControl이 종료 시 비-트루타입 시스템 폰트를 읽어
+            // Font.FromHfont(ArgumentException) → ListView.Clear(NullReferenceException)로 연쇄 크래시되는 현상 차단
+            if (_olvRegularFont == null) _olvRegularFont = new Font("맑은 고딕", 9.0f, FontStyle.Regular);
+            if (_olvBoldFont == null) _olvBoldFont = new Font("맑은 고딕", 9.0f, FontStyle.Bold);
+            try
+            {
+                OlvServerList.CellToolTip.Font = _olvRegularFont;
+                OlvServerList.HeaderToolTip.Font = _olvRegularFont;
+            }
+            catch { }
+
             this.IsFavorite.IsVisible = false;
 
             // [전용 계정] 기존 Use 열을 열쇠(Key) 열로 표시 (UDP 관련 기능 코드는 삭제하지 않고 보존)
@@ -1394,8 +1412,6 @@ namespace GateHelper
 
         private void MainUI_FormClosing(object sender, FormClosingEventArgs e)
         {
-            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= SystemEvents_DisplaySettingsChanged;
-
             // 1. 사용자에게 종료 여부 확인
             DialogResult result = MessageBox.Show(this,
                 "Are you sure you want to exit?",
@@ -1411,6 +1427,8 @@ namespace GateHelper
                 return;
             }
 
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= SystemEvents_DisplaySettingsChanged;
+
             DashboardManager.OnAppClosing();
             Util_Rdp.SendExitMessage(_config); // 프로그램 종료 시 메시지 송신
             _themeMenu?.Dispose();
@@ -1425,8 +1443,7 @@ namespace GateHelper
             _quickConnectTwoLineOverlay?.Dispose();
             _quickSearchDropdown?.Dispose();
             _shortcutManager?.Dispose();
-            _olvBoldFont?.Dispose();
-            _olvRegularFont?.Dispose();
+            // _olvBoldFont / _olvRegularFont는 OlvServerList가 완전히 Dispose된 뒤 DisposeDeferredFonts()에서 해제
             Util_Rdp.StopBroadcastReceiveLoop(); // RDP 수신 루프 종료
             AiTrend.AiTrendService.CancelAllPreloads(); // AI 트렌드 백그라운드 프리로딩 즉시 취소 및 정리
 
@@ -1439,6 +1456,14 @@ namespace GateHelper
             LogMessage("프로그램 종료", Level.Info);
 
             // Environment.Exit(0);
+        }
+
+        private void DisposeDeferredFonts()
+        {
+            _olvBoldFont?.Dispose();
+            _olvBoldFont = null;
+            _olvRegularFont?.Dispose();
+            _olvRegularFont = null;
         }
 
 

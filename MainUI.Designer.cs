@@ -20,6 +20,10 @@ namespace GateHelper
                 components.Dispose();
             }
             base.Dispose(disposing);
+            if (disposing)
+            {
+                DisposeDeferredFonts();
+            }
         }
 
         #region Windows Form 디자이너에서 생성한 코드
@@ -353,7 +357,7 @@ namespace GateHelper
             this.BtnFav1.NoAccentTextColor = System.Drawing.Color.Empty;
             this.BtnFav1.Size = new System.Drawing.Size(100, 40);
             this.BtnFav1.TabIndex = 14;
-            this.BtnFav1.Text = "Favorite1";
+            this.BtnFav1.Text = "FAV1";
             this.BtnFav1.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
             this.BtnFav1.UseAccentColor = false;
             this.BtnFav1.UseVisualStyleBackColor = true;
@@ -374,7 +378,7 @@ namespace GateHelper
             this.BtnFav2.NoAccentTextColor = System.Drawing.Color.Empty;
             this.BtnFav2.Size = new System.Drawing.Size(100, 40);
             this.BtnFav2.TabIndex = 15;
-            this.BtnFav2.Text = "Favorite2";
+            this.BtnFav2.Text = "FAV2";
             this.BtnFav2.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
             this.BtnFav2.UseAccentColor = false;
             this.BtnFav2.UseVisualStyleBackColor = true;
@@ -395,7 +399,7 @@ namespace GateHelper
             this.BtnFav3.NoAccentTextColor = System.Drawing.Color.Empty;
             this.BtnFav3.Size = new System.Drawing.Size(100, 40);
             this.BtnFav3.TabIndex = 16;
-            this.BtnFav3.Text = "Favorite3";
+            this.BtnFav3.Text = "FAV3";
             this.BtnFav3.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
             this.BtnFav3.UseAccentColor = false;
             this.BtnFav3.UseVisualStyleBackColor = true;

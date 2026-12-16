@@ -120,3 +120,10 @@
 - **증상**: `MaterialTextBox2`의 `KeyDown`에서 1차 `Enter` 처리 후 `TxtQuickSearch.Focus()`를 호출하면, 포커스가 내부 `TextBox`에서 외부 `MaterialTextBox2` 래퍼로 이동해 2차 `Enter` 시 `KeyDown` 이벤트가 호출되지 않음.
 - **원인**: `MaterialSkin.2`의 `MaterialTextBox2`는 `Control.Focus()`를 오버라이드하지 않고, `KeyDown` 이벤트는 내부 자식 `TextBox`에 바인딩되어 있음.
 - **해결 공식**: `MaterialTextBox2`에 프로그래밍 방식으로 포커스를 줄 때는 `tb.Focus()` 대신 `tb.Controls.OfType<TextBox>().FirstOrDefault()?.Focus()`로 내부 `TextBox` 자식에 직접 포커스를 부여할 것.
+
+---
+
+### 16. `ObjectListView` 종료 시 `ToolTipControl.get_Font()` 트루타입 글꼴 예외 및 `ListView.Clear()` 연쇄 `NullReferenceException`
+- **증상**: 프로그램 종료(`MainUI_FormClosing` → `Dispose`) 시 `ArgumentException: 트루타입 글꼴만 지원됩니다.` (`BrightIdeasSoftware.ToolTipControl.get_Font` ← `ObjectListView.HandleDestroy`)가 발생하고, 직후 `ListViewNativeItemCollection.Clear()`에서 `NullReferenceException`이 연쇄 발생함.
+- **원인**: (1) `FormClosing`에서 `ObjectListView`가 아직 파괴되기 전에 행/툴팁에 바인딩된 `_olvRegularFont`/`_olvBoldFont`를 조기 `Dispose()`했고, (2) `ObjectListView.CellToolTip.Font`가 명시되지 않으면 종료 시 `ToolTipControl.PushSettings()`가 시스템 기본 비트맵 폰트 핸들에서 `Font.FromHfont()`를 호출해 실패함.
+- **해결 공식**: `Form.Load`에서 `olv.CellToolTip.Font`와 `HeaderToolTip.Font`에 TrueType 폰트(`맑은 고딕`)를 명시 할당하고, 커스텀 행 폰트(`_olvRegularFont`/`_olvBoldFont`)는 반드시 `Dispose(bool disposing)` 내부의 **`base.Dispose(disposing)` 이후**에 해제할 것.
