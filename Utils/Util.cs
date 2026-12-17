@@ -200,14 +200,12 @@ namespace GateHelper
             string metaNotesPath = GetMetaPath("ReleaseNotes.txt");
             string content =
 @"
-v2.6.5 / 26.12.15 / Test Version
+v2.6.6 / 26.12.16 / Test Version
 - leejh7830@lgespartner.com
 - 비영리 목적으로 제작한 유틸리티입니다.
 
 
 [ 신규 사항 ] 진행중 : 
-1. 신규 / 오류(알람) UI 창
-5. 신규 / Error,Critical 로그 카운트
 6. 신규 / 전체 서버를 리스트에 저장하는 기능
 7. 신규 / 마우스 감지 및 일정 시간(사용자 비활성) 후 자동 마우스 움직임 기능 추가
 8. 신규 / 레이아웃 폼 생성, 설비 레이아웃 클릭 시 바로 해당 AP로 이동
@@ -280,11 +278,12 @@ v2.5.3 / 26.10.19 신규 - GateHelper Analytics & System Dashboard (_meta/dashbo
 v2.5.5 / 26.10.25 밸런스&안정화 - Core Front 전술 스킬 5종 재편
 
 v2.6.0 / 26.12.07 개선 - SandBox 분리
-v2.6.1 / 26.12.08 신규 - 통합계정관리 기능 추가 (기본 프리셋 A/B 및 서버별 전용 ID/PW 암호화 통합 관리, ListView Key 열·우클릭 설정 및 자동 우선 접속) - 테스트필요
+v2.6.1 / 26.12.08 신규 - 통합계정관리 기능 추가 (기본 프리셋 A/B 및 서버별 전용 ID/PW 암호화 통합 관리, ListView Key 열·우클릭 설정 및 자동 우선 접속)
 v2.6.2 / 26.12.12 신규 - 7종 테마 팔레트 추가 (Dark/Nord/Forest/Amber · Light/Retro/Sage), 테마 자동 저장 및 대시보드·워크로그·하단 아이콘 실시간 색상 연동
 v2.6.3 / 26.12.13 개선 - 도트 UI 확장 / 서버 매핑 UI/UX / 탭 셀렉터 UI 개선
 v2.6.4 / 26.12.14 개선 - Detect 경과 시간·3회 실패 5분 쿨다운 / 드롭다운 자동 확장 / 긴 서버명 버튼 2줄 표시 / 테마 가독성 보완
 v2.6.5 / 26.12.15 개선 - 종료 시 ListView 예외 수정 / 서브폼 메모리 정리 / FAV 기본 텍스트 보완
+v2.6.6 / 26.12.16 개선 - 처음 사용자용 툴팁 추가 / 파일버전 및 관리자앱명 수정
         
 ";
             try

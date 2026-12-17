@@ -501,18 +501,6 @@ namespace GateHelper
         public static string FormatPopupStatusText(bool isPopupEnabled, int successCount, DateTime? lastUnlockUtc, DateTime nowUtc)
         {
             string state = isPopupEnabled ? "ON" : "OFF";
-            if (successCount > 0 && lastUnlockUtc.HasValue)
-            {
-                TimeSpan elapsed = nowUtc - lastUnlockUtc.Value;
-                if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
-
-                string elapsedStr = elapsed.TotalHours >= 1.0
-                    ? $"{(int)elapsed.TotalHours}:{elapsed.Minutes:D2}:{elapsed.Seconds:D2}"
-                    : $"{elapsed.Minutes:D2}:{elapsed.Seconds:D2}";
-
-                return $"Detect {state} ({successCount}, {elapsedStr})";
-            }
-
             return $"Detect {state} ({successCount})";
         }
 

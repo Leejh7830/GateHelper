@@ -67,10 +67,28 @@ namespace GateHelper
                 long tRowFind = perf?.MarkStart() ?? 0;
 
                 // 스크롤하며 모든 표시 영역 탐색 (가상화/지연 로드 대응)
+                // PERF 옵션 ON일 때만 개선된 접속 로직(JS 1회 탐색·동적 Alert 대기·100ms 폴링)을 시험 적용하고,
+                // PERF 옵션 OFF일 때는 기존 안정화 로직을 100% 그대로 실행합니다.
+                bool useFastPath = ConnectionProfiler.Enabled;
                 long lastHeight = -1;
                 for (int attempt = 0; attempt < 20; attempt++) // 최대 시도 제한
                 {
-                    // 현재 표시된 tbody/행에서 서버명 검색, rdp 버튼 클릭
+                    // 1) [PERF ON 전용] JS 1회 호출로 현재 DOM에서 대상 행의 RDP <a> 요소 즉시 탐색
+                    if (useFastPath)
+                    {
+                        IWebElement fastLink = TryFindRdpLinkFast(driver, serverName, out int fastTbodyIndex);
+                        if (fastLink != null)
+                        {
+                            perf?.RecordStep("RowFind", tRowFind, $"scroll={attempt},tbody={fastTbodyIndex},fast=Y");
+                            if (ClickRdpAndFinishConnect(driver, fastLink, wait, mainHandle, serverName, GateID, GatePW, listView, isDuplicateCheck, perf, useFastPath: true, out bool abortSearch))
+                            {
+                                return true;
+                            }
+                            if (abortSearch) return false;
+                        }
+                    }
+
+                    // 2) 기존 안정화 Selenium XPath 순회 (PERF OFF 기본 경로 / PERF ON 미탐지 시 폴백)
                     int tbodyIndex = 1;
                     while (true)
                     {
@@ -104,105 +122,13 @@ namespace GateHelper
                                 continue;
                             }
 
-                            perf?.RecordStep("RowFind", tRowFind, $"scroll={attempt},tbody={tbodyIndex}");
-
-                            // --- 클릭 전 현재 열려있는 모든 탭/창 목록 캡처 ---
-                            var oldHandles = driver.WindowHandles;
-                            long tClick = perf?.MarkStart() ?? 0;
-
-                            // 버튼을 뷰포트로 스크롤 및 클릭 가능 대기
-                            try { ((IJavaScriptExecutor)driver).ExecuteScript("arguments[0].scrollIntoView(true);", aElement); } catch { }
-
-                            bool usedJsClick = false;
-                            try
+                            perf?.RecordStep("RowFind", tRowFind, $"scroll={attempt},tbody={tbodyIndex},fast=N");
+                            if (ClickRdpAndFinishConnect(driver, aElement, wait, mainHandle, serverName, GateID, GatePW, listView, isDuplicateCheck, perf, useFastPath, out bool abortSearch))
                             {
-                                wait.Until(ExpectedConditions.ElementToBeClickable(aElement));
-                                aElement.Click();
+                                foundAndConnected = true;
+                                break;
                             }
-                            catch (WebDriverException)
-                            {
-                                try
-                                {
-                                    usedJsClick = true;
-                                    ((IJavaScriptExecutor)driver).ExecuteScript("arguments[0].click();", aElement);
-                                }
-                                catch (Exception ex)
-                                {
-                                    LogException(ex, Level.Error);
-                                    continue;
-                                }
-                            }
-
-                            Thread.Sleep(1000); // Alert 대기 시간
-
-                            bool alertSeen = false;
-                            try
-                            {
-                                var alert = driver.SwitchTo().Alert();
-                                alert.Accept();
-                                alertSeen = true;
-                            }
-                            catch (NoAlertPresentException)
-                            {
-                                SafeSendKeys(driver, mainHandle, "{TAB}");
-                                SafeSendKeys(driver, mainHandle, " ");
-                            }
-                            perf?.RecordStep("RdpClick", tClick, $"sleep=1000,alert={(alertSeen ? "Y" : "N")},js={(usedJsClick ? "Y" : "N")}");
-
-                            // 💡 기존의 단순 개수(Count) 비교 로직에서 '새로운 핸들' 식별 로직으로 변경 (공지사항 팝업 등 간섭 방지)
-                            string popupHandle = "";
-                            long tPopup = perf?.MarkStart() ?? 0;
-                            int popupPolls = 0;
-                            try
-                            {
-                                var handleWait = new WebDriverWait(driver, TimeSpan.FromSeconds(10));
-                                handleWait.Until(d => {
-                                    popupPolls++;
-                                    var newHandles = d.WindowHandles;
-                                    foreach(var h in newHandles) {
-                                        if (!oldHandles.Contains(h)) {
-                                            popupHandle = h;
-                                            return true;
-                                        }
-                                    }
-                                    return false;
-                                });
-                                perf?.RecordStep("PopupWait", tPopup, $"polls={popupPolls}");
-                                LogMessage($"새로운 팝업 감지 완료 (popupHandle: {popupHandle})", Level.Info);
-                            }
-                            catch (WebDriverTimeoutException)
-                            {
-                                perf?.RecordStep("PopupWait", tPopup, $"timeout,polls={popupPolls}");
-                                LogMessage("10초 동안 대기했으나 새 팝업창이 생성되지 않았습니다.", Level.Error);
-                                return false; // 창이 안 떴으므로 중단
-                            }
-
-                            if (!string.IsNullOrEmpty(popupHandle))
-                            {
-                                driver.SwitchTo().Window(popupHandle);
-                                LogMessage("서버 접속 팝업으로 포커스 이동 완료", Level.Info);
-
-                                // 포커스 이동 성공 시에만 로그인 정보 입력 시도
-                                long tCred = perf?.MarkStart() ?? 0;
-                                EnterCredentials(driver, popupHandle, GateID, GatePW);
-                                perf?.RecordStep("CredInput", tCred);
-                            }
-                            else
-                            {
-                                LogMessage("서버 접속 팝업을 찾을 수 없습니다.", Level.Error);
-                                return false; 
-                            }
-
-                            if (!Util.SwitchToMainHandle(driver, mainHandle)) return false; // MainHandle 없음
-
-                            LogMessage("접속 완료, 접속 후 MainHandle: " + mainHandle, Level.Info);
-
-                            // 접속 이력 추가
-                            Util_ServerList.AddServerToListView(listView, serverName, DateTime.Now, isDuplicateCheck);
-                            Util_ServerList.SaveServerDataToFile(listView);
-
-                            foundAndConnected = true;
-                            break;
+                            if (abortSearch) return false;
                         }
 
                         if (foundAndConnected) break;
@@ -254,6 +180,242 @@ namespace GateHelper
             }
         }
 
+        private static IWebElement TryFindRdpLinkFast(IWebDriver driver, string serverName, out int tbodyIndex)
+        {
+            tbodyIndex = 0;
+            if (!(driver is IJavaScriptExecutor js) || string.IsNullOrEmpty(serverName)) return null;
+
+            try
+            {
+                const string script = @"
+var tbl = document.getElementById('seltable');
+if (!tbl) return null;
+var target = (arguments[0] || '').trim();
+var tbodies = tbl.querySelectorAll('tbody');
+for (var b = 0; b < tbodies.length; b++) {
+    var rows = tbodies[b].querySelectorAll('tr');
+    for (var r = 0; r < rows.length; r++) {
+        var tds = rows[r].querySelectorAll('td');
+        var matched = false;
+        for (var c = 0; c < tds.length; c++) {
+            var txt = (tds[c].innerText || tds[c].textContent || '').trim();
+            if (txt === target) { matched = true; break; }
+        }
+        if (!matched) continue;
+        var link = rows[r].querySelector(""td span[id*='rdp'] a"");
+        if (link) return [link, b + 1];
+    }
+}
+return null;";
+
+                var res = js.ExecuteScript(script, serverName) as System.Collections.ObjectModel.ReadOnlyCollection<object>;
+                if (res != null && res.Count >= 2 && res[0] is IWebElement el)
+                {
+                    tbodyIndex = Convert.ToInt32(res[1]);
+                    return el;
+                }
+            }
+            catch
+            {
+                // JS 탐색 실패 시 호출부에서 기존 Selenium XPath 순회로 자동 폴백
+            }
+
+            return null;
+        }
+
+        private static bool ClickRdpAndFinishConnect(
+            IWebDriver driver,
+            IWebElement aElement,
+            WebDriverWait defaultWait,
+            string mainHandle,
+            string serverName,
+            string GateID,
+            string GatePW,
+            ObjectListView listView,
+            bool isDuplicateCheck,
+            ConnectionProfiler.PerfSession perf,
+            bool useFastPath,
+            out bool abortSearch)
+        {
+            abortSearch = false;
+
+            // --- 클릭 전 현재 열려있는 모든 탭/창 목록 캡처 ---
+            var oldHandles = driver.WindowHandles;
+            long tClick = perf?.MarkStart() ?? 0;
+
+            // 버튼을 뷰포트로 스크롤 (PERF ON 시에만 중앙 정렬 적용, OFF 시 기존 scrollIntoView(true) 유지)
+            string scrollScript = useFastPath
+                ? "arguments[0].scrollIntoView({block: 'center', inline: 'nearest'});"
+                : "arguments[0].scrollIntoView(true);";
+            try { ((IJavaScriptExecutor)driver).ExecuteScript(scrollScript, aElement); } catch { }
+
+            bool usedJsClick = false;
+            try
+            {
+                if (useFastPath)
+                {
+                    var clickWait = new WebDriverWait(driver, TimeSpan.FromMilliseconds(2500))
+                    {
+                        PollingInterval = TimeSpan.FromMilliseconds(100)
+                    };
+                    clickWait.Until(ExpectedConditions.ElementToBeClickable(aElement));
+                }
+                else
+                {
+                    defaultWait.Until(ExpectedConditions.ElementToBeClickable(aElement));
+                }
+                aElement.Click();
+            }
+            catch (WebDriverException)
+            {
+                try
+                {
+                    usedJsClick = true;
+                    ((IJavaScriptExecutor)driver).ExecuteScript("arguments[0].click();", aElement);
+                }
+                catch (Exception ex)
+                {
+                    LogException(ex, Level.Error);
+                    return false;
+                }
+            }
+
+            bool alertSeen = false;
+            if (useFastPath)
+            {
+                // [PERF ON 전용: 동적 Alert/팝업 인터락] 최대 2초까지 50ms 간격 감시
+                bool popupAlreadyOpened = false;
+                IAlert foundAlert = null;
+                try
+                {
+                    var alertWait = new WebDriverWait(driver, TimeSpan.FromSeconds(2))
+                    {
+                        PollingInterval = TimeSpan.FromMilliseconds(50)
+                    };
+                    alertWait.Until(d =>
+                    {
+                        try
+                        {
+                            foundAlert = d.SwitchTo().Alert();
+                            return foundAlert != null;
+                        }
+                        catch (NoAlertPresentException)
+                        {
+                            try
+                            {
+                                if (d.WindowHandles.Count > oldHandles.Count)
+                                {
+                                    popupAlreadyOpened = true;
+                                    return true;
+                                }
+                            }
+                            catch { }
+                            return false;
+                        }
+                    });
+
+                    if (foundAlert != null)
+                    {
+                        foundAlert.Accept();
+                        alertSeen = true;
+                    }
+                }
+                catch (WebDriverTimeoutException)
+                {
+                    if (!popupAlreadyOpened)
+                    {
+                        SafeSendKeys(driver, mainHandle, "{TAB}");
+                        SafeSendKeys(driver, mainHandle, " ");
+                    }
+                }
+                perf?.RecordStep("RdpClick", tClick, $"alert={(alertSeen ? "Y" : "N")},js={(usedJsClick ? "Y" : "N")},fast=Y");
+            }
+            else
+            {
+                // [기본 안정화 경로] 기존 Thread.Sleep(1000) + Alert/SendKeys 그대로 유지
+                Thread.Sleep(1000);
+                try
+                {
+                    var alert = driver.SwitchTo().Alert();
+                    alert.Accept();
+                    alertSeen = true;
+                }
+                catch (NoAlertPresentException)
+                {
+                    SafeSendKeys(driver, mainHandle, "{TAB}");
+                    SafeSendKeys(driver, mainHandle, " ");
+                }
+                perf?.RecordStep("RdpClick", tClick, $"sleep=1000,alert={(alertSeen ? "Y" : "N")},js={(usedJsClick ? "Y" : "N")}");
+            }
+
+            // 새 팝업 핸들 대기 (최대 10초 유지, PERF ON 시에만 폴링 100ms 적용)
+            string popupHandle = "";
+            long tPopup = perf?.MarkStart() ?? 0;
+            int popupPolls = 0;
+            try
+            {
+                var handleWait = new WebDriverWait(driver, TimeSpan.FromSeconds(10));
+                if (useFastPath)
+                {
+                    handleWait.PollingInterval = TimeSpan.FromMilliseconds(100);
+                }
+                handleWait.Until(d =>
+                {
+                    popupPolls++;
+                    var newHandles = d.WindowHandles;
+                    foreach (var h in newHandles)
+                    {
+                        if (!oldHandles.Contains(h))
+                        {
+                            popupHandle = h;
+                            return true;
+                        }
+                    }
+                    return false;
+                });
+                perf?.RecordStep("PopupWait", tPopup, $"polls={popupPolls}");
+                LogMessage($"새로운 팝업 감지 완료 (popupHandle: {popupHandle})", Level.Info);
+            }
+            catch (WebDriverTimeoutException)
+            {
+                perf?.RecordStep("PopupWait", tPopup, $"timeout,polls={popupPolls}");
+                LogMessage("10초 동안 대기했으나 새 팝업창이 생성되지 않았습니다.", Level.Error);
+                abortSearch = true;
+                return false;
+            }
+
+            if (!string.IsNullOrEmpty(popupHandle))
+            {
+                driver.SwitchTo().Window(popupHandle);
+                LogMessage("서버 접속 팝업으로 포커스 이동 완료", Level.Info);
+
+                // 포커스 이동 성공 시에만 로그인 정보 입력 시도
+                long tCred = perf?.MarkStart() ?? 0;
+                EnterCredentials(driver, popupHandle, GateID, GatePW, useFastPath);
+                perf?.RecordStep("CredInput", tCred);
+            }
+            else
+            {
+                LogMessage("서버 접속 팝업을 찾을 수 없습니다.", Level.Error);
+                abortSearch = true;
+                return false;
+            }
+
+            if (!Util.SwitchToMainHandle(driver, mainHandle))
+            {
+                abortSearch = true;
+                return false; // MainHandle 없음
+            }
+
+            LogMessage("접속 완료, 접속 후 MainHandle: " + mainHandle, Level.Info);
+
+            // 접속 이력 추가
+            Util_ServerList.AddServerToListView(listView, serverName, DateTime.Now, isDuplicateCheck);
+            Util_ServerList.SaveServerDataToFile(listView);
+
+            return true;
+        }
+
         private static void SafeSendKeys(IWebDriver driver, string handle, string keys)
         {
             Util.SwitchToMainHandle(driver, handle);
@@ -261,13 +423,17 @@ namespace GateHelper
             SendKeys.SendWait(keys);
         }
 
-        private static void EnterCredentials(IWebDriver driver, string popupHandle, string id, string pw)
+        private static void EnterCredentials(IWebDriver driver, string popupHandle, string id, string pw, bool useFastPath = false)
         {
             try
             {
                 driver.SwitchTo().Window(popupHandle);
 
                 WebDriverWait wait = new WebDriverWait(driver, TimeSpan.FromSeconds(10));
+                if (useFastPath)
+                {
+                    wait.PollingInterval = TimeSpan.FromMilliseconds(100);
+                }
                 var idInput = wait.Until(ExpectedConditions.ElementIsVisible(By.XPath("//*[@id='userid']")));
                 idInput.SendKeys(id);
 

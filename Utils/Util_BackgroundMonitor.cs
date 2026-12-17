@@ -114,7 +114,7 @@ namespace GateHelper
                                 if (handle != mainHandle && !_ignoredHandles.Contains(handle))
                                 {
                                     driver.SwitchTo().Window(handle);
-                                    string currentUrl = driver.Url.ToLower();
+                                    string currentUrl = (driver.Url ?? string.Empty).ToLower();
 
                                     if (!string.IsNullOrEmpty(_targetKeyword) && currentUrl.Contains(_targetKeyword.ToLower()))
                                     {

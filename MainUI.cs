@@ -1002,6 +1002,45 @@ namespace GateHelper
             OpenLogFile();
         }
 
+        private bool CheckServerExistsOnWebSafe(IWebDriver driver, string targetServer, out int rowCount)
+        {
+            rowCount = 0;
+            if (driver == null || string.IsNullOrWhiteSpace(targetServer)) return false;
+
+            try
+            {
+                if (driver is IJavaScriptExecutor js)
+                {
+                    const string script = @"
+var tbl = document.getElementById('seltable');
+if (!tbl) return [-1, 0];
+var cells = tbl.querySelectorAll('tbody td:nth-child(4)');
+var target = (arguments[0] || '').trim().toLowerCase();
+for (var i = 0; i < cells.length; i++) {
+    var txt = (cells[i].innerText || cells[i].textContent || '').trim().toLowerCase();
+    if (txt === target) return [1, cells.length];
+}
+return [0, cells.length];";
+
+                    var raw = js.ExecuteScript(script, targetServer) as System.Collections.ObjectModel.ReadOnlyCollection<object>;
+                    if (raw != null && raw.Count >= 2)
+                    {
+                        int status = Convert.ToInt32(raw[0]);
+                        rowCount = Convert.ToInt32(raw[1]);
+                        if (status >= 0) return status == 1;
+                    }
+                }
+            }
+            catch
+            {
+                // JS 실행 실패 시 기존 Selenium 탐색으로 안전 폴백
+            }
+
+            var fallbackList = Util_ServerList.GetServerListFromWebPage(driver);
+            rowCount = fallbackList.Count;
+            return fallbackList.Any(s => string.Equals(s.ServerName, targetServer, StringComparison.OrdinalIgnoreCase));
+        }
+
         /// <summary>
         /// 현재 웹 화면에 서버가 존재하는지 스캔하고, 없으면 검색 후 접속하는 통합 스마트 연결 모듈입니다.
         /// </summary>
@@ -1027,10 +1066,21 @@ namespace GateHelper
             try
             {
                 // 1. 현재 켜진 웹 화면(DOM)에 타겟 서버가 렌더링되어 있는지 비동기 팩트 체크 (UI 렉 방지)
+                // PERF 옵션 ON일 때만 개선된 JS 1회 탐색 적용, OFF일 때는 기존 안정화 로직 그대로 수행
                 long tScan = perf?.MarkStart() ?? 0;
-                var serverList = await Task.Run(() => Util_ServerList.GetServerListFromWebPage(_driver));
-                bool existsOnWeb = serverList.Any(s => string.Equals(s.ServerName, targetServer, StringComparison.OrdinalIgnoreCase));
-                perf?.RecordStep("DomScan", tScan, $"rows={serverList.Count},hit={(existsOnWeb ? "Y" : "N")}");
+                int scannedRows = 0;
+                bool existsOnWeb;
+                if (ConnectionProfiler.Enabled)
+                {
+                    existsOnWeb = await Task.Run(() => CheckServerExistsOnWebSafe(_driver, targetServer, out scannedRows));
+                }
+                else
+                {
+                    var serverList = await Task.Run(() => Util_ServerList.GetServerListFromWebPage(_driver));
+                    scannedRows = serverList.Count;
+                    existsOnWeb = serverList.Any(s => string.Equals(s.ServerName, targetServer, StringComparison.OrdinalIgnoreCase));
+                }
+                perf?.RecordStep("DomScan", tScan, $"rows={scannedRows},hit={(existsOnWeb ? "Y" : "N")}");
 
                 if (existsOnWeb)
                 {
@@ -1048,10 +1098,14 @@ namespace GateHelper
 
                     try
                     {
-                        // 검색 결과가 렌더링될 때까지 최대 10초 비동기 대기
+                        // 검색 결과가 렌더링될 때까지 최대 10초 비동기 대기 (PERF 옵션 ON 시에만 폴링 150ms 적용)
                         await Task.Run(() =>
                         {
                             WebDriverWait wait = new WebDriverWait(_driver, TimeSpan.FromSeconds(10));
+                            if (ConnectionProfiler.Enabled)
+                            {
+                                wait.PollingInterval = TimeSpan.FromMilliseconds(150);
+                            }
                             wait.Until(driver =>
                             {
                                 searchPolls++;
