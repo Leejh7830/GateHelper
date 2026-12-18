@@ -611,8 +611,8 @@ namespace GateHelper
 
         public RdpBannerSettingsForm(string colorKey, string sizeKey, int opacityPercent, bool isDarkMode)
         {
-            SelectedColor = string.IsNullOrWhiteSpace(colorKey) ? "Cyan" : colorKey;
-            SelectedSize = string.IsNullOrWhiteSpace(sizeKey) ? "Medium" : sizeKey;
+            SelectedColor = NormalizeColorKey(colorKey);
+            SelectedSize = NormalizeSizeKey(sizeKey);
             SelectedOpacity = Math.Max(40, Math.Min(100, opacityPercent <= 0 ? 80 : opacityPercent));
 
             Color bg = isDarkMode ? Color.FromArgb(38, 42, 49) : Color.FromArgb(248, 250, 252);
@@ -769,6 +769,34 @@ namespace GateHelper
             this.CancelButton = btnCancel;
 
             RefreshSelectionVisuals();
+        }
+
+        private static string NormalizeColorKey(string key)
+        {
+            switch (key)
+            {
+                case "Cyan":
+                case "Emerald":
+                case "Amber":
+                case "Rose":
+                case "Violet":
+                    return key;
+                default:
+                    return "Cyan";
+            }
+        }
+
+        private static string NormalizeSizeKey(string key)
+        {
+            switch (key)
+            {
+                case "Small":
+                case "Medium":
+                case "Large":
+                    return key;
+                default:
+                    return "Medium";
+            }
         }
 
         private void RefreshSelectionVisuals()
