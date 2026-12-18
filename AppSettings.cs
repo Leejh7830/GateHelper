@@ -23,6 +23,12 @@ namespace GateHelper
         [Newtonsoft.Json.JsonIgnore]
         public bool EnablePerfProfiling { get; set; }
 
+        // RDP 오버레이 옵션: 활성 RDP 창 상단에 반투명 클릭 통과 서버명 배너 표시
+        public bool ShowRdpServerBanner { get; set; }
+        public string RdpBannerColor { get; set; }
+        public string RdpBannerSize { get; set; }
+        public int RdpBannerOpacity { get; set; }
+
         public AppSettings() // 옵션 변수들
         {
             RemoveDuplicates = true;
@@ -36,6 +42,10 @@ namespace GateHelper
             GeminiApiKey = "";
             AutoPreloadAiTrend = false;
             EnablePerfProfiling = false;
+            ShowRdpServerBanner = false;
+            RdpBannerColor = "Cyan";
+            RdpBannerSize = "Medium";
+            RdpBannerOpacity = 80;
         }
     }
 }

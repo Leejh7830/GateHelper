@@ -453,7 +453,7 @@ namespace GateHelper
         #endregion
 
         // 팝업 감지 상태 라벨 업데이트
-        public static void UpdatePopupStatus(Label popupStatusLabel, bool isPopupEnabled, int successCount)
+        public static void UpdatePopupStatus(Label popupStatusLabel, bool isPopupEnabled, int successCount, bool isDriverReady = true)
         {
             if (popupStatusLabel == null) return;
 
@@ -470,23 +470,26 @@ namespace GateHelper
             // 2. UI 업데이트 (기존 로직)
             if (popupStatusLabel.InvokeRequired)
             {
-                popupStatusLabel.Invoke(new Action(() => UpdatePopupStatus(popupStatusLabel, isPopupEnabled, successCount)));
+                popupStatusLabel.Invoke(new Action(() => UpdatePopupStatus(popupStatusLabel, isPopupEnabled, successCount, isDriverReady)));
                 return;
             }
 
             DateTime nowUtc = DateTime.UtcNow;
             TimeSpan pauseRemaining = TimeSpan.Zero;
-            bool isPaused = isPopupEnabled && IsUnlockPaused(nowUtc, out pauseRemaining);
+            bool isWaitingDriver = isPopupEnabled && !isDriverReady;
+            bool isPaused = isPopupEnabled && isDriverReady && IsUnlockPaused(nowUtc, out pauseRemaining);
 
-            string nextText = isPaused
-                ? FormatPausedStatusText(successCount, pauseRemaining)
-                : FormatPopupStatusText(isPopupEnabled, successCount, _lastLockHandledUtc, nowUtc);
+            string nextText = isWaitingDriver
+                ? $"Detect WAIT ({successCount})"
+                : (isPaused
+                    ? FormatPausedStatusText(successCount, pauseRemaining)
+                    : FormatPopupStatusText(isPopupEnabled, successCount, _lastLockHandledUtc, nowUtc));
 
             if (!string.Equals(popupStatusLabel.Text, nextText, StringComparison.Ordinal))
             {
                 popupStatusLabel.Text = nextText;
             }
-            popupStatusLabel.BackColor = isPaused
+            popupStatusLabel.BackColor = (isWaitingDriver || isPaused)
                 ? PopupPauseColor
                 : (isPopupEnabled ? PopupOnColor : PopupOffColor);
             popupStatusLabel.ForeColor = Color.White;

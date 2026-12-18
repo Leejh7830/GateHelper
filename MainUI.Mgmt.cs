@@ -451,14 +451,14 @@ namespace GateHelper
 
             if (toolTip_Question1 != null)
             {
-                toolTip_Question1.SetToolTip(TxtQuickSearch, "호기/키워드 입력 시 실시간 필터링 · Enter 선택 후 한 번 더 Enter 시 즉시 접속");
+                toolTip_Question1.SetToolTip(TxtQuickSearch, "키워드 입력 시 실시간 필터링 · Enter 선택 후 한 번 더 Enter 시 즉시 접속");
             }
         }
 
         private void UpdateQuickSearchHint()
         {
             int count = Util.ServerMappingCount;
-            string nextHint = count > 0 ? $"호기/키워드 ({count}건)" : "호기/키워드 입력";
+            string nextHint = count > 0 ? $"키워드 ({count}건)" : "키워드 입력";
             if (!string.Equals(TxtQuickSearch.Hint, nextHint, StringComparison.Ordinal))
             {
                 TxtQuickSearch.Hint = nextHint;

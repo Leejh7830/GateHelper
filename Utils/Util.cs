@@ -200,7 +200,7 @@ namespace GateHelper
             string metaNotesPath = GetMetaPath("ReleaseNotes.txt");
             string content =
 @"
-v2.6.6 / 26.12.16 / Test Version
+v2.6.7 / 26.12.17 / Test Version
 - leejh7830@lgespartner.com
 - 비영리 목적으로 제작한 유틸리티입니다.
 
@@ -284,6 +284,7 @@ v2.6.3 / 26.12.13 개선 - 도트 UI 확장 / 서버 매핑 UI/UX / 탭 셀렉�
 v2.6.4 / 26.12.14 개선 - Detect 경과 시간·3회 실패 5분 쿨다운 / 드롭다운 자동 확장 / 긴 서버명 버튼 2줄 표시 / 테마 가독성 보완
 v2.6.5 / 26.12.15 개선 - 종료 시 ListView 예외 수정 / 서브폼 메모리 정리 / FAV 기본 텍스트 보완
 v2.6.6 / 26.12.16 개선 - 처음 사용자용 툴팁 추가 / 파일버전 및 관리자앱명 수정
+v2.6.7 / 26.12.17 신규 - RDP 상단 서버명 배너 옵션 추가 / FAV 스마트 접속·2줄 표시 / Detect 대기 상태 표시
         
 ";
             try

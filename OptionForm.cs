@@ -21,6 +21,8 @@ namespace GateHelper
         // UI 보조 요소
         private MaterialLabel _descriptionLabel;
         private Dictionary<Control, string> _descriptions;
+        private static readonly Pen DarkBorderPen = new Pen(Color.FromArgb(110, 130, 155), 2f);
+        private static readonly Pen LightBorderPen = new Pen(Color.FromArgb(120, 135, 155), 2f);
 
         // [세션 한정 숨김 해금] 비활성화된 옵션 컨트롤을 10초 내 5회 클릭 시 현재 실행 세션 동안만 무음 활성화
         private static readonly HashSet<string> _sessionUnlockedControls = new HashSet<string>();
@@ -53,6 +55,13 @@ namespace GateHelper
             };
         }
 
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var pen = IsDarkModeEnabled ? DarkBorderPen : LightBorderPen;
+            e.Graphics.DrawRectangle(pen, 1, 1, this.Width - 2, this.Height - 2);
+        }
+
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             RemoveUnlockMessageFilter();
@@ -77,7 +86,9 @@ namespace GateHelper
                 { BtnOpenMappingConfig, "서버 매핑 마스터 엑셀 설정 파일을 엽니다." },
                 { BtnGeminiApiKey, "Gemini AI API Key를 등록 및 관리합니다." },
                 { CBox_AutoPreloadAiTrend, "시작 시 AI 데일리 브리핑을\n백그라운드에서 미리 분석합니다." },
-                { CBox_EnablePerfProfiling, "접속/로그인 구간별 소요 시간(ms)과 RAM/GDI 핸들을\n민감정보 없이 로그([PERF])에 1줄 요약 기록합니다." }
+                { CBox_EnablePerfProfiling, "접속/로그인 구간별 소요 시간(ms)과 RAM/GDI 핸들을\n민감정보 없이 로그([PERF])에 1줄 요약 기록합니다." },
+                { CBox_ShowRdpServerBanner, "활성화된 원격 데스크톱(RDP) 창 상단에\n클릭 통과 반투명 서버명 배너를 표시합니다." },
+                { BtnRdpBannerSettings, "RDP 서버명 배너의 색상·크기·투명도를\n실시간 미리보기로 설정합니다." }
             };
 
             // 설명 라벨을 동적으로 생성하여 버튼과 SAVE/CANCEL 버튼 사이에 배치
@@ -87,7 +98,7 @@ namespace GateHelper
                 {
                     AutoSize = false,
                     Size = new Size(this.ClientSize.Width - 34, 44),
-                    Location = new Point(17, 438),
+                    Location = new Point(17, 467),
                     Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
                     Font = new Font("Roboto", 11F, FontStyle.Regular), // 폰트조절안됨
                     Text = string.Empty
@@ -168,6 +179,7 @@ namespace GateHelper
                 CBox_ServerClickConnect.Checked = AppSettings.ServerClickConnect;
                 CBox_SaveOption.Checked = AppSettings.SaveOption;
                 CBox_EncryptCredentialsOnStart.Checked = AppSettings.EncryptCredentialsOnStart;
+                CBox_ShowRdpServerBanner.Checked = AppSettings.ShowRdpServerBanner;
 
                 // 기본 비활성화 대상 옵션 초기화 (세션 중 해금된 항목만 활성화 복원, 프로그램 종료 시 초기화)
                 CBox_TestMode.Enabled = _sessionUnlockedControls.Contains(CBox_TestMode.Name);
@@ -206,6 +218,7 @@ namespace GateHelper
                 AppSettings.EncryptCredentialsOnStart = CBox_EncryptCredentialsOnStart.Checked;
                 AppSettings.AutoPreloadAiTrend = CBox_AutoPreloadAiTrend.Enabled && CBox_AutoPreloadAiTrend.Checked;
                 AppSettings.EnablePerfProfiling = CBox_EnablePerfProfiling.Enabled && CBox_EnablePerfProfiling.Checked;
+                AppSettings.ShowRdpServerBanner = CBox_ShowRdpServerBanner.Checked;
             }
 
             this.DialogResult = DialogResult.OK;
@@ -323,6 +336,26 @@ namespace GateHelper
                     }
                 }
                 return false;
+            }
+        }
+
+        // RDP 배너 스타일 설정 다이얼로그 열기 (실시간 미리보기 포함)
+        private void BtnRdpBannerSettings_Click(object sender, EventArgs e)
+        {
+            if (AppSettings == null) return;
+
+            using (var dlg = new RdpBannerSettingsForm(
+                AppSettings.RdpBannerColor,
+                AppSettings.RdpBannerSize,
+                AppSettings.RdpBannerOpacity,
+                IsDarkModeEnabled))
+            {
+                if (dlg.ShowDialog(this) == DialogResult.OK)
+                {
+                    AppSettings.RdpBannerColor = dlg.SelectedColor;
+                    AppSettings.RdpBannerSize = dlg.SelectedSize;
+                    AppSettings.RdpBannerOpacity = dlg.SelectedOpacity;
+                }
             }
         }
 

@@ -44,6 +44,8 @@ namespace GateHelper
             this.CBox_EncryptCredentialsOnStart = new MaterialSkin.Controls.MaterialCheckbox();
             this.CBox_AutoPreloadAiTrend = new MaterialSkin.Controls.MaterialCheckbox();
             this.CBox_EnablePerfProfiling = new MaterialSkin.Controls.MaterialCheckbox();
+            this.CBox_ShowRdpServerBanner = new MaterialSkin.Controls.MaterialCheckbox();
+            this.BtnRdpBannerSettings = new MaterialSkin.Controls.MaterialButton();
             this.SuspendLayout();
             // 
             // CBox_RemoveDuplicate
@@ -135,7 +137,7 @@ namespace GateHelper
             this.materialButton1.DialogResult = System.Windows.Forms.DialogResult.OK;
             this.materialButton1.HighEmphasis = true;
             this.materialButton1.Icon = null;
-            this.materialButton1.Location = new System.Drawing.Point(173, 492);
+            this.materialButton1.Location = new System.Drawing.Point(173, 521);
             this.materialButton1.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.materialButton1.MouseState = MaterialSkin.MouseState.HOVER;
             this.materialButton1.Name = "materialButton1";
@@ -156,7 +158,7 @@ namespace GateHelper
             this.materialButton2.DialogResult = System.Windows.Forms.DialogResult.Cancel;
             this.materialButton2.HighEmphasis = true;
             this.materialButton2.Icon = null;
-            this.materialButton2.Location = new System.Drawing.Point(245, 492);
+            this.materialButton2.Location = new System.Drawing.Point(245, 521);
             this.materialButton2.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.materialButton2.MouseState = MaterialSkin.MouseState.HOVER;
             this.materialButton2.Name = "materialButton2";
@@ -200,7 +202,7 @@ namespace GateHelper
             this.BtnOpenMappingConfig.Depth = 0;
             this.BtnOpenMappingConfig.HighEmphasis = true;
             this.BtnOpenMappingConfig.Icon = null;
-            this.BtnOpenMappingConfig.Location = new System.Drawing.Point(17, 386);
+            this.BtnOpenMappingConfig.Location = new System.Drawing.Point(17, 415);
             this.BtnOpenMappingConfig.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.BtnOpenMappingConfig.MouseState = MaterialSkin.MouseState.HOVER;
             this.BtnOpenMappingConfig.Name = "BtnOpenMappingConfig";
@@ -221,7 +223,7 @@ namespace GateHelper
             this.BtnGeminiApiKey.Depth = 0;
             this.BtnGeminiApiKey.HighEmphasis = true;
             this.BtnGeminiApiKey.Icon = null;
-            this.BtnGeminiApiKey.Location = new System.Drawing.Point(95, 386);
+            this.BtnGeminiApiKey.Location = new System.Drawing.Point(95, 415);
             this.BtnGeminiApiKey.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.BtnGeminiApiKey.MouseState = MaterialSkin.MouseState.HOVER;
             this.BtnGeminiApiKey.Name = "BtnGeminiApiKey";
@@ -299,11 +301,50 @@ namespace GateHelper
             this.CBox_EnablePerfProfiling.Text = "Connection Perf Profiling (PERF)";
             this.CBox_EnablePerfProfiling.UseVisualStyleBackColor = true;
             // 
+            // CBox_ShowRdpServerBanner
+            // 
+            this.CBox_ShowRdpServerBanner.AutoSize = true;
+            this.CBox_ShowRdpServerBanner.Depth = 0;
+            this.CBox_ShowRdpServerBanner.Location = new System.Drawing.Point(17, 366);
+            this.CBox_ShowRdpServerBanner.Margin = new System.Windows.Forms.Padding(0);
+            this.CBox_ShowRdpServerBanner.MouseLocation = new System.Drawing.Point(-1, -1);
+            this.CBox_ShowRdpServerBanner.MouseState = MaterialSkin.MouseState.HOVER;
+            this.CBox_ShowRdpServerBanner.Name = "CBox_ShowRdpServerBanner";
+            this.CBox_ShowRdpServerBanner.ReadOnly = false;
+            this.CBox_ShowRdpServerBanner.Ripple = true;
+            this.CBox_ShowRdpServerBanner.Size = new System.Drawing.Size(220, 37);
+            this.CBox_ShowRdpServerBanner.TabIndex = 109;
+            this.CBox_ShowRdpServerBanner.Text = "RDP Server Name Banner";
+            this.CBox_ShowRdpServerBanner.UseVisualStyleBackColor = true;
+            // 
+            // BtnRdpBannerSettings
+            // 
+            this.BtnRdpBannerSettings.AutoSize = false;
+            this.BtnRdpBannerSettings.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+            this.BtnRdpBannerSettings.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Dense;
+            this.BtnRdpBannerSettings.Depth = 0;
+            this.BtnRdpBannerSettings.HighEmphasis = true;
+            this.BtnRdpBannerSettings.Icon = null;
+            this.BtnRdpBannerSettings.Location = new System.Drawing.Point(272, 373);
+            this.BtnRdpBannerSettings.Margin = new System.Windows.Forms.Padding(0);
+            this.BtnRdpBannerSettings.MouseState = MaterialSkin.MouseState.HOVER;
+            this.BtnRdpBannerSettings.Name = "BtnRdpBannerSettings";
+            this.BtnRdpBannerSettings.NoAccentTextColor = System.Drawing.Color.Empty;
+            this.BtnRdpBannerSettings.Size = new System.Drawing.Size(50, 22);
+            this.BtnRdpBannerSettings.TabIndex = 110;
+            this.BtnRdpBannerSettings.Text = "설정";
+            this.BtnRdpBannerSettings.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Outlined;
+            this.BtnRdpBannerSettings.UseAccentColor = false;
+            this.BtnRdpBannerSettings.UseVisualStyleBackColor = true;
+            this.BtnRdpBannerSettings.Click += new System.EventHandler(this.BtnRdpBannerSettings_Click);
+            // 
             // OptionForm
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 12F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(340, 544);
+            this.ClientSize = new System.Drawing.Size(340, 573);
+            this.Controls.Add(this.BtnRdpBannerSettings);
+            this.Controls.Add(this.CBox_ShowRdpServerBanner);
             this.Controls.Add(this.CBox_EnablePerfProfiling);
             this.Controls.Add(this.CBox_AutoPreloadAiTrend);
             this.Controls.Add(this.CBox_EncryptCredentialsOnStart);
@@ -348,5 +389,7 @@ namespace GateHelper
         private MaterialSkin.Controls.MaterialCheckbox CBox_EncryptCredentialsOnStart;
         private MaterialSkin.Controls.MaterialCheckbox CBox_AutoPreloadAiTrend;
         private MaterialSkin.Controls.MaterialCheckbox CBox_EnablePerfProfiling;
+        private MaterialSkin.Controls.MaterialCheckbox CBox_ShowRdpServerBanner;
+        private MaterialSkin.Controls.MaterialButton BtnRdpBannerSettings;
     }
 }

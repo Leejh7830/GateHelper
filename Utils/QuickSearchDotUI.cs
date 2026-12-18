@@ -201,15 +201,17 @@ namespace GateHelper
     public sealed class QuickConnectTwoLineOverlay : Control
     {
         private readonly Control _button;
+        private readonly int _bottomReservedPx;
         private Font _lineFont = new Font("맑은 고딕", 8.0f, FontStyle.Bold);
         private SolidBrush _bgBrush = new SolidBrush(Color.FromArgb(55, 71, 79));
         private string _line1 = string.Empty;
         private string _line2 = string.Empty;
         private bool _disposed;
 
-        public QuickConnectTwoLineOverlay(Control targetButton)
+        public QuickConnectTwoLineOverlay(Control targetButton, int bottomReservedPx = 10)
         {
             _button = targetButton ?? throw new ArgumentNullException(nameof(targetButton));
+            _bottomReservedPx = Math.Max(2, bottomReservedPx);
 
             this.SetStyle(
                 ControlStyles.AllPaintingInWmPaint |
@@ -234,8 +236,8 @@ namespace GateHelper
         private void SyncPosition()
         {
             if (_disposed || _button == null || _button.IsDisposed) return;
-            // 하단 10px는 5초 도트 게이지(Y=41..46)를 위해 비워둠
-            this.Bounds = new Rectangle(4, 3, Math.Max(20, _button.Width - 8), Math.Max(20, _button.Height - 13));
+            // 하단 예약 영역(도트 게이지 등)을 비우고 버튼 내부 중앙에 배치
+            this.Bounds = new Rectangle(4, 3, Math.Max(20, _button.Width - 8), Math.Max(20, _button.Height - 3 - _bottomReservedPx));
         }
 
         /// <summary>

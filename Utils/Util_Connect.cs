@@ -409,6 +409,9 @@ return null;";
 
             LogMessage("접속 완료, 접속 후 MainHandle: " + mainHandle, Level.Info);
 
+            // [RDP 배너 오버레이] 직후 열리는 mstsc.exe 창에 정확한 서버명을 매핑할 수 있도록 통지
+            RdpBannerOverlayManager.NotifyServerConnected(serverName);
+
             // 접속 이력 추가
             Util_ServerList.AddServerToListView(listView, serverName, DateTime.Now, isDuplicateCheck);
             Util_ServerList.SaveServerDataToFile(listView);

@@ -92,6 +92,7 @@ namespace GateHelper
         private bool _isQuickSearching = false;
         private QuickConnectDotGauge _quickConnectGauge;
         private QuickConnectTwoLineOverlay _quickConnectTwoLineOverlay;
+        private QuickConnectTwoLineOverlay[] _favTwoLineOverlays;
         private QuickSearchDropdown _quickSearchDropdown;
         private bool _suppressQuickSearchTextChanged = false;
         private string _lastMatchedQuickKeyword = string.Empty;
@@ -241,6 +242,8 @@ namespace GateHelper
             // 💡 앱 세팅 초기화 시, 옵션 저장 파일이 있다면 불러옵니다.
             _appSettings = Util_Option.LoadUserOptions();
             ConnectionProfiler.Enabled = _appSettings.EnablePerfProfiling;
+            RdpBannerOverlayManager.ApplyStyle(_appSettings.RdpBannerColor, _appSettings.RdpBannerSize, _appSettings.RdpBannerOpacity);
+            RdpBannerOverlayManager.SetEnabled(_appSettings.ShowRdpServerBanner);
 
             // UDP 기능이 처음 켜질 때 접속 송신
             if (_appSettings.UseUDP)
@@ -285,7 +288,7 @@ namespace GateHelper
                 // UI Health Check (드라이버 경합 방지를 위해 직렬 await 후 driverOn 재사용)
                 bool driverOn = await UpdateConnectionStatusAsync();
                 bool popupFeatureOn = _appSettings.AutoScreenUnlock;
-                Util_Option.UpdatePopupStatus(lblPopupStatus, popupFeatureOn, Util_Option.GetLockHandledCount());
+                Util_Option.UpdatePopupStatus(lblPopupStatus, popupFeatureOn, Util_Option.GetLockHandledCount(), driverOn);
 
                 if (driverOn)
                 {
@@ -847,77 +850,62 @@ namespace GateHelper
         private async void BtnFav1_Click(object sender, EventArgs e)
         {
             LogMessage("BtnFav1 Click", Level.Info);
-
-            if (!EnsureFavoriteRegistered(1))
-                return;
-
-            if (!chromeDriverManager.IsDriverReady(_driver))
-                return; // ChromeDriver 없음
-
-            if (!Util.SwitchToMainHandle(_driver, mainHandle))
-            {
-                return; // MainHandle 없음
-            }
-
-            // 1) 검색 수행하고 서버이름을 받음
-            string serverName = Util.ClickFavBtnAndGetServerName(_driver, _config, 1, chromeDriverManager);
-
-            // 2) UI(콤보박스) 갱신: 기존 동작 유지(비동기 로드)
-            await LoadServersIntoComboBoxAsync();
-
-            // 3) 옵션이 켜져 있으면 바로 연결
-            if (!string.IsNullOrEmpty(serverName))
-            {
-                await ExecuteConnectionAsync(serverName);
-            }
+            await HandleFavoriteConnectAsync(1);
         }
 
         private async void BtnFav2_Click(object sender, EventArgs e)
         {
             LogMessage("BtnFav2 Click", Level.Info);
+            await HandleFavoriteConnectAsync(2);
+        }
 
-            if (!EnsureFavoriteRegistered(2))
+        private async void BtnTFav3_Click(object sender, EventArgs e)
+        {
+            LogMessage("BtnFav3 Click", Level.Info);
+            await HandleFavoriteConnectAsync(3);
+        }
+
+        private async Task HandleFavoriteConnectAsync(int favIndex)
+        {
+            if (!TryGetRegisteredFavorite(favIndex, out string favValue))
                 return;
 
             if (!chromeDriverManager.IsDriverReady(_driver))
                 return; // ChromeDriver 없음
 
             if (!Util.SwitchToMainHandle(_driver, mainHandle))
-            {
                 return; // MainHandle 없음
-            }
 
-            string serverName = Util.ClickFavBtnAndGetServerName(_driver, _config, 2, chromeDriverManager);
-
-            await LoadServersIntoComboBoxAsync();
-
-            if (!string.IsNullOrEmpty(serverName))
+            try
             {
-                await ExecuteConnectionAsync(serverName);
+                Util.ValidateServerInfo(favValue, out string favServerName, out string favServerIP);
+
+                // 서버명으로 등록된 FAV는 현재 페이지 존재 시 바로 접속(없으면 자동 검색 후 접속)하는 스마트 접속 수행
+                if (!string.IsNullOrWhiteSpace(favServerName))
+                {
+                    await ExecuteSmartConnection(favServerName);
+                    return;
+                }
+
+                // IP 주소로 등록된 FAV는 기존 검색 경로 유지
+                if (!string.IsNullOrWhiteSpace(favServerIP))
+                {
+                    string resolvedName = Util.ClickFavBtnAndGetServerName(_driver, _config, favIndex, chromeDriverManager);
+                    await LoadServersIntoComboBoxAsync();
+                    if (!string.IsNullOrEmpty(resolvedName))
+                    {
+                        await ExecuteConnectionAsync(resolvedName);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                LogException(ex, Level.Error);
+                MessageBox.Show($"즐겨찾기 접속 중 오류가 발생했습니다.\n{ex.Message}", "오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
-        private async void BtnTFav3_Click(object sender, EventArgs e)
-        {
-            LogMessage("BtnFav3 Click", Level.Info);
-
-            if (!EnsureFavoriteRegistered(3))
-                return;
-
-            if (!chromeDriverManager.IsDriverReady(_driver))
-                return;
-
-            string serverName = Util.ClickFavBtnAndGetServerName(_driver, _config, 3, chromeDriverManager);
-
-            await LoadServersIntoComboBoxAsync();
-
-            if (!string.IsNullOrEmpty(serverName))
-            {
-                await ExecuteConnectionAsync(serverName);
-            }
-        }
-
-        private bool EnsureFavoriteRegistered(int favIndex)
+        private bool TryGetRegisteredFavorite(int favIndex, out string favValue)
         {
             string configured = favIndex == 1 ? _config?.Fav1
                               : favIndex == 2 ? _config?.Fav2
@@ -931,6 +919,7 @@ namespace GateHelper
 
             if (isUnregistered)
             {
+                favValue = string.Empty;
                 ToastNotification.Show(
                     $"FAV{favIndex}에 등록된 서버가 없습니다.\nOPEN CONFIG에서 즐겨찾기를 설정해 주세요.",
                     "알림",
@@ -939,14 +928,44 @@ namespace GateHelper
                 return false;
             }
 
+            favValue = trimmed;
             return true;
         }
 
         private void ApplyFavoriteButtonTexts()
         {
-            BtnFav1.Text = string.IsNullOrWhiteSpace(_config?.Fav1) ? "FAV1" : _config.Fav1.Trim();
-            BtnFav2.Text = string.IsNullOrWhiteSpace(_config?.Fav2) ? "FAV2" : _config.Fav2.Trim();
-            BtnFav3.Text = string.IsNullOrWhiteSpace(_config?.Fav3) ? "FAV3" : _config.Fav3.Trim();
+            ApplySingleFavoriteButton(BtnFav1, 1, _config?.Fav1, _favTwoLineOverlays != null ? _favTwoLineOverlays[0] : null);
+            ApplySingleFavoriteButton(BtnFav2, 2, _config?.Fav2, _favTwoLineOverlays != null ? _favTwoLineOverlays[1] : null);
+            ApplySingleFavoriteButton(BtnFav3, 3, _config?.Fav3, _favTwoLineOverlays != null ? _favTwoLineOverlays[2] : null);
+        }
+
+        private void ApplySingleFavoriteButton(MaterialButton button, int favIndex, string configuredValue, QuickConnectTwoLineOverlay overlay)
+        {
+            if (button == null || button.IsDisposed) return;
+
+            string trimmed = configuredValue?.Trim();
+            bool isUnregistered = string.IsNullOrEmpty(trimmed)
+                || string.Equals(trimmed, $"FAV{favIndex}", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, $"FAVORITE{favIndex}", StringComparison.OrdinalIgnoreCase);
+
+            string displayText = isUnregistered ? $"FAV{favIndex}" : trimmed;
+            button.Text = displayText;
+            overlay?.SetServerText(displayText);
+
+            if (toolTip_Question1 != null)
+            {
+                string tip;
+                if (isUnregistered)
+                {
+                    tip = $"FAV{favIndex} 미등록 (OPEN CONFIG에서 설정)";
+                }
+                else
+                {
+                    bool hasDedicated = ServerCredentialManager.HasCredential(displayText);
+                    tip = hasDedicated ? $"{displayText}\n(전용 ID/PW 적용됨)" : displayText;
+                }
+                toolTip_Question1.SetToolTip(button, tip);
+            }
         }
 
         private void BtnReConfig1_Click(object sender, EventArgs e)
@@ -1213,11 +1232,14 @@ return [0, cells.length];";
                 }
 
                 ConnectionProfiler.Enabled = _appSettings.EnablePerfProfiling;
+                RdpBannerOverlayManager.ApplyStyle(_appSettings.RdpBannerColor, _appSettings.RdpBannerSize, _appSettings.RdpBannerOpacity);
+                RdpBannerOverlayManager.SetEnabled(_appSettings.ShowRdpServerBanner);
 
                 if (oldAutoScreenUnlock != _appSettings.AutoScreenUnlock)
                 {
                     Util_Option.ResetUnlockCooldown();
-                    Util_Option.UpdatePopupStatus(lblPopupStatus, _appSettings.AutoScreenUnlock, Util_Option.GetLockHandledCount());
+                    bool driverReady = _driver != null && string.Equals(_lastDriverStatus, "ON", StringComparison.OrdinalIgnoreCase);
+                    Util_Option.UpdatePopupStatus(lblPopupStatus, _appSettings.AutoScreenUnlock, Util_Option.GetLockHandledCount(), driverReady);
                     if (_appSettings.AutoScreenUnlock) _statusBadgePulser?.Trigger(lblPopupStatus);
                 }
 
@@ -1550,6 +1572,15 @@ return [0, cells.length];";
             Util.LoadServerMappingCache();
             InitializeQuickSearchUI();
 
+            // [FAV 2줄 표시 + 툴팁] 긴 서버명 2줄 중앙 정렬 및 호버 툴팁 초기화
+            _favTwoLineOverlays = new[]
+            {
+                new QuickConnectTwoLineOverlay(BtnFav1, bottomReservedPx: 3),
+                new QuickConnectTwoLineOverlay(BtnFav2, bottomReservedPx: 3),
+                new QuickConnectTwoLineOverlay(BtnFav3, bottomReservedPx: 3)
+            };
+            ApplyFavoriteButtonTexts();
+
             // [Drag & Drop]
             _shortcutManager.BindPanel(flowLayoutPanel_DropZone);
 
@@ -1576,7 +1607,7 @@ return [0, cells.length];";
                 toolTip_Question1.SetToolTip(_btnManageAccounts, "프리셋 및 서버별 전용 ID/PW 관리");
             }
 
-            const string mappingTip = "OPTION → MAPPING 엑셀에 등록된 호기/키워드로 빠른 서버 접속";
+            const string mappingTip = "OPTION → MAPPING 엑셀에 등록된 키워드로 빠른 서버 접속";
             toolTip_Question1.SetToolTip(TxtQuickSearch, mappingTip);
             var innerQuickSearch = TxtQuickSearch.Controls.OfType<TextBox>().FirstOrDefault();
             if (innerQuickSearch != null)
@@ -1645,8 +1676,14 @@ return [0, cells.length];";
             _proportionalTabSelector?.Dispose();
             _quickConnectGauge?.Dispose();
             _quickConnectTwoLineOverlay?.Dispose();
+            if (_favTwoLineOverlays != null)
+            {
+                foreach (var ov in _favTwoLineOverlays) ov?.Dispose();
+                _favTwoLineOverlays = null;
+            }
             _quickSearchDropdown?.Dispose();
             _shortcutManager?.Dispose();
+            RdpBannerOverlayManager.Shutdown();
             // _olvBoldFont / _olvRegularFont는 OlvServerList가 완전히 Dispose된 뒤 DisposeDeferredFonts()에서 해제
             Util_Rdp.StopBroadcastReceiveLoop(); // RDP 수신 루프 종료
             AiTrend.AiTrendService.CancelAllPreloads(); // AI 트렌드 백그라운드 프리로딩 즉시 취소 및 정리
@@ -1670,6 +1707,10 @@ return [0, cells.length];";
         private void OnMainThemeChanged_SyncTopBar(AppThemeMode mode)
         {
             SyncTopBarVersionLabels();
+            if (_favTwoLineOverlays != null)
+            {
+                foreach (var ov in _favTwoLineOverlays) ov?.Invalidate();
+            }
         }
 
         private void SyncTopBarVersionLabels()
