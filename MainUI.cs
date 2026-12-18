@@ -699,12 +699,20 @@ namespace GateHelper
         {
             LogMessage("BtnSearch1 Click", Level.Info);
 
+            if (!TriggerWebSearchOnly())
+                return;
+
+            await LoadServersIntoComboBoxAsync(); // 서버목록 갱신
+        }
+
+        private bool TriggerWebSearchOnly()
+        {
             if (!chromeDriverManager.IsDriverReady(_driver))
-                return; // ChromeDriver 없음
+                return false; // ChromeDriver 없음
 
             if (!Util.SwitchToMainHandle(_driver, mainHandle))
             {
-                return; // MainHandle 없음
+                return false; // MainHandle 없음
             }
 
             try
@@ -717,8 +725,7 @@ namespace GateHelper
 
                 // 검색 버튼 클릭
                 Util_Element.ClickElementByXPath(_driver, "//*[@id='access_control']/table/tbody/tr[2]/td/a");
-
-                await LoadServersIntoComboBoxAsync(); // 서버목록 갱신
+                return true;
             }
             catch (ArgumentException ex)
             {
@@ -735,6 +742,7 @@ namespace GateHelper
                 LogException(ex, Level.Critical);
                 MessageBox.Show("예상치 못한 오류가 발생했습니다.", "오류");
             }
+            return false;
         }
 
         // 서버 목록을 로드하여 콤보박스에 채우기
@@ -1091,10 +1099,23 @@ return [0, cells.length];";
                     LogMessage($"현재 웹 화면에 [{targetServer}] 없음 - 웹 검색 후 접속 시도 (Fallback)", Level.Info);
 
                     // 기존 UI 검색 기능 강제 트리거
+                    // [PERF ON 경합 방지] async void BtnSearch1_Click 내부의 LoadServersIntoComboBoxAsync()가
+                    // RDP 클릭 Alert 시점과 동시 충돌(UnhandledAlertException)하는 현상을 차단하기 위해 검색만 동기 트리거
                     long tSearch = perf?.MarkStart() ?? 0;
                     int searchPolls = 0;
                     TxtSearch1.Text = targetServer;
-                    BtnSearch1_Click(null, null);
+                    if (ConnectionProfiler.Enabled)
+                    {
+                        if (!TriggerWebSearchOnly())
+                        {
+                            perfResult = "FAIL:SearchTrigger";
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        BtnSearch1_Click(null, null);
+                    }
 
                     try
                     {
