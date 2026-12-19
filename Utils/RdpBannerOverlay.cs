@@ -25,12 +25,17 @@ namespace GateHelper
         private static DateTime _pendingExpiresUtc = DateTime.MinValue;
 
         private static volatile bool _enabled = false;
+        private static bool _isPolling = false;
         private static Timer _pollTimer;
         private static RdpBannerForm _bannerForm;
+        private static IntPtr _fgHook = IntPtr.Zero;
+        private static WinEventDelegate _fgHookProc; // GC 수집 방지용 정적 참조 유지
         private static IntPtr _lastShownHwnd = IntPtr.Zero;
         private static string _lastShownText = string.Empty;
         private static Rectangle _lastShownBounds = Rectangle.Empty;
 
+        private const int ActivePollMs = 100;
+        private const int IdlePollMs = 350;
         private const string RdpClassName = "TscShellContainerClass";
 
         private static string _styleColorKey = "Cyan";
@@ -99,6 +104,7 @@ namespace GateHelper
 
             if (!enabled)
             {
+                UninstallForegroundHook();
                 if (_pollTimer != null)
                 {
                     _pollTimer.Stop();
@@ -108,8 +114,10 @@ namespace GateHelper
             }
 
             EnsureInitializedOnUiThread();
+            InstallForegroundHook();
             if (!_pollTimer.Enabled)
             {
+                _pollTimer.Interval = IdlePollMs;
                 _pollTimer.Start();
             }
             PollOnce();
@@ -138,6 +146,7 @@ namespace GateHelper
             _enabled = false;
             try
             {
+                UninstallForegroundHook();
                 if (_pollTimer != null)
                 {
                     _pollTimer.Stop();
@@ -174,8 +183,57 @@ namespace GateHelper
 
             if (_pollTimer == null)
             {
-                _pollTimer = new Timer { Interval = 350 };
+                _pollTimer = new Timer { Interval = IdlePollMs };
                 _pollTimer.Tick += PollTimer_Tick;
+            }
+        }
+
+        private static void InstallForegroundHook()
+        {
+            if (_fgHook != IntPtr.Zero) return;
+            try
+            {
+                if (_fgHookProc == null)
+                {
+                    _fgHookProc = OnWinEventForegroundChanged;
+                }
+                _fgHook = SetWinEventHook(
+                    EVENT_SYSTEM_FOREGROUND,
+                    EVENT_SYSTEM_FOREGROUND,
+                    IntPtr.Zero,
+                    _fgHookProc,
+                    0,
+                    0,
+                    WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+            }
+            catch
+            {
+                _fgHook = IntPtr.Zero;
+            }
+        }
+
+        private static void UninstallForegroundHook()
+        {
+            if (_fgHook != IntPtr.Zero)
+            {
+                try { UnhookWinEvent(_fgHook); } catch { }
+                _fgHook = IntPtr.Zero;
+            }
+        }
+
+        private static void OnWinEventForegroundChanged(
+            IntPtr hWinEventHook, uint eventType, IntPtr hwnd,
+            int idObject, int idChild, uint dwEventThread, uint dwmsEventTime)
+        {
+            if (!_enabled) return;
+            PollOnce();
+        }
+
+        private static void SetPollInterval(int intervalMs)
+        {
+            if (_pollTimer != null && _pollTimer.Interval != intervalMs)
+            {
+                _pollTimer.Interval = intervalMs;
             }
         }
 
@@ -192,7 +250,8 @@ namespace GateHelper
 
         private static void PollOnce()
         {
-            if (!_enabled || _bannerForm == null || _bannerForm.IsDisposed) return;
+            if (_isPolling || !_enabled || _bannerForm == null || _bannerForm.IsDisposed) return;
+            _isPolling = true;
 
             try
             {
@@ -201,17 +260,21 @@ namespace GateHelper
                 IntPtr fg = GetForegroundWindow();
                 if (fg == IntPtr.Zero || fg == _bannerForm.Handle || !IsWindowVisible(fg) || IsIconic(fg))
                 {
+                    SetPollInterval(IdlePollMs);
                     HideBanner();
                     return;
                 }
 
                 // 활성 창 또는 그 루트 소유자 창이 mstsc.exe(TscShellContainerClass)인지 확인
                 IntPtr rdpHwnd = ResolveRdpRootWindow(fg);
-                if (rdpHwnd == IntPtr.Zero)
+                if (rdpHwnd == IntPtr.Zero || !IsWindowVisible(rdpHwnd) || IsIconic(rdpHwnd))
                 {
+                    SetPollInterval(IdlePollMs);
                     HideBanner();
                     return;
                 }
+
+                SetPollInterval(ActivePollMs);
 
                 if (!GetWindowRect(rdpHwnd, out RECT rect))
                 {
@@ -245,6 +308,8 @@ namespace GateHelper
                     string.Equals(_lastShownText, label, StringComparison.Ordinal) &&
                     _lastShownBounds == targetBounds)
                 {
+                    // 전체화면 RDP가 자체 TopMost Z-order를 갱신해 배너를 뒤로 깔아버리는 현상 방어
+                    _bannerForm.EnsureTopMostZOrder();
                     return;
                 }
 
@@ -257,6 +322,10 @@ namespace GateHelper
             catch
             {
                 // 일시적 Win32 조회 오류는 무시
+            }
+            finally
+            {
+                _isPolling = false;
             }
         }
 
@@ -346,6 +415,14 @@ namespace GateHelper
                 return root;
             }
 
+            // RDP 상단 연결 바(BBarWindowClass) 등 소유 팝업이 포커스를 잡은 경우에도 부모 RDP 창 인식
+            IntPtr rootOwner = GetAncestor(hwnd, GA_ROOTOWNER);
+            if (rootOwner != IntPtr.Zero && rootOwner != hwnd && rootOwner != root &&
+                string.Equals(GetWindowClassName(rootOwner), RdpClassName, StringComparison.OrdinalIgnoreCase))
+            {
+                return rootOwner;
+            }
+
             return IntPtr.Zero;
         }
 
@@ -378,6 +455,7 @@ namespace GateHelper
         #region Win32 Interop
 
         private const uint GA_ROOT = 2;
+        private const uint GA_ROOTOWNER = 3;
         private const int WS_EX_LAYERED = 0x00080000;
         private const int WS_EX_TRANSPARENT = 0x00000020;
         private const int WS_EX_TOOLWINDOW = 0x00000080;
@@ -385,10 +463,19 @@ namespace GateHelper
         private const int WS_EX_TOPMOST = 0x00000008;
 
         private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        private const uint SWP_NOSIZE = 0x0001;
+        private const uint SWP_NOMOVE = 0x0002;
         private const uint SWP_NOACTIVATE = 0x0010;
         private const uint SWP_SHOWWINDOW = 0x0040;
 
+        private const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+        private const uint WINEVENT_OUTOFCONTEXT = 0x0000;
+        private const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
+
         private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+        private delegate void WinEventDelegate(
+            IntPtr hWinEventHook, uint eventType, IntPtr hwnd,
+            int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct RECT
@@ -428,6 +515,14 @@ namespace GateHelper
 
         [DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SetWinEventHook(
+            uint eventMin, uint eventMax, IntPtr hmodWinEventProc,
+            WinEventDelegate lpfnWinEventProc, uint idProcess, uint idThread, uint dwFlags);
+
+        [DllImport("user32.dll")]
+        private static extern bool UnhookWinEvent(IntPtr hWinEventHook);
 
         private static string GetWindowClassName(IntPtr hWnd)
         {
@@ -524,6 +619,14 @@ namespace GateHelper
                 Size sz = TextRenderer.MeasureText(text, _bannerFont, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
                 int w = Math.Max(140, Math.Min(640, sz.Width + 42 + _dotSize));
                 return new Size(w, _pillHeight);
+            }
+
+            public void EnsureTopMostZOrder()
+            {
+                if (!this.IsDisposed && this.IsHandleCreated && this.Visible)
+                {
+                    SetWindowPos(this.Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                }
             }
 
             public void ShowBanner(string text, Rectangle bounds)
@@ -624,7 +727,7 @@ namespace GateHelper
             this.MaximizeBox = false;
             this.MinimizeBox = false;
             this.StartPosition = FormStartPosition.CenterParent;
-            this.ClientSize = new Size(370, 315);
+            this.ClientSize = new Size(370, 330);
             this.BackColor = bg;
             this.ForeColor = fg;
             this.Font = new Font("맑은 고딕", 9f);
@@ -709,8 +812,8 @@ namespace GateHelper
 
             // 투명도 (0% = 완전 불투명/진함, 60% = 많이 투명함 — 숫자가 높을수록 투명)
             int initialTransparency = Math.Max(0, Math.Min(60, 100 - SelectedOpacity));
-            var lblOp = new Label { Text = "투명도", Location = new Point(16, 248), AutoSize = true, ForeColor = fg };
-            _lblOpacityVal = new Label { Text = $"{initialTransparency}%", Location = new Point(66, 248), AutoSize = true, ForeColor = subFg };
+            var lblOp = new Label { Text = "투명도", Location = new Point(16, 250), AutoSize = true, ForeColor = fg };
+            _lblOpacityVal = new Label { Text = $"{initialTransparency}%", Location = new Point(66, 250), AutoSize = true, ForeColor = subFg };
             _opacityTrack = new TrackBar
             {
                 Minimum = 0,
@@ -719,8 +822,8 @@ namespace GateHelper
                 SmallChange = 5,
                 LargeChange = 10,
                 Value = initialTransparency,
-                Location = new Point(112, 244),
-                Size = new Size(120, 32),
+                Location = new Point(110, 246),
+                Size = new Size(244, 30),
                 AutoSize = false
             };
             _opacityTrack.ValueChanged += (s, e) =>
@@ -739,7 +842,7 @@ namespace GateHelper
             {
                 Text = "SAVE",
                 DialogResult = DialogResult.OK,
-                Location = new Point(222, 272),
+                Location = new Point(222, 288),
                 Size = new Size(60, 30),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(56, 189, 248),
@@ -753,7 +856,7 @@ namespace GateHelper
             {
                 Text = "CANCEL",
                 DialogResult = DialogResult.Cancel,
-                Location = new Point(288, 272),
+                Location = new Point(288, 288),
                 Size = new Size(66, 30),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = isDarkMode ? Color.FromArgb(62, 68, 78) : Color.FromArgb(226, 232, 240),
@@ -861,7 +964,7 @@ namespace GateHelper
                 int alpha = Math.Max(60, Math.Min(255, (int)(255 * (_opacity / 100.0))));
                 int glowAlpha = Math.Max(30, Math.Min(255, (int)(95 * (_opacity / 100.0))));
 
-                const string sample = "ESHD CIM AP STKC #07";
+                const string sample = "Server Name #7";
                 using (var font = new Font("맑은 고딕", fontSizePt, FontStyle.Bold))
                 {
                     Size sz = TextRenderer.MeasureText(sample, font, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
