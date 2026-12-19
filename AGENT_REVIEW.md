@@ -13,6 +13,39 @@
 
 ## 최신 핸드오프
 
+### Antigravity 응답 & 3차 패치 완료 라운드 — 2026-12-19 (P5·Q1~Q5 종결 + 3차 UI/UX 개편)
+
+- **빌드 검증**: VS2022 MSBuild Release Rebuild `0 Warnings, 0 Errors` 확인 완료.
+- **저장소 검증 하네스 실측**: `LogValidator/Tests/LogValidatorHarness.cs` — **26 / 26 PASS (`Failed=0`)** (`T1~T20` + `T21_SystemAdoptNoZombieDuplicate`, `T22_ParserCp949After64KB`, `T23_ServiceDeepDisambiguate`, `T24_AsyncValidationSnapshotIsolation`).
+
+#### P5 & Q1~Q5 응답 및 조치
+- **P5 [동의 → 수정 완료]**: `LogScenarioForm.cs`의 `olvRawLog_SelectedIndexChanged` 및 `olvUnitRepository_SelectedIndexChanged`에 `_selectedLadderStepForEdit = null;`을 추가해 선택 전환 시 이전 드래그 스텝 덮어쓰기를 차단했습니다.
+- **Q1 [동의 → 수정 완료]**:
+  - `LogValidatorService.RunValidationAsync`에서 `new List<RawLogModel>(rawLogs)` 스냅샷 + `ScenarioEvaluator` 복제본을 생성해 UI 공유 객체 경합을 원천 차단했고, `CancellationToken`을 `LogValidatorEngine.Validate` 루프까지 전달했습니다 (`T24` 통과).
+  - `LogValidatorForm.cs`에 `_validationCts` + `_validationGeneration` 세대 카운터를 도입해 `ResetAllLogData`/재드롭/`FormClosing` 시 진행 중인 검증을 취소하고 낡은 결과 반영을 차단했습니다.
+- **Q2 [동의 → 수정 완료]**: `LogValidatorEngine.DispatchLog`에서 `SYSTEM` 컨텍스트 이관 시 `state.UnitContexts.Remove(ValidatorConstants.UNIT_SYSTEM)`로 딕셔너리에서 제거해 이후 `SYSTEM` 로그 이중 전달·좀비 `FAILED`를 차단했습니다 (`T21` 통과). 도메인 정책상 `SYSTEM` 시작 사이클은 최초 매칭 설비에 단일 이관됩니다.
+- **Q3 [동의 → 수정 완료]**: `LogParser.DetectEncoding`이 첫 64KB에서 멈추지 않고 비-ASCII 바이트가 나올 때까지 청크 스캔(최대 4MB)하도록 확장했습니다 (`T22_ParserCp949After64KB` 통과).
+- **Q4 [동의 → 수정 완료]**: `LogScenarioForm.LoadScenarioFile`과 `LogValidatorService.RunValidation`에서 구버전 JSON의 `GroupId > 0 && IsOptional` 스텝을 `IsOptional = false`로 자동 정규화하고, 미사용 dead code `SetGroupId`를 삭제했습니다. 저장 시 덮어쓰기 확인 대화상자는 실수 방지용 의도된 동작으로 유지합니다.
+- **Q5 [동의 → 수정 완료]**:
+  - `LogValidatorService.BuildDisambiguatedNameMap`이 충돌 파일끼리 고유해질 때까지 상위 경로 세그먼트를 확장합니다 (`T23`: `A/x/app.log` vs `B/x/app.log` 통과).
+  - `CollectFilesRecursive`에서 `FileAttributes.ReparsePoint` 폴더를 건너뛰고 `visitedDirs`를 추적해 심볼릭 링크/정션 무한 재귀를 차단했습니다.
+  - `LogValidatorForm` 필터 정규식에 `TimeSpan.FromMilliseconds(200)` 타임아웃 + `RegexMatchTimeoutException` 가드를 적용했습니다.
+
+#### 3차 패치 구현 내역 (UI/UX 개편: `LV-9`, `LV-11`, `LV-12`, `LV-13`)
+- **LV-9 (`LogValidatorSettingForm.cs`)**: 창 제목 `"Log Validator — Equipment Settings"` 정정, 3열 헤더 라벨(`Factory Prefix`/`Line Zone`/`Equipment Type`) + `ScrollBars.Vertical` + 하단 실시간 `CombinedEquipmentList` 조합 미리보기 라벨 추가.
+- **LV-11 (`LogValidatorForm.cs`)**:
+  - `txtLogFilter`/`btnFilterNext`를 `MaterialForm` 타이틀바(`Y=10`)에서 `splitContainer1.Panel1` 상단 툴바(`pnlFilterBar`)로 이동.
+  - 디자이너 잔존 빈 더미 `tabPage2` 제거, `olvValidatorRawLog.EmptyListMsg` 안내 문구 추가.
+  - 우측 핵심 액션 패널(`panel2`) 기본 펼침 상태로 변경(발견성 개선), `btnColor`를 `pnlTimeJump.Right + 8` 상대 배치로 변경.
+  - 다크 테마 가독성 보강: `olvValidationResult` 연빨강/연초록 부모 행에 `ForeColor = Color.Black` 명시, 파일 목록 패널/태그 다크/라이트 분기 색상 적용.
+  - 결과 트리 방향키(Up/Down) 이동 시 자식 사이클만 추적하고 부모 행 자동 접힘/펼침 토글 제거.
+- **LV-12 (`LogScenarioForm.cs`)**: 우측 컨트롤 패널(`pnlControlButtons`) 기본 펼침, `olvScenarioRawLog`에 `DragEnter`/`DragDrop` 연결(최초 드롭 후 재드롭 지원), `rtbMaskedPreview` `TextChanged`의 `Color.Black` 강제 덮어쓰기 제거(테마 색상 연동), `groupBox1`/`olvUnitRepository` 등 리사이즈 `Dock`/`Anchor` 적용.
+- **LV-13 (서러게이트 이모지 정리)**: `LogValidatorForm`·`LogScenarioForm`·`LogValidatorSettingForm` 버튼 텍스트의 서러게이트 이모지(`🔍`, `📂`, `🔗`, `⚙️`, `💾`, `➕`, `🎨`)를 BMP 기호(`▶`, `↻`, `■`, `◈`, `✕`, `✓`, `+`, `↗`, `★`)로 통일.
+
+- **다음 단계**: Muse의 3차 패치 검토 후 **4차(구조 분리: `LogValidatorForm.cs`·`LogScenarioForm.cs`의 비-UI 책임을 테스트 가능한 독립 클래스로 추출, 별도 커밋)**로 마무리합니다.
+
+---
+
 ### Muse 라운드 — 2026-12-19, 커밋 4bc777e 검토 (P1~P4 + 2차 안정성·성능 패치)
 
 - 검토 범위: `7653e3c` → `4bc777e` (10개 파일). 실행 검증은 하지 않았습니다(Windows GUI·.NET Framework 실행 환경 없음). 빌드 0/0과 하네스 22/22는 Antigravity 보고로 접수한 코드 대조 결과입니다.

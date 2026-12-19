@@ -53,6 +53,28 @@ namespace GateHelper.LogValidator
             InitializeDropZone();
             InitializeBuilderContextMenu(); // 💡 생성자에서 1회만 생성 (선택 시마다 재생성하던 버그 수정)
             InitializeSideToggle();         // 💡 우측 컨트롤 패널 슬라이드 토글
+            ApplyPhase3UiPolish();          // 💡 [LV-12 / LV-13] 리사이즈 Anchor, 재드롭, BMP 버튼 텍스트 적용
+        }
+
+        private void ApplyPhase3UiPolish()
+        {
+            // [LV-12] 리사이즈 대응 Anchor / Dock
+            olvUnitRepository.Dock = DockStyle.Fill;
+            groupBox1.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            txtEventName.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            rtbMaskedPreview.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            btnRegisterUnit.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+
+            // [LV-12] 최초 드롭 이후에도 다른 로그 파일을 바로 재드롭 가능하도록 그리드에 핸들러 연결
+            olvScenarioRawLog.DragEnter += PnlDropZone_DragEnter;
+            olvScenarioRawLog.DragDrop += PnlDropZone_DragDrop;
+
+            // [LV-13] 서러게이트 이모지 → BMP 표준 기호 통일 (Pitfall #5/#8)
+            btnRegisterUnit.Text = "✓ Register";
+            btnNewScenario.Text = "+ New";
+            btnLoadScenario.Text = "↗ Load";
+            btnSaveScenario.Text = "★ Save";
+            btnClose.Text = "✕ Close";
         }
 
         // 💡 [신규 UX 고도화 인터락] 검증기에서 우클릭 소환 시 파일 경로를 직접 물고 열리는 생성자
@@ -324,6 +346,7 @@ namespace GateHelper.LogValidator
             if (selectedRow == null || string.IsNullOrEmpty(selectedRow.LogMessage) || selectedRow.LogMessage == "*") return;
 
             _selectedTemplateForEdit = null;
+            _selectedLadderStepForEdit = null; // [P5] 원시 로그 선택 전환 시 이전 사다리 수정 대상 해제
             txtEventName.Text = $"EVT_{selectedRow.LineNo}";
 
             // 💡 순정 원본 raw 데이터를 버퍼에 대피 및 바인딩
@@ -339,8 +362,9 @@ namespace GateHelper.LogValidator
             int currentSelectionLength = rtb.SelectionLength;
 
             rtb.Clear();
+            rtb.BackColor = olvScenarioRawLog.BackColor;
+            rtb.ForeColor = olvScenarioRawLog.ForeColor;
             rtb.Text = originalLog;
-            rtb.ForeColor = Color.White;
 
             // 💡 무분별한 오토 마스킹을 전면 폐기하고, 오직 사용자가 지정한 가변 기호('*') 구역만 무결하게 추적하여 노란색 블록으로 강조합니다.
             MatchCollection manualMatches = Regex.Matches(rtb.Text, @"\*+");
@@ -466,6 +490,7 @@ namespace GateHelper.LogValidator
             if (selectedTemplate == null) return;
 
             _selectedTemplateForEdit = selectedTemplate;
+            _selectedLadderStepForEdit = null; // [P5] 유닛 템플릿 선택 전환 시 이전 사다리 수정 대상 해제
             txtEventName.Text = selectedTemplate.EventName;
             RenderHighlightLog(rtbMaskedPreview, selectedTemplate.MaskingPattern);
         }
@@ -882,25 +907,6 @@ namespace GateHelper.LogValidator
             olvScenarioLadder.ContextMenuStrip = cms;
         }
 
-        // 💡 그룹 ID 설정 공통 로직: 인접 같은 GroupType 그룹에 합류하거나 새 ID 생성
-        private void SetGroupId(ScenarioStepModel selected)
-        {
-            int idx = _scenarioLadderList.IndexOf(selected);
-            int adjacentGroupId = 0;
-
-            if (idx > 0 && _scenarioLadderList[idx - 1].GroupId > 0
-                && _scenarioLadderList[idx - 1].GroupType == selected.GroupType)
-                adjacentGroupId = _scenarioLadderList[idx - 1].GroupId;
-            else if (idx < _scenarioLadderList.Count - 1
-                && _scenarioLadderList[idx + 1].GroupId > 0
-                && _scenarioLadderList[idx + 1].GroupType == selected.GroupType)
-                adjacentGroupId = _scenarioLadderList[idx + 1].GroupId;
-
-            selected.GroupId = adjacentGroupId > 0
-                ? adjacentGroupId
-                : _scenarioLadderList.Where(st => st.GroupId > 0).Select(st => st.GroupId).DefaultIfEmpty(0).Max() + 1;
-        }
-
         // 💡 Timeout + Optional 설정을 통합해서 툴팁으로 표시
         private void RefreshStepTooltips()
         {
@@ -1207,6 +1213,13 @@ namespace GateHelper.LogValidator
 
                 if (loadedSteps != null)
                 {
+                    // [Q4] 구버전/수동 편집 JSON의 Optional 그룹 자동 정규화
+                    foreach (var st in loadedSteps)
+                    {
+                        if (st.GroupId > 0 && st.IsOptional)
+                            st.IsOptional = false;
+                    }
+
                     _scenarioLadderList = loadedSteps;
                     // [P4] _meta/Scenarios 하위 폴더에서 연 경우에만 원본 경로를 유지하고, 외부 파일은 기본 Scenarios 폴더에 저장
                     string loadedDir = Path.GetDirectoryName(filePath);
@@ -1293,8 +1306,7 @@ namespace GateHelper.LogValidator
 
         private void rtbMaskedPreview_TextChanged(object sender, EventArgs e)
         {
-            // 본인의 실제 RichTextBox 컨트롤 명칭으로 대입하십시오.
-            rtbMaskedPreview.ForeColor = Color.Black;
+            // [LV-12] RenderHighlightLog가 테마 색상을 관리하므로 여기서 Black 강제 덮어쓰기 제거
         }
 
         private void btnClose_Click(object sender, EventArgs e)
@@ -1454,10 +1466,11 @@ namespace GateHelper.LogValidator
             splitContainer2.Panel2.Controls.Add(_btnSideToggle);
             _btnSideToggle.BringToFront();
 
-            // 초기 상태: pnlControlButtons 숨김 (너비 0으로 시작)
-            pnlControlButtons.Visible = false;
-            pnlControlButtons.Width = 0;
-            _sidePanelVisible = false;
+            // [LV-12] 초기 상태: 핵심 저장/불러오기 패널 기본 펼침 (발견성 개선)
+            _btnSideToggle.Text = "〉";
+            pnlControlButtons.Visible = true;
+            pnlControlButtons.Width = SIDE_PANEL_WIDTH;
+            _sidePanelVisible = true;
         }
 
         private void ToggleSidePanel()

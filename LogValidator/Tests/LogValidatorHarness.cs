@@ -8,7 +8,7 @@
 //   & bin\Release\__lv_harness.exe
 //   Remove-Item bin\Release\__lv_harness.exe, bin\Release\__lv_harness.exe.config -Force
 //
-// 기대 결과: SUMMARY: Passed=22, Failed=0 (ExitCode 0)
+// 기대 결과: SUMMARY: Passed=26, Failed=0 (ExitCode 0)
 // =============================================================================
 
 using System;
@@ -413,6 +413,72 @@ class LogValidatorHarness
             var asyncRes = svc.RunValidationAsync(loaded, new[] { eval }, scenDir).GetAwaiter().GetResult();
             Assert(asyncRes.Count == 1 && asyncRes[0].Status == EvaluationResultStatus.SUCCESS,
                 "T20_ServiceRunValidationAsync", $"Status={asyncRes.FirstOrDefault()?.Status}");
+
+            // T21 [Q2]: SYSTEM-first adopt removes SYSTEM key so subsequent SYSTEM start does not create zombie FAILED
+            {
+                var steps21 = new List<ScenarioStepModel>
+                {
+                    Step(1, "SYS_INIT", "SYS_INIT"),
+                    Step(2, "UNIT_RUN", "UNIT_RUN *"),
+                    Step(3, "UNIT_END", "UNIT_END *"),
+                };
+                var logs21 = new List<RawLogModel>
+                {
+                    Log(1, "SYS_INIT", "SYSTEM", secOffset: 0),
+                    Log(2, "UNIT_RUN 1", "J1ESTO101", secOffset: 1),
+                    Log(3, "UNIT_END 1", "J1ESTO101", secOffset: 2),
+                };
+                var r21 = Run(logs21, steps21);
+                Assert(r21.Status == EvaluationResultStatus.SUCCESS && r21.StepReports.Count == 1,
+                    "T21_SystemAdoptNoZombieDuplicate", $"Status={r21.Status}, Reports={r21.StepReports.Count}");
+            }
+
+            // T22 [Q3]: ASCII > 64KB followed by CP949 Korean text detected accurately as CP949
+            {
+                string fBigCp949 = Path.Combine(tempDir, "big_cp949.log");
+                var sb = new StringBuilder();
+                for (int i = 0; i < 1500; i++)
+                    sb.AppendLine("2026-12-19 10:00:00.000 ASCII_PADDING_LINE_FOR_64KB_BOUNDARY_TEST_1234567890");
+                byte[] asciiBytes = Encoding.ASCII.GetBytes(sb.ToString());
+                byte[] cp949Tail = Encoding.GetEncoding(949).GetBytes("2026-12-19 10:00:01.000 64KB이후 한글로그 정상\r\n");
+                byte[] combinedBytes = new byte[asciiBytes.Length + cp949Tail.Length];
+                Buffer.BlockCopy(asciiBytes, 0, combinedBytes, 0, asciiBytes.Length);
+                Buffer.BlockCopy(cp949Tail, 0, combinedBytes, asciiBytes.Length, cp949Tail.Length);
+                File.WriteAllBytes(fBigCp949, combinedBytes);
+
+                var parsedBig = parser.ParseLogFile(fBigCp949, "PLC", "big_cp949.log");
+                Assert(parsedBig.Count == 1501 && parsedBig[1500].LogMessage.Contains("64KB이후 한글로그 정상"),
+                    "T22_ParserCp949After64KB", $"Count={parsedBig.Count}, Last={parsedBig.LastOrDefault()?.LogMessage}");
+            }
+
+            // T23 [Q5]: Deep same-filename disambiguation (A/x/app.log vs B/x/app.log)
+            {
+                string dAX = Path.Combine(tempDir, "A", "x");
+                string dBX = Path.Combine(tempDir, "B", "x");
+                Directory.CreateDirectory(dAX);
+                Directory.CreateDirectory(dBX);
+                string fAX = Path.Combine(dAX, "app.log");
+                string fBX = Path.Combine(dBX, "app.log");
+                File.WriteAllText(fAX, "2026-12-19 10:00:01.000 AX\r\n");
+                File.WriteAllText(fBX, "2026-12-19 10:00:02.000 BX\r\n");
+                var deepLoaded = svc.LoadLogFilesAsync(new[] { fAX, fBX }).GetAwaiter().GetResult();
+                bool deepOk = deepLoaded.Count == 2 &&
+                              deepLoaded.Any(l => l.SourceFileName == "A/x/app.log") &&
+                              deepLoaded.Any(l => l.SourceFileName == "B/x/app.log");
+                Assert(deepOk, "T23_ServiceDeepDisambiguate",
+                    $"Sources={string.Join(",", deepLoaded.Select(x => x.SourceFileName))}");
+            }
+
+            // T24 [Q1]: RunValidationAsync snapshot isolation (clearing original list & original evaluator unaffected)
+            {
+                var mutableLogs = new List<RawLogModel>(loaded);
+                var uiEval = new ScenarioEvaluator { ScenarioName = "S1", Status = EvaluationResultStatus.Ready };
+                var task = svc.RunValidationAsync(mutableLogs, new[] { uiEval }, scenDir);
+                mutableLogs.Clear(); // Simulate concurrent ResetAllLogData
+                var isolatedRes = task.GetAwaiter().GetResult();
+                Assert(isolatedRes.Count == 1 && isolatedRes[0].Status == EvaluationResultStatus.SUCCESS && uiEval.StepReports.Count == 0,
+                    "T24_AsyncValidationSnapshotIsolation", $"Res={isolatedRes.FirstOrDefault()?.Status}, UiReports={uiEval.StepReports.Count}");
+            }
         }
         finally
         {

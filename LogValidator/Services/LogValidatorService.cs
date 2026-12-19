@@ -41,10 +41,8 @@ namespace GateHelper.LogValidator.Services
             var warnings = new List<string>();
             var filePaths = ResolveFilePaths(droppedPaths, warnings);
 
-            // 동명 파일이 서로 다른 폴더에서 들어온 경우 상위 폴더명을 붙여 구분
-            var nameCounts = filePaths
-                .GroupBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+            // [Q5] 서로 다른 폴더의 동명 파일은 최소 고유 상위 경로 접미사로 충돌 없이 구분
+            var disambiguatedMap = BuildDisambiguatedNameMap(filePaths);
 
             foreach (string filePath in filePaths)
             {
@@ -54,8 +52,8 @@ namespace GateHelper.LogValidator.Services
                 {
                     string fileName = Path.GetFileName(filePath);
                     string logType = ResolveLogType(fileName);
-                    string sourceFileName = (nameCounts.TryGetValue(fileName, out int count) && count > 1)
-                        ? BuildDisambiguatedName(filePath)
+                    string sourceFileName = disambiguatedMap.TryGetValue(filePath, out string mapped)
+                        ? mapped
                         : fileName;
 
                     var parsed = await _logParser.ParseLogFileAsync(filePath, logType, sourceFileName);
@@ -76,12 +74,49 @@ namespace GateHelper.LogValidator.Services
                 .ToList();
         }
 
-        private static string BuildDisambiguatedName(string filePath)
+        private static Dictionary<string, string> BuildDisambiguatedNameMap(List<string> filePaths)
         {
-            string fileName = Path.GetFileName(filePath);
-            string dir = Path.GetDirectoryName(filePath);
-            string parentName = string.IsNullOrEmpty(dir) ? string.Empty : Path.GetFileName(dir);
-            return string.IsNullOrEmpty(parentName) ? fileName : $"{parentName}/{fileName}";
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var groups = filePaths.GroupBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase);
+
+            foreach (var grp in groups)
+            {
+                var items = grp.ToList();
+                if (items.Count == 1)
+                {
+                    map[items[0]] = grp.Key;
+                    continue;
+                }
+
+                // 충돌하는 파일들끼리 고유해질 때까지 상위 폴더 세그먼트를 1단계씩 확장
+                var splitParts = items.ToDictionary(
+                    f => f,
+                    f => f.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries),
+                    StringComparer.OrdinalIgnoreCase);
+
+                int depth = 2;
+                int maxDepth = splitParts.Values.Max(p => p.Length);
+                while (depth < maxDepth)
+                {
+                    var candidates = items.Select(f => TakeLastSegments(splitParts[f], depth)).ToList();
+                    if (candidates.Distinct(StringComparer.OrdinalIgnoreCase).Count() == items.Count)
+                        break;
+                    depth++;
+                }
+
+                foreach (var f in items)
+                {
+                    map[f] = TakeLastSegments(splitParts[f], depth);
+                }
+            }
+
+            return map;
+        }
+
+        private static string TakeLastSegments(string[] parts, int count)
+        {
+            int take = Math.Min(count, parts.Length);
+            return string.Join("/", parts.Skip(parts.Length - take));
         }
 
         private static List<string> ResolveFilePaths(IEnumerable<string> droppedPaths, List<string> warnings)
@@ -90,6 +125,7 @@ namespace GateHelper.LogValidator.Services
             if (droppedPaths == null) return result;
 
             var seenFullPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var visitedDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var supportedExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".log", ".txt" };
 
             foreach (string path in droppedPaths)
@@ -98,7 +134,7 @@ namespace GateHelper.LogValidator.Services
 
                 if (Directory.Exists(path))
                 {
-                    CollectFilesRecursive(path, supportedExtensions, seenFullPaths, result, warnings);
+                    CollectFilesRecursive(path, supportedExtensions, seenFullPaths, visitedDirs, result, warnings);
                 }
                 else if (File.Exists(path) && supportedExtensions.Contains(Path.GetExtension(path)))
                 {
@@ -115,12 +151,24 @@ namespace GateHelper.LogValidator.Services
             string directory,
             HashSet<string> supportedExtensions,
             HashSet<string> seenFullPaths,
+            HashSet<string> visitedDirs,
             List<string> result,
             List<string> warnings)
         {
             try
             {
-                foreach (string file in Directory.GetFiles(directory))
+                string fullDir = Path.GetFullPath(directory);
+                if (!visitedDirs.Add(fullDir)) return;
+
+                // [Q5] 심볼릭 링크/정션(ReparsePoint) 순환에 의한 무한 재귀 차단
+                var attr = File.GetAttributes(fullDir);
+                if ((attr & FileAttributes.ReparsePoint) != 0)
+                {
+                    warnings.Add($"{directory}: 심볼릭 링크/정션 폴더는 순환 방지를 위해 건너뜁니다.");
+                    return;
+                }
+
+                foreach (string file in Directory.GetFiles(fullDir))
                 {
                     if (!supportedExtensions.Contains(Path.GetExtension(file))) continue;
                     string full = Path.GetFullPath(file);
@@ -128,9 +176,9 @@ namespace GateHelper.LogValidator.Services
                         result.Add(full);
                 }
 
-                foreach (string subDir in Directory.GetDirectories(directory))
+                foreach (string subDir in Directory.GetDirectories(fullDir))
                 {
-                    CollectFilesRecursive(subDir, supportedExtensions, seenFullPaths, result, warnings);
+                    CollectFilesRecursive(subDir, supportedExtensions, seenFullPaths, visitedDirs, result, warnings);
                 }
             }
             catch (Exception ex)
@@ -145,13 +193,15 @@ namespace GateHelper.LogValidator.Services
         public List<ScenarioEvaluator> RunValidation(
             List<RawLogModel> rawLogs,
             IEnumerable<ScenarioEvaluator> checkedEvaluators,
-            string scenarioDirectory)
+            string scenarioDirectory,
+            System.Threading.CancellationToken cancellationToken = default)
         {
             var targetEvaluators = new List<ScenarioEvaluator>();
             var jsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
 
             foreach (var eval in checkedEvaluators)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 string fullPath = Path.Combine(scenarioDirectory, $"{eval.ScenarioName}.json");
                 if (!File.Exists(fullPath)) continue;
 
@@ -159,25 +209,42 @@ namespace GateHelper.LogValidator.Services
                 var steps = JsonSerializer.Deserialize<List<ScenarioStepModel>>(json, jsonOptions);
                 if (steps == null) continue;
 
+                // [Q4] 구버전/수동 편집 JSON에 Optional 그룹이 들어 있으면 정책에 맞게 정규화
+                foreach (var st in steps)
+                {
+                    if (st.GroupId > 0 && st.IsOptional)
+                        st.IsOptional = false;
+                }
+
                 eval.Steps = steps;
                 eval.CurrentStepIndex = 0;
                 eval.Status = EvaluationResultStatus.Ready;
                 targetEvaluators.Add(eval);
             }
 
-            return _engine.Validate(rawLogs, targetEvaluators);
+            return _engine.Validate(rawLogs, targetEvaluators, cancellationToken);
         }
 
         /// <summary>
-        /// [LV-8] UI 스레드 프리징 방지를 위한 비동기 검증 실행 메서드.
+        /// [LV-8 / Q1] UI 스레드 프리징 및 컬렉션/객체 경합 방지를 위해
+        /// 로그 리스트 스냅샷 + 평가 객체 복제본으로 격리 실행하는 비동기 검증 메서드.
         /// </summary>
         public Task<List<ScenarioEvaluator>> RunValidationAsync(
             List<RawLogModel> rawLogs,
             IEnumerable<ScenarioEvaluator> checkedEvaluators,
-            string scenarioDirectory)
+            string scenarioDirectory,
+            System.Threading.CancellationToken cancellationToken = default)
         {
-            var evaluatorSnapshot = checkedEvaluators?.ToList() ?? new List<ScenarioEvaluator>();
-            return Task.Run(() => RunValidation(rawLogs, evaluatorSnapshot, scenarioDirectory));
+            var logSnapshot = rawLogs != null ? new List<RawLogModel>(rawLogs) : new List<RawLogModel>();
+            var clonedEvaluators = (checkedEvaluators ?? Enumerable.Empty<ScenarioEvaluator>())
+                .Select(e => new ScenarioEvaluator
+                {
+                    ScenarioName = e.ScenarioName,
+                    Status = EvaluationResultStatus.Ready
+                })
+                .ToList();
+
+            return Task.Run(() => RunValidation(logSnapshot, clonedEvaluators, scenarioDirectory, cancellationToken), cancellationToken);
         }
 
         private static string ResolveLogType(string fileName)

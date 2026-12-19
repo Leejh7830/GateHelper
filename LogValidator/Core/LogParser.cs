@@ -87,34 +87,49 @@ namespace GateHelper.LogValidator.Core
 
         private static Encoding DetectEncoding(string filePath)
         {
-            byte[] sample = new byte[65536];
-            int bytesRead;
+            byte[] buffer = new byte[65536];
             using (var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
-                bytesRead = fs.Read(sample, 0, sample.Length);
-            }
+                int bytesRead = fs.Read(buffer, 0, buffer.Length);
+                if (bytesRead <= 0) return Encoding.UTF8;
 
-            if (bytesRead >= 2 && sample[0] == 0xFF && sample[1] == 0xFE) return Encoding.Unicode;
-            if (bytesRead >= 2 && sample[0] == 0xFE && sample[1] == 0xFF) return Encoding.BigEndianUnicode;
-            if (bytesRead >= 3 && sample[0] == 0xEF && sample[1] == 0xBB && sample[2] == 0xBF) return Encoding.UTF8;
+                if (bytesRead >= 2 && buffer[0] == 0xFF && buffer[1] == 0xFE) return Encoding.Unicode;
+                if (bytesRead >= 2 && buffer[0] == 0xFE && buffer[1] == 0xFF) return Encoding.BigEndianUnicode;
+                if (bytesRead >= 3 && buffer[0] == 0xEF && buffer[1] == 0xBB && buffer[2] == 0xBF) return Encoding.UTF8;
 
-            // BOM이 없는 경우 엄격한 UTF-8 디코딩 검증 → 실패 시 CP949(EUC-KR) 폴백
-            if (bytesRead > 0)
-            {
-                // 샘플 끝부분에서 멀티바이트 UTF-8 문자가 잘렸을 수 있으므로 마지막 불완전 시퀀스(최대 3바이트) 제외
-                int checkLen = TrimTrailingIncompleteUtf8(sample, bytesRead);
-                if (checkLen > 0)
+                // [Q3] 앞 64KB가 순수 ASCII이고 뒷부분에 CP949 한글이 나오는 파일까지 정확히 판별하기 위해
+                // 비-ASCII 바이트가 발견되는 청크까지 엄격 UTF-8 디코딩을 이어서 검사 (최대 4MB 스캔)
+                var strictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+                const int MAX_SCAN_BYTES = 4 * 1024 * 1024;
+                int totalScanned = 0;
+
+                while (bytesRead > 0 && totalScanned < MAX_SCAN_BYTES)
                 {
-                    try
+                    totalScanned += bytesRead;
+                    bool hasNonAscii = false;
+                    for (int i = 0; i < bytesRead; i++)
                     {
-                        var strictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-                        strictUtf8.GetString(sample, 0, checkLen);
-                        return Encoding.UTF8;
+                        if (buffer[i] >= 0x80) { hasNonAscii = true; break; }
                     }
-                    catch (DecoderFallbackException)
+
+                    if (hasNonAscii)
                     {
-                        return Encoding.GetEncoding(949);
+                        int checkLen = TrimTrailingIncompleteUtf8(buffer, bytesRead);
+                        if (checkLen > 0)
+                        {
+                            try
+                            {
+                                strictUtf8.GetString(buffer, 0, checkLen);
+                                return Encoding.UTF8;
+                            }
+                            catch (DecoderFallbackException)
+                            {
+                                return Encoding.GetEncoding(949);
+                            }
+                        }
                     }
+
+                    bytesRead = fs.Read(buffer, 0, buffer.Length);
                 }
             }
 

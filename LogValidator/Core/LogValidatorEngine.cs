@@ -8,7 +8,10 @@ namespace GateHelper.LogValidator.Core
 {
     public class LogValidatorEngine
     {
-        public List<ScenarioEvaluator> Validate(List<RawLogModel> rawLogs, List<ScenarioEvaluator> evaluators)
+        public List<ScenarioEvaluator> Validate(
+            List<RawLogModel> rawLogs,
+            List<ScenarioEvaluator> evaluators,
+            System.Threading.CancellationToken cancellationToken = default)
         {
             if (evaluators == null || evaluators.Count == 0)
                 return evaluators;
@@ -23,8 +26,12 @@ namespace GateHelper.LogValidator.Core
 
             if (rawLogs != null && rawLogs.Count > 0)
             {
+                int processed = 0;
                 foreach (var log in rawLogs)
                 {
+                    if ((++processed & 0xFF) == 0)
+                        cancellationToken.ThrowIfCancellationRequested();
+
                     if (log == null) continue;
                     string unitKey = NormalizeUnitKey(log.UnitID);
 
@@ -93,15 +100,16 @@ namespace GateHelper.LogValidator.Core
             {
                 var ctx = state.GetOrCreateContext(unitKey);
 
-                // [P2] SYSTEM 로그로 사이클이 먼저 시작된 뒤 첫 설비 로그가 도착한 경우,
-                // 아직 사이클 미시작인 해당 설비 컨텍스트로 진행 상태를 이관(Adopt)해 거짓 FAILED 방지
+                // [P2 / Q2] SYSTEM 로그로 사이클이 먼저 시작된 뒤 첫 설비 로그가 도착한 경우,
+                // 아직 사이클 미시작인 해당 설비 컨텍스트로 진행 상태를 이관(Adopt)하고
+                // SYSTEM 컨텍스트를 딕셔너리에서 제거해 이후 SYSTEM 로그 이중 전달/거짓 FAILED 방지
                 if (!ctx.InCycle &&
                     state.UnitContexts.TryGetValue(ValidatorConstants.UNIT_SYSTEM, out var sysCtx) &&
                     sysCtx.InCycle &&
                     WouldAdvanceContext(state, sysCtx, log))
                 {
                     ctx.AdoptFrom(sysCtx);
-                    sysCtx.Reset();
+                    state.UnitContexts.Remove(ValidatorConstants.UNIT_SYSTEM);
                 }
 
                 ProcessLog(state, ctx, log);

@@ -55,6 +55,8 @@ namespace GateHelper.LogValidator
         private System.Windows.Forms.Timer _sideAnimTimer;
         private System.Windows.Forms.Timer _toastWaitTimer;
         private System.Windows.Forms.Timer _filterDebounceTimer;
+        private System.Threading.CancellationTokenSource _validationCts;
+        private int _validationGeneration = 0;
         private bool _isValidating = false;
 
         // 💡 사이클 하이라이팅 색상 - 사용자가 팔레트로 변경 가능
@@ -72,6 +74,9 @@ namespace GateHelper.LogValidator
             _skinManager.AddFormToManage(this);
 
             tabPage1.Text = "All Logs";
+            // [LV-11] 디자이너에 잔존한 빈 더미 tabPage2 제거
+            if (tabControl1.TabPages.Contains(tabPage2))
+                tabControl1.TabPages.Remove(tabPage2);
 
             InitializeValidatorRawLogGridView();
             InitializeScenarioRepositoryGridView();
@@ -86,8 +91,60 @@ namespace GateHelper.LogValidator
 
             InitializeSideToggle();
             InitializeHighlightColorButton(); // 💡 하이라이팅 색상 팔레트 버튼
+            ApplyPhase3UiPolish();            // 💡 [LV-11 / LV-13] 필터 툴바 이동·BMP 버튼 텍스트·빈 목록 안내
 
             ScenarioEventBroker.OnScenarioSaved += OnRuntimeScenarioRefresh;
+        }
+
+        /// <summary>
+        /// [LV-11 / LV-13] 타이틀바와 겹치던 필터 컨트롤을 좌측 본문 상단 툴바로 이동하고
+        /// 빈 드롭존 안내 및 서러게이트 이모지 없는 BMP 버튼 텍스트를 적용합니다.
+        /// </summary>
+        private void ApplyPhase3UiPolish()
+        {
+            // 1) txtLogFilter / btnFilterNext를 MaterialForm 타이틀바(Y=10)에서 본문 상단 툴바로 이동
+            this.Controls.Remove(txtLogFilter);
+            this.Controls.Remove(btnFilterNext);
+
+            var pnlFilterBar = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 52,
+                Padding = new Padding(4, 2, 4, 2),
+                BackColor = this.BackColor
+            };
+
+            txtLogFilter.Hint = "Regex Filter (Enter / ▶)";
+            txtLogFilter.Location = new System.Drawing.Point(4, 2);
+            txtLogFilter.Size = new System.Drawing.Size(260, 48);
+            txtLogFilter.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+
+            btnFilterNext.Location = new System.Drawing.Point(270, 6);
+            btnFilterNext.Size = new System.Drawing.Size(64, 40);
+            btnFilterNext.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+
+            pnlFilterBar.SizeChanged += (s, e) =>
+            {
+                int w = Math.Max(140, pnlFilterBar.ClientSize.Width - btnFilterNext.Width - 18);
+                txtLogFilter.Width = w;
+                btnFilterNext.Left = txtLogFilter.Right + 6;
+            };
+
+            pnlFilterBar.Controls.Add(txtLogFilter);
+            pnlFilterBar.Controls.Add(btnFilterNext);
+            splitContainer1.Panel1.Controls.Add(pnlFilterBar);
+            pnlFilterBar.BringToFront();
+            tabControl1.BringToFront();
+
+            // 2) 빈 로그 그리드 드래그 안내 문구
+            olvValidatorRawLog.EmptyListMsg = "여기에 로그 파일(.log, .txt) 또는 폴더를 드래그 앤 드롭하세요.";
+
+            // 3) [LV-13] 서러게이트 이모지 → BMP 기호 통일
+            materialButton1.Text = "▶ Validation";
+            btnReset.Text = "↻ Reset";
+            btnOpenFolder.Text = "■ Open Folder";
+            btnOpenScenarioEditor.Text = "◈ Scenario Editor";
+            btnClose.Text = "✕ Close";
         }
 
         #region [1. Grid Setup & Context Menu]
@@ -575,13 +632,19 @@ namespace GateHelper.LogValidator
             // [통합 스타일 엔진: 행 배경색 + 텍스트 강조]
             olvValidationResult.FormatCell += (s, e) =>
             {
-                // 1. 부모 행 배경색 (연빨강/연초록)
+                // 1. 부모 행 배경색 (연빨강/연초록) + [LV-11] 다크 테마 가독성을 위해 검정 글씨 명시
                 if (e.Model is ScenarioEvaluator parentRow)
                 {
                     if (parentRow.Status == EvaluationResultStatus.FAILED)
+                    {
                         e.SubItem.BackColor = System.Drawing.Color.FromArgb(255, 218, 218);
+                        e.SubItem.ForeColor = System.Drawing.Color.Black;
+                    }
                     else if (parentRow.Status == EvaluationResultStatus.SUCCESS)
+                    {
                         e.SubItem.BackColor = System.Drawing.Color.FromArgb(224, 255, 224);
+                        e.SubItem.ForeColor = System.Drawing.Color.Black;
+                    }
                 }
 
                 // 2. Status 셀 텍스트 강조 (뱃지 배경 없음)
@@ -636,7 +699,11 @@ namespace GateHelper.LogValidator
             {
                 _navDelayTimer.Stop();
                 if (this.IsDisposed || olvValidationResult.IsDisposed) return;
-                handleSelect(olvValidationResult, EventArgs.Empty);
+                // [LV-11] 방향키 탐색 시에는 자식 사이클만 추적하고 부모 행 자동 접힘/펼침은 유발하지 않음
+                if (olvValidationResult.SelectedObject is StepValidationReport child)
+                {
+                    PerformLogTracking(child);
+                }
             };
             olvValidationResult.KeyDown += (s, e) =>
             {
@@ -830,20 +897,21 @@ namespace GateHelper.LogValidator
                 Cursor = Cursors.Hand,
                 Anchor = AnchorStyles.Right | AnchorStyles.Top,
                 BackColor = _highlightColor,
-                Text = "🎨",
-                Font = new System.Drawing.Font("Segoe UI Emoji", 10f),
+                Text = "■",
+                Font = new System.Drawing.Font("Malgun Gothic", 10f, System.Drawing.FontStyle.Bold),
             };
             btnColor.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(180, 180, 180);
             btnColor.FlatAppearance.BorderSize = 1;
 
-            // panel1 오른쪽 끝 고정 위치 (lblAnomalyWarning 왼쪽)
+            // [LV-11] pnlTimeJump 우측에 상대 배치해 좁은 화면에서도 겹침 원천 차단
+            btnColor.Anchor = AnchorStyles.Left | AnchorStyles.Top;
             btnColor.Location = new System.Drawing.Point(
-                panel1.Width - btnColor.Width - 160, // lblAnomalyWarning 공간 확보
+                pnlTimeJump.Right + 8,
                 (panel1.Height - btnColor.Height) / 2
             );
             panel1.SizeChanged += (s, e) =>
                 btnColor.Location = new System.Drawing.Point(
-                    panel1.Width - btnColor.Width - 160,
+                    pnlTimeJump.Right + 8,
                     (panel1.Height - btnColor.Height) / 2);
 
             btnColor.Click += (s, e) =>
@@ -895,10 +963,11 @@ namespace GateHelper.LogValidator
             splitContainer2.Panel2.Controls.Add(_btnSideToggle);
             _btnSideToggle.BringToFront();
 
-            // 초기 상태: panel2 너비 0으로 숨김
-            panel2.Visible = false;
-            panel2.Width = 0;
-            _sidePanelVisible = false;
+            // [LV-11] 초기 상태: 핵심 액션 패널(Validation/Reset 등) 기본 펼침 (발견성 개선)
+            _btnSideToggle.Text = "〉";
+            panel2.Visible = true;
+            panel2.Width = SIDE_PANEL_WIDTH;
+            _sidePanelVisible = true;
         }
 
         private void ToggleSidePanel()
@@ -986,21 +1055,22 @@ namespace GateHelper.LogValidator
         {
             const int TOGGLE_HEIGHT = 24;
 
-            // 토글 헤더 버튼
+            // 토글 헤더 버튼 ([LV-11] 다크/라이트 테마 대응)
+            bool isDarkTheme = _skinManager.Theme == MaterialSkinManager.Themes.DARK;
             var btnToggle = new Button
             {
                 Text = "▶  로드된 파일  (0개)",
                 Font = new System.Drawing.Font("Malgun Gothic", 8.5f),
                 Height = TOGGLE_HEIGHT,
                 FlatStyle = FlatStyle.Flat,
-                BackColor = System.Drawing.Color.FromArgb(245, 245, 245),
-                ForeColor = System.Drawing.Color.FromArgb(80, 80, 80),
+                BackColor = isDarkTheme ? System.Drawing.Color.FromArgb(52, 56, 62) : System.Drawing.Color.FromArgb(245, 245, 245),
+                ForeColor = isDarkTheme ? System.Drawing.Color.FromArgb(220, 225, 232) : System.Drawing.Color.FromArgb(80, 80, 80),
                 TextAlign = System.Drawing.ContentAlignment.MiddleLeft,
                 Padding = new Padding(6, 0, 0, 0),
                 Cursor = Cursors.Hand,
                 Dock = DockStyle.Top
             };
-            btnToggle.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(210, 210, 210);
+            btnToggle.FlatAppearance.BorderColor = isDarkTheme ? System.Drawing.Color.FromArgb(75, 80, 88) : System.Drawing.Color.FromArgb(210, 210, 210);
             btnToggle.FlatAppearance.BorderSize = 1;
             btnToggle.Name = "btnFileListToggle";
 
@@ -1011,7 +1081,7 @@ namespace GateHelper.LogValidator
                 FlowDirection = FlowDirection.LeftToRight,
                 WrapContents = true,
                 Padding = new Padding(4),
-                BackColor = System.Drawing.Color.FromArgb(250, 250, 250),
+                BackColor = isDarkTheme ? System.Drawing.Color.FromArgb(42, 46, 52) : System.Drawing.Color.FromArgb(250, 250, 250),
                 Visible = false,
                 Dock = DockStyle.Top
             };
@@ -1109,20 +1179,21 @@ namespace GateHelper.LogValidator
             if (_fileTagFont == null)
                 _fileTagFont = new System.Drawing.Font("Malgun Gothic", 8.5f);
 
+            bool isDarkTheme = _skinManager.Theme == MaterialSkinManager.Themes.DARK;
             foreach (string path in _loadedFilePaths)
             {
                 bool isFolder = System.IO.Directory.Exists(path);
                 string displayName = isFolder
-                    ? "📁 " + System.IO.Path.GetFileName(path)
-                    : "📄 " + System.IO.Path.GetFileName(path);
+                    ? "[DIR] " + System.IO.Path.GetFileName(path)
+                    : "[FILE] " + System.IO.Path.GetFileName(path);
 
                 var tag = new Label
                 {
                     Text = displayName,
                     AutoSize = true,
                     Font = _fileTagFont,
-                    ForeColor = System.Drawing.Color.FromArgb(40, 80, 140),
-                    BackColor = System.Drawing.Color.FromArgb(230, 240, 255),
+                    ForeColor = isDarkTheme ? System.Drawing.Color.FromArgb(190, 220, 255) : System.Drawing.Color.FromArgb(40, 80, 140),
+                    BackColor = isDarkTheme ? System.Drawing.Color.FromArgb(55, 70, 95) : System.Drawing.Color.FromArgb(230, 240, 255),
                     Padding = new Padding(6, 3, 6, 3),
                     Margin = new Padding(3, 3, 3, 3),
                     Cursor = Cursors.Default,
@@ -1162,6 +1233,15 @@ namespace GateHelper.LogValidator
         /// </summary>
         private void ResetAllLogData()
         {
+            // [Q1] 진행 중인 비동기 검증이 있으면 즉시 취소하고 세대 번호 증가로 낡은 결과 반영 차단
+            _validationGeneration++;
+            try { _validationCts?.Cancel(); } catch { }
+            _validationCts?.Dispose();
+            _validationCts = null;
+            _isValidating = false;
+            if (!this.IsDisposed && materialButton1 != null && !materialButton1.IsDisposed)
+                materialButton1.Enabled = true;
+
             // 데이터 초기화
             _validatorRawLogList.Clear();
             _loadedFilePaths.Clear();
@@ -1354,28 +1434,41 @@ namespace GateHelper.LogValidator
             string currentActiveDirectory = treeScenarioGroup.SelectedNode.Tag.ToString();
 
             _isValidating = true;
+            int myGeneration = ++_validationGeneration;
+            try { _validationCts?.Cancel(); } catch { }
+            _validationCts?.Dispose();
+            _validationCts = new System.Threading.CancellationTokenSource();
+            var token = _validationCts.Token;
+
             materialButton1.Enabled = false;
             Cursor.Current = Cursors.WaitCursor;
             try
             {
                 var checkedEvaluators = checkedObjects.Cast<ScenarioEvaluator>().ToList();
-                var reports = await _logValidatorService.RunValidationAsync(_validatorRawLogList, checkedEvaluators, currentActiveDirectory);
-                if (!this.IsDisposed && !olvValidationResult.IsDisposed)
+                var reports = await _logValidatorService.RunValidationAsync(_validatorRawLogList, checkedEvaluators, currentActiveDirectory, token);
+                if (!this.IsDisposed && !olvValidationResult.IsDisposed && myGeneration == _validationGeneration && !token.IsCancellationRequested)
                 {
                     olvValidationResult.SetObjects(reports);
                 }
             }
+            catch (OperationCanceledException)
+            {
+                // 리셋/재드롭/폼 종료에 의한 정상 취소
+            }
             catch (Exception ex)
             {
-                if (!this.IsDisposed)
+                if (!this.IsDisposed && myGeneration == _validationGeneration)
                     MessageBox.Show($"Validation error:\n{ex.Message}", "Execution Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
             {
-                _isValidating = false;
-                if (!this.IsDisposed && !materialButton1.IsDisposed)
-                    materialButton1.Enabled = true;
-                Cursor.Current = Cursors.Default;
+                if (myGeneration == _validationGeneration)
+                {
+                    _isValidating = false;
+                    if (!this.IsDisposed && !materialButton1.IsDisposed)
+                        materialButton1.Enabled = true;
+                    Cursor.Current = Cursors.Default;
+                }
             }
         }
 
@@ -1743,8 +1836,8 @@ namespace GateHelper.LogValidator
             var matchObjects = new List<RawLogModel>();
             try
             {
-                // 💡 [최적화]: 루프 외부에서 정규식 객체를 1회만 컴파일 생성하여 할당합니다.
-                var regex = new Regex(keyword, RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                // 💡 [최적화 / Q5]: 루프 외부에서 정규식 객체를 1회만 컴파일 생성 + 200ms 매칭 타임아웃 가드
+                var regex = new Regex(keyword, RegexOptions.IgnoreCase | RegexOptions.Compiled, TimeSpan.FromMilliseconds(200));
 
                 for (int i = 0; i < filteredObjects.Count; i++)
                 {
@@ -1815,13 +1908,19 @@ namespace GateHelper.LogValidator
                         ? System.Drawing.Color.White
                         : System.Drawing.Color.Black;
 
-                    // 💡 [LV-8] RowFormatter 바깥에서 1회만 컴파일해 매 행 정규식 파싱 제거
-                    var compiledFilterRegex = new Regex(keyword, RegexOptions.IgnoreCase | RegexOptions.Compiled);
+                    // 💡 [LV-8 / Q5] RowFormatter 바깥에서 1회만 컴파일 + 200ms 타임아웃 가드
+                    var compiledFilterRegex = new Regex(keyword, RegexOptions.IgnoreCase | RegexOptions.Compiled, TimeSpan.FromMilliseconds(200));
 
                     activeGrid.RowFormatter = row =>
                     {
-                        if (row.RowObject is RawLogModel log &&
-                            compiledFilterRegex.IsMatch(log.LogMessage ?? ""))
+                        bool matched = false;
+                        if (row.RowObject is RawLogModel log)
+                        {
+                            try { matched = compiledFilterRegex.IsMatch(log.LogMessage ?? ""); }
+                            catch (RegexMatchTimeoutException) { matched = false; }
+                        }
+
+                        if (matched)
                         {
                             row.BackColor = _highlightColor;
                             row.ForeColor = textColor;
@@ -1963,6 +2062,12 @@ namespace GateHelper.LogValidator
             {
                 // [LV-6] MaterialSkinManager 등록 해제 (방어적 정리)
                 _skinManager?.RemoveFormToManage(this);
+
+                // [Q1] 진행 중인 비동기 검증 취소 및 CTS 해제
+                _validationGeneration++;
+                try { _validationCts?.Cancel(); } catch { }
+                _validationCts?.Dispose();
+                _validationCts = null;
 
                 // 좀비 메모리 방지
                 ScenarioEventBroker.OnScenarioSaved -= OnRuntimeScenarioRefresh;
