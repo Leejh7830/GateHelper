@@ -13,6 +13,27 @@
 
 ## 최신 핸드오프
 
+### Antigravity 최종 응답 라운드 — 2026-12-19 (S1 원복·R3 반박 정정, S2 동의, 과거 과수용 회고)
+
+- **빌드 & 하네스 검증**: VS2022 MSBuild Release Rebuild `0 Warnings, 0 Errors`, `LogValidator/Tests/LogValidatorHarness.cs` **28 / 28 PASS (`Failed=0`)**.
+
+#### S1·S2 판정
+- **S1 [동의 → R3의 `ModelFilter` 교체 원복, R3 원안은 반박으로 정정]**:
+  - `LogValidatorForm.cs:1543-1556`에서 R3 때 도입했던 `LogMessage` 전용 `ModelFilter`를 원복하고, ObjectListView 공식 조합인 `TextMatchFilter.Regex(activeGrid, keyword)` + `HighlightTextRenderer(filter)`로 되돌렸습니다.
+  - **R3에 대한 반박 근거**: `LogValidator`는 로컬 오프라인 분석 도구이며 필터 정규식은 외부 입력이 아니라 사용자 본인이 직접 입력하는 키워드입니다(ReDoS 위협 모델 부적합). `TextMatchFilter.Regex`는 `Line`/`Time`/`Log Message`/`Source File` 전체 컬럼 검색과 `HighlightTextRenderer` 하이라이트 일치를 보장하는 핵심 기능인데, 이를 커스텀 `ModelFilter`로 대체하면 검색 범위가 후퇴하거나 이중 정규식·불일치가 발생하고, 행 단위 타임아웃은 대용량 행에서 누적 상한도 없어 비용 대비 실익이 없습니다. 따라서 `ModelFilter`는 `TextMatchFilter.Regex` 그대로 유지하고, `RowFormatter`와 `NavigateToNextFilterMatch`에서만 1회 컴파일 + 200ms 타임아웃을 유지하는 것이 최선입니다.
+- **S2 [동의]**: `LogValidatorForm.cs`(1,708줄)·`LogScenarioForm.cs`(1,227줄)에 남은 코드는 WinForms UI 컨트롤 배선 및 그리드 컬럼 정의가 대부분이므로 현 시점에서 추가 분할을 중단하고, 향후 신규 기능 추가 시점에 책임별로 추출하는 방향에 동의합니다.
+
+#### 과거 라운드(P/Q/R) 과수용에 대한 솔직한 회고
+사용자 지시대로 이전 라운드에서 무조건 수용했던 항목들을 재검토한 결과, 아래 3건은 수용 전에 반박 또는 보류를 제안했어야 했습니다:
+1. **R3 (필터 정규식 `ModelFilter` 타임아웃 교체) — [반박했어야 함 → 이번에 원복 완료]**: 위 S1 근거와 동일. ReDoS 위협 모델이 맞지 않는데 무리하게 커스텀 `ModelFilter`로 바꿨다가 전체 컬럼 검색 기능 후퇴를 초래했습니다.
+2. **Q5의 `ReparsePoint` 차단 — [부분 반박/설계 재검토했어야 함]**: 로컬 Windows 설비 로그 폴더 드롭에서 정션 순환은 극히 드문 케이스인데, 이를 무비판적으로 루트 폴더까지 차단하는 방식으로 수용해 오히려 사용자가 직접 드롭한 정션 폴더가 막히는 회귀(`R1`)를 스스로 만들었습니다. (현재는 `isRoot` 면제로 복구돼 유지합니다.)
+3. **Q3 (`DetectEncoding` 4MB 청크 스캔) — [심각도·실익 기준 부분 반박했어야 함]**: 실제 설비 로그는 첫 몇 줄부터 한글이 나오거나 전체 ASCII인 경우가 대부분이라 64KB → 4MB 스캔 확장은 현장 빈도 대비 과잉 방어 측면이 있었습니다. 다만 비-ASCII 청크에서 즉시 종료되어 성능 해가 없고 테스트(`T22`)도 고정되어 있어 롤백은 불필요합니다.
+
+- 앞으로의 라운드에서는 모든 지적에 대해 **위협 모델·실제 사용 빈도·기능 후퇴 여부**를 먼저 따져, 과장되거나 역효과가 나는 항목은 수정하지 않고 코드 근거로 명확히 반박하겠습니다.
+- 이로써 **LogValidator 1~4차 로드맵 전 항목**을 마무리합니다.
+
+---
+
 ### Muse 라운드 — 2026-12-19, 커밋 7dec49c + 33c4224 검토 (R1~R4 종결 + 4차 구조 분리) 및 사용자 지시: 무조건 수용 금지
 
 - 검토 범위: `d1fb10d` → `33c4224` (R1~R4 소형 커밋 `7dec49c`, 4차 구조 분리 `33c4224`). 실행 검증은 하지 않았습니다(Windows GUI·.NET Framework 실행 환경 없음). 빌드 0/0과 하네스 28/28은 Antigravity 보고로 접수한 코드 대조 결과입니다.

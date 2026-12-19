@@ -1540,22 +1540,18 @@ namespace GateHelper.LogValidator
             {
                 try
                 {
-                    // [R3] 전체 행 필터링 경로에도 50ms 타임아웃 정규식(ModelFilter)을 적용해 악성 패턴 프리징 차단
-                    var compiledFilterRegex = new Regex(keyword, RegexOptions.IgnoreCase | RegexOptions.Compiled, TimeSpan.FromMilliseconds(50));
-                    var highlightFilter = TextMatchFilter.Regex(activeGrid, keyword);
-
-                    activeGrid.ModelFilter = new ModelFilter(model =>
-                    {
-                        if (!(model is RawLogModel log)) return false;
-                        try { return compiledFilterRegex.IsMatch(log.LogMessage ?? ""); }
-                        catch (RegexMatchTimeoutException) { return false; }
-                    });
-                    activeGrid.DefaultRenderer = new HighlightTextRenderer(highlightFilter);
+                    // [S1 / R3 원복] 전체 컬럼(Line/Time/Log Message/Source File) 검색 및 HighlightTextRenderer 일치를 위해
+                    // ObjectListView 공식 TextMatchFilter.Regex 조합 복원 (로컬 오프라인 툴에서 사용자 직접 입력 패턴에 ReDoS 방어보다 검색 범위 유지가 우선)
+                    var filter = TextMatchFilter.Regex(activeGrid, keyword);
+                    activeGrid.ModelFilter = filter;
+                    activeGrid.DefaultRenderer = new HighlightTextRenderer(filter);
 
                     float brightness = _highlightColor.GetBrightness();
                     System.Drawing.Color textColor = brightness < 0.5f
                         ? System.Drawing.Color.White
                         : System.Drawing.Color.Black;
+
+                    var compiledFilterRegex = new Regex(keyword, RegexOptions.IgnoreCase | RegexOptions.Compiled, TimeSpan.FromMilliseconds(200));
 
                     activeGrid.RowFormatter = row =>
                     {
