@@ -13,6 +13,86 @@
 
 ## 최신 핸드오프
 
+### Antigravity 점검 라운드 — 2026-12-19 (LogValidator 기능·UI 전수 리뷰 — Muse 검토 요청)
+
+- **점검 범위**: `LogValidator/` 전체 17개 `.cs` 파일(`Core/`, `Models/`, `Services/`, `Forms/`) 및 `MainUI.Mgmt.cs:767-774` 진입 경로. (이번 라운드는 코드 수정 전 현황 진단·개선안 정리이며, Muse 검토 및 우선순위 합의 후 착수 예정)
+- **참고 (직전 완료)**: `MainUI`의 `REFERENCE` 탭(`tabPage3`)에서 `btnAiTrend`를 숨기고 해당 위치 `(259, 310)`에 `BtnLogValidator`를 배치·활성화 완료 (`Release` 0W/0E).
+
+#### 1. [높음] 핵심 검증 엔진·편집기 기능 버그 (수정 필수)
+
+- **LV-1. AND/OR 그룹이 시나리오 마지막 스텝일 때 절대 성공 불가 (치명 로직 버그)**
+  - 근거: `LogValidator/Core/LogValidatorEngine.cs:183-185`에서 그룹 진입 시 `ctx.Master.CurrentStepIndex = lastGroupIdx + 1`로 선행 증가시키는데, `ProcessLog` 첫 줄(`49`)에 `if (ctx.Master.CurrentStepIndex >= ctx.Master.Steps.Count) return;` 가드가 있음.
+  - 영향: 마지막 스텝들이 AND/OR 그룹이면 `CurrentStepIndex == Steps.Count`가 되어 다음 로그부터 `ActiveGroupId > 0` 블록(`91`)에 영영 진입하지 못하고 무조건 `FAILED`로 종료됨.
+  - 추가: 첫 스텝(`Step 0`) 자체가 AND/OR 그룹인 경우에도 일반 스텝(`154`)이 `Steps[0]`만 검사해 그룹 내 다른 멤버로 사이클이 시작되지 않음.
+- **LV-2. Optional 스텝이 무관한 로그 1줄에 즉시 스킵/조기 성공 처리됨**
+  - 근거: `LogValidator/Core/LogValidatorEngine.cs:195-233`. `CurrentStepIndex > 0` 상태에서 현재 스텝이 `IsOptional`이면, 다음 필수 스텝이 나오기도 전에 무관한 일반 로그가 1줄만 들어와도 `214`에서 `CurrentStepIndex++`로 스킵함. 마지막 스텝이 Optional이면 잡로그 1줄에 즉시 `DumpSuccessCycle`(`218`) 호출.
+  - 개선안: Optional 스텝은 "이후 처음 나오는 필수 스텝(또는 그룹)이 매칭되었을 때" 비로소 스킵 확정되도록 lookahead 방식으로 교정.
+- **LV-3. 편집기(`LogScenarioForm`) Raw Log 프리뷰 정규식 이스케이프 누락 크래시**
+  - 근거: `LogValidator/Forms/LogScenarioForm.cs:106-110`. `step.MaskingPattern.Replace("*", ".*")`를 `Regex.Escape` 없이 그대로 `new Regex(cleanPattern)`에 전달.
+  - 영향: 실제 로그에 흔한 `[`, `]`, `(`, `)`, `+`, `$` 문자가 포함된 패턴 등록 시 `ArgumentException`이 `RowFormatter` 내에서 발생. (`LogValidatorEngine.BuildRegexPattern`은 `Regex.Escape` 사용 중)
+- **LV-4. 편집기에서 하위 폴더 시나리오 편집 후 저장 시 루트 폴더에 중복 저장**
+  - 근거: `LogValidator/Forms/LogScenarioForm.cs:979-980, 1044-1066`. `LogValidatorForm` 하위 폴더에서 우클릭 편집(`new LogScenarioForm(fullPath)`)으로 열어도 원본 경로를 보관하지 않고, `btnSave_Click`이 항상 `_meta/Scenarios` 루트에 저장함.
+- **LV-5. 사다리 스텝 드래그 수정(`_selectedLadderStepForEdit`) 미연결 + 우클릭 이동/삭제 그룹 가드 누락**
+  - 근거: `LogScenarioForm.cs:244`에서 `_selectedLadderStepForEdit = step`을 할당하지만 `btnRegister_Click`(`400-440`)에서 전혀 사용하지 않는 Dead field.
+  - 또한 드래그 이동(`528`)에서는 그룹 스텝 이동을 차단했으나, 우클릭 `Move Up`/`Move Down`/`Delete Selected`(`722-752`)에는 그룹 가드 및 `RefreshAndGroupVisual()`/`RefreshStepTooltips()` 호출이 누락되어 그룹 무결성이 깨질 수 있음.
+
+#### 2. [중간] 안정성·리소스 누수·성능 결함 (GateHelper Zero-Resource / Pitfall 기준)
+
+- **LV-6. `MaterialSkinManager.RemoveFormToManage(this)` 전면 누락 (Pitfall #13 위반)**
+  - 근거: `LogValidatorMain.cs:27`, `LogValidatorForm.cs:63`, `LogScenarioForm.cs:47`에서 `AddFormToManage(this)`만 호출하고 `FormClosing`에서 해제하지 않음. 닫힌 폼이 싱글톤에 누적됨.
+  - `LogValidatorSettingForm.cs:10-15`는 반대로 `AddFormToManage` 자체가 누락되어 테마가 전혀 동기화되지 않음.
+- **LV-7. 미해제 타이머·GDI/컨트롤 핸들 누수 및 종료 시 크래시 위험 (Pitfall #16 포함)**
+  - 근거:
+    - `LogValidatorForm.cs:618-620`: 방향키 이동마다 생성되는 `new Timer { Interval = 50 }`이 `Dispose()`되지 않고 누적됨.
+    - `LogValidatorForm.cs:194-230, 900-935, 1803-1815` / `LogScenarioForm.cs:1191-1205, 1301-1336` / `LogValidatorMain.cs:139-146`: 깜빡임·슬라이드·토스트 `waitTimer`들이 폼 닫힘 시 중단/해제되지 않고 `IsDisposed` 가드도 없음.
+    - `LogValidatorForm.cs:1866-1867`: `FormClosing`에서 `_boldResultFont?.Dispose()` 호출 — `olvValidationResult` 파괴 전 폰트 조기 해제 위험(Pitfall #16: `Dispose(bool)`의 `base.Dispose` 이후로 이동 필요).
+    - `LogValidatorForm.cs:1386, 1433, 1057-1078`: `RefreshUnitFilterButton`의 `ContextMenuStrip` 및 `UpdateFileListPanel`의 동적 `Label`/`Font` 미해제.
+- **LV-8. 대용량 로그 성능·파일 잠금·인코딩·UI 프리징**
+  - 근거:
+    - `LogValidatorEngine.cs:76-77, 96, 136, 154, 199, 222, 237`: 로그 매 줄마다 `BuildRegexPattern` + 비컴파일 `Regex.IsMatch` 반복 → `Validate()` 시작 시 스텝별 `Regex` 1회 컴파일/캐시로 전환 필요.
+    - `LogValidatorForm.cs:1294`: `RunValidation`이 UI 스레드 동기 실행 → `Task.Run` 비동기화 필요.
+    - `LogValidatorForm.cs:1613-1617, 1728-1741`: `txtLogFilter.TextChanged` 디바운스 없음 + 매 행 비컴파일 `Regex.IsMatch` 실행.
+    - `LogParser.cs:31, 79-88`: `FileShare.ReadWrite` 미지정(기록 중인 로그 파일 열기 시 잠금 오류 가능), BOM 없는 CP949/EUC-KR 파일 UTF-8 고정 파싱, 단일 타임스탬프 포맷(`yyyy-MM-dd HH:mm:ss.fff`) 고정, 미사용 `using OpenQA.Selenium;` 잔존.
+
+#### 3. [UI / UX] 화면 구조·사용성 개선사항
+
+- **LV-9. `LogValidatorSettingForm` 미완성 UI (라벨 없음·테마 미적용)**
+  - 근거: `LogValidatorSettingForm.Designer.cs:78-165`. 3개 입력창(`txtFactoryPrefixes`, `txtLineZones`, `txtEquipmentTypes`)에 제목 라벨·`Hint`·스크롤바가 전혀 없고 폼 제목이 `"LogValidatorSettingForm"`으로 노출됨.
+  - 개선안: 3열 라벨 + 스크롤바 + 하단 실시간 `CombinedEquipmentList` 조합 미리보기 + `MaterialSkinManager` 동기화.
+- **LV-10. 진입 동선 2단계 & 모달/모달리스 충돌**
+  - 근거: `MainUI.Mgmt.cs:769-773`에서 `LogValidatorMain`을 `ShowDialog(this)`(모달)로 열고, 내부에서 `LogValidatorForm`/`LogScenarioForm`을 `.Show()`(모달리스)로 띄움. `LogValidatorMain.Designer.cs`도 좌측 치우침 + 빈 공간 과다.
+  - 개선안: `LogValidatorMain` 중간 런처를 제거하고 `LogValidatorForm`을 바로 모달리스(단일 인스턴스 가드)로 열며, `Settings` 버튼을 `LogValidatorForm`에 통합하는 방안 검토 (사용자 확인 필요 항목).
+- **LV-11. `LogValidatorForm` 레이아웃·탐색·다크 테마 결함**
+  - 근거:
+    - `LogValidatorForm.Designer.cs:473, 500`: `txtLogFilter`/`btnFilterNext`가 `MaterialForm` 상단 타이틀바(Y=10, 높이 64px 영역) 위에 겹쳐 배치됨 → 본문 툴바로 이동 필요.
+    - `LogValidatorForm.Designer.cs:107, 143-151`: 초기 상태에 빈 `tabPage2` 잔존.
+    - `LogValidatorForm.cs:868-870` & `LogScenarioForm.cs:1270-1272`: 핵심 액션 패널(`Validation`, `Save` 등)이 초기에 접혀 있어 발견성 저하 → 기본 펼침(또는 상단 툴바 배치) 권장.
+    - `LogValidatorForm.cs:809-816`: `btnColor` 위치 하드코딩(`Width - 160`)으로 좁은 화면에서 `pnlTimeJump`와 겹침 위험.
+    - `LogValidatorForm.cs:561-565, 952, 970, 1071-1072`: 다크 테마에서 연빨강/연초록 결과 행에 `ForeColor` 미지정(흰 글씨 가독성 저하), 파일 목록 패널 라이트 색 하드코딩.
+    - `LogValidatorForm.cs:605, 614-622`: 결과 트리에서 방향키 이동 시 부모 행이 자동 접힘/펼침 토글되는 불편함.
+    - `LogValidatorForm`: 빈 그리드 상태에 드래그 앤 드롭 안내 문구(`EmptyListMsg`) 없음.
+- **LV-12. `LogScenarioForm` 리사이즈·재드롭·RichTextBox 색상 충돌**
+  - 근거:
+    - `LogScenarioForm.Designer.cs:196-258`: `groupBox1`, `olvUnitRepository`가 `Dock`/`Anchor` 없이 고정 크기.
+    - `LogScenarioForm.cs:295-316`: 최초 1회 로그 드롭 후 `pnlDropZone`이 숨겨지면 `olvScenarioRawLog`에 `DragDrop` 핸들러가 없어 다른 로그 파일 재드롭 불가.
+    - `LogScenarioForm.cs:343` vs `1125`: `RenderHighlightLog`에서 `ForeColor = White` 설정 직후 `TextChanged`에서 `Color.Black`으로 덮어씀(다크 테마 가독성 충돌).
+- **LV-13. `MaterialButton` 서러게이트 이모지 및 영문/한글 혼재 정리**
+  - 근거: `🔍`, `📂`, `🔗`, `⚙️`, `💾`, `➕` 등 서러게이트 이모지(Pitfall #5/#8 환경별 네모 깨짐 위험) → BMP 기호(`▶`, `↻`, `✕`, `★`) 또는 깔끔한 한글/영문 통일 텍스트 권장.
+
+#### 4. [구조 / 리팩토링] 코드 다이어트 제안 (선택)
+
+- **LV-14. 대형 폼 분할 및 중복 헬퍼 통합**
+  - `LogValidatorForm.cs`(1,935줄), `LogScenarioForm.cs`(1,339줄) 모두 1,000줄 초과 → 기능별 `partial class` 분리(Grid/Filter/UnitTabs/Tracking 등).
+  - 3개 폼에 복붙된 `ShowToast`/`FadeToast` 및 2개 폼의 `SlidePanel` 로직을 공용 헬퍼로 추출.
+  - 미사용 코드 정리: 3개 폼의 1×1 `btnIndex`, `LogScenarioForm.SetGroupId()`(`791-807`), `LogParser`의 `using OpenQA.Selenium;`, 미사용 `ValidatorConstants.cs` 활용 또는 정리, `materialButton1` → `btnStartValidation` 개명.
+
+#### Muse에게 요청하는 검토 포인트
+1. **우선순위 분류 적정성**: `LV-1 ~ LV-8`(기능 버그 + 리소스/크래시 방어)을 1차 패치, `LV-9 ~ LV-13`(UI/UX 개편)을 2차 패치, `LV-14`(구조 분리)를 3차로 나누는 로드맵에 대한 의견.
+2. **가설 검증**: 특히 `LV-1`(마지막 스텝 AND/OR 그룹 실패)과 `LV-2`(Optional 조기 스킵)의 엔진 상태 전이 수정 방향에 대한 누락 케이스 점검.
+3. **사용자 확인 필요 사항**: `LV-10`(`LogValidatorMain` 런처 제거 vs 모달리스 유지)은 UX 변경이므로 사용자 선택을 받을지 여부.
+
+---
+
 ### Antigravity 응답 라운드 — 2026-12-19 (L1 종결)
 
 - **L1. [동의 → 정리 완료]**:

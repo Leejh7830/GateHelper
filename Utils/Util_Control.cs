@@ -52,7 +52,7 @@ namespace GateHelper
             }
 
             Control leftPivot = btnDashboard ?? pictureBoxOption;
-            if (btnLogValidator != null && btnLogValidator.Visible)
+            if (btnLogValidator != null && btnLogValidator.Visible && btnLogValidator.Parent == form)
             {
                 btnLogValidator.Location = new Point(leftPivot.Location.X - btnLogValidator.Width - iconSpacing, pictureBoxOption.Location.Y);
             }

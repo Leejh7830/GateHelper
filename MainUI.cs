@@ -127,8 +127,10 @@ namespace GateHelper
             LogMessage("========== Initialize ==========", Level.Info);
             DashboardManager.Initialize();
             InitializeComponent();
-            BtnLogValidator.Visible = false;
-            btnAiTrend.Enabled = false; // [임시 비활성화] AI Trend 폼 열기 버튼 비활성화
+            btnAiTrend.Visible = false;
+            btnAiTrend.Enabled = false; // [숨김] AI Trend 버튼 숨김 (해당 자리에 LogValidator 배치)
+            BtnLogValidator.Visible = true;
+            BtnLogValidator.Enabled = true;
 
             // [통합 계정 관리] 프리셋 A/B(X=14, 122)와 세로 구분선(X=234)을 두고 우측(X=246)에 독립 스타일로 배치
             BtnPreset1.Location = new Point(14, 23);

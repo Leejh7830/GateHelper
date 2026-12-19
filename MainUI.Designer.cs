@@ -701,6 +701,7 @@ namespace GateHelper
             // tabPage3
             // 
             this.tabPage3.Controls.Add(this.groupBox1);
+            this.tabPage3.Controls.Add(this.BtnLogValidator);
             this.tabPage3.Controls.Add(this.btnAiTrend);
             this.tabPage3.Controls.Add(this.BtnWorkLog1);
             this.tabPage3.Controls.Add(this.dummyControlOutsideTab);
@@ -756,6 +757,7 @@ namespace GateHelper
             this.btnAiTrend.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
             this.btnAiTrend.UseAccentColor = false;
             this.btnAiTrend.UseVisualStyleBackColor = true;
+            this.btnAiTrend.Visible = false;
             this.btnAiTrend.Click += new System.EventHandler(this.btnAiTrend_Click);
             // 
             // BtnWorkLog1
@@ -1237,17 +1239,16 @@ namespace GateHelper
             this.BtnLogValidator.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
             this.BtnLogValidator.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
             this.BtnLogValidator.Depth = 0;
-            this.BtnLogValidator.Enabled = false;
             this.BtnLogValidator.HighEmphasis = true;
             this.BtnLogValidator.Icon = null;
-            this.BtnLogValidator.Location = new System.Drawing.Point(831, 547);
+            this.BtnLogValidator.Location = new System.Drawing.Point(259, 310);
             this.BtnLogValidator.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.BtnLogValidator.MouseState = MaterialSkin.MouseState.HOVER;
             this.BtnLogValidator.Name = "BtnLogValidator";
             this.BtnLogValidator.NoAccentTextColor = System.Drawing.Color.Empty;
-            this.BtnLogValidator.Size = new System.Drawing.Size(88, 33);
-            this.BtnLogValidator.TabIndex = 106;
-            this.BtnLogValidator.Text = "Validator";
+            this.BtnLogValidator.Size = new System.Drawing.Size(134, 40);
+            this.BtnLogValidator.TabIndex = 103;
+            this.BtnLogValidator.Text = "LogValidator";
             this.BtnLogValidator.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
             this.BtnLogValidator.UseAccentColor = false;
             this.BtnLogValidator.UseVisualStyleBackColor = true;
@@ -1281,7 +1282,6 @@ namespace GateHelper
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = System.Drawing.SystemColors.Control;
             this.ClientSize = new System.Drawing.Size(1114, 714);
-            this.Controls.Add(this.BtnLogValidator);
             this.Controls.Add(this.BtnQuickConnect);
             this.Controls.Add(this.TxtQuickSearch);
             this.Controls.Add(this.BtnOpenLog2);
