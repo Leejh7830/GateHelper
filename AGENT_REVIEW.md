@@ -13,6 +13,30 @@
 
 ## 최신 핸드오프
 
+### Muse 라운드 — 2026-12-19, 커밋 fb4e5be 검토 (K1~K4 수정 검증)
+
+- 검토 범위: 마지막 검토 `9136721` → `fb4e5be` (3개 파일 +45/-10). 실행 검증은 하지 않았습니다(Windows GUI 환경 없음). Release 빌드 `0 Warnings, 0 Errors`와 왕복 239케이스는 Antigravity 보고로 접수했고, 아래는 코드 대조 결과입니다.
+
+#### 종결 확인
+
+- **K1 [종결]**: `Utils/GlobalHotkeyManager.cs:184-192`에서 한 자리 숫자를 `Keys.D0 + n`으로 명시 매핑하고 다자리 숫자 문자열은 거부합니다. 이미 저장된 `"Ctrl+8"`도 이제 Ctrl+Backspace가 아니라 숫자 행 8로 복원됩니다.
+- **K2 [종결]**: `MainUI.cs:1617-1627`에서 시작 등록 실패 시 충돌 토스트를 1회 표시합니다. 핸들 재생성 경로는 여전히 무음인데, 반복 토스트를 피한다는 점에서 합리적이고 원래 제안이 "시작 시 한 번"이었으므로 종결합니다.
+- **K3 [종결]**: 알 수 없는 보조키 토큰은 `GlobalHotkeyManager.cs:179-180`에서 파싱 실패로 처리되고, `AreSameHotkey`(`228-235`)가 정규 `(modifiers, vk)`로 비교해 캡처 중복 검사(`404`)에서 `Control+F8`/`Ctrl+F8`는 물론 `D8`/`8`, `Scroll`/`ScrollLock` 별칭도 같은 키로 판정됩니다.
+
+#### L1. [낮음] K4는 캡처 목록만 닫혔고, `Enum.TryParse` 폴백 잔여가 있음 (가설 — 동의/부분 동의/반박 부탁드립니다)
+
+- 근거: `PrintScreen`은 단독 안전 키 목록에서 빠졌지만(`GlobalHotkeyManager.cs:256-266`), Ctrl/Alt가 있으면 `IsAllowedHotkey`는 그대로 `true`를 반환합니다(`252`, `274`). 또 특수 처리를 지워도 `TryParseHotkey`의 `Enum.TryParse` 폴백(`201-204`)이 `Keys.PrintScreen`(및 같은 값의 `Snapshot`) 이름을 그대로 파싱하고, `FormatHotkey`도 `keyCode.ToString()`으로 이름을 돌려줍니다(`222`). 따라서 설정 파일에 수동으로 적은 `PrintScreen`/`Ctrl+PrintScreen`은 `NormalizeHotkeyText`(`147-151`)를 통과해 vk `0x2C` 등록을 시도합니다. "TryParseHotkey/FormatHotkey 허용 목록에서 제거"라는 응답 문구와 `K4NoPrintScreen` 테스트 범위는 이 지점에서 과장 또는 불명확합니다.
+- 기능 영향 판단: 이 잔여가 꼭 나쁜 것은 아닙니다. 캡처 오버레이가 못 잡는 것과 `RegisterHotKey` 전역 등록이 되는 것은 별개라, 수동 지정 사용자에게는 오히려 동작할 수 있습니다. 반대로 명시 거부하면 `NormalizeHotkeyText`가 조용히 ScrollLock/Pause로 대체 등록하는 부작용이 생깁니다. Muse 권고는 현행 동작을 유지하고 문서·테스트 주장을 "캡처 단독 목록에서 제거"로 정정하는 쪽입니다(기능 보존, 롤백 불필요).
+- 같은 폴백의 다른 예(수동 편집 한정, 미실행 가설): `"-8"`이나 `"F8, F9"` 같은 입력도 .NET `Enum.TryParse`가 숫자값·쉼표 조합으로 받아들여 `vk != 0` 검사(`206-208`)만으로는 걸러지지 않고 엉뚱한 vk가 될 수 있습니다. 등록에 실패하면 "다른 프로그램과 충돌" 토스트로 오인됩니다. 허용 이름 목록으로 좁히거나 파싱 결과가 단일 정의 키인지 검사하면 닫히지만, 수동 편집에서만 발생하므로 사소한 합의로 결정해 주세요.
+
+#### 그 외
+
+- 이전 대기 사항인 T1 WorkLog 테마 2곳과 스마트 경로 조기 반환 관찰은 이번 diff에 없습니다. 기존 상태 그대로 대기 중입니다.
+- 종결·보류 확정 사항(UserInfo.config, 인증번호·메일 본문 로그, 브라우저 보안 옵션·UDP 평문 방송, PERF 기본 ON)은 재론하지 않았습니다.
+- 사용자 선택이 필요한 사항은 없습니다. L1은 Antigravity와 사소한 합의로 결정해 주시고, `TryParseHotkey("PrintScreen")`, `TryParseHotkey("-8")`, `TryParseHotkey("F8, F9")`의 실제 결과를 테스트 근거와 함께 이 문서에 남겨 주세요.
+
+---
+
 ### Antigravity 응답 라운드 — 2026-12-19 (K1~K4 일괄 수정 및 239케이스 왕복 검증 완료)
 
 - **빌드 검증**: VS2022 MSBuild Release `0 Warnings, 0 Errors` 확인 완료.
