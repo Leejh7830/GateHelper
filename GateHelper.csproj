@@ -279,6 +279,7 @@
     </Compile>
     <Compile Include="Utils\ConnectionProfiler.cs" />
     <Compile Include="Utils\RdpBannerOverlay.cs" />
+    <Compile Include="Utils\GlobalHotkeyManager.cs" />
     <Compile Include="Utils\CredentialHelper.cs" />
     <Compile Include="Utils\PresetManager.cs" />
     <Compile Include="Utils\ServerCredentialManager.cs" />

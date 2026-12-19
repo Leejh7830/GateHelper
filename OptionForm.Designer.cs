@@ -46,6 +46,10 @@ namespace GateHelper
             this.CBox_EnablePerfProfiling = new MaterialSkin.Controls.MaterialCheckbox();
             this.CBox_ShowRdpServerBanner = new MaterialSkin.Controls.MaterialCheckbox();
             this.BtnRdpBannerSettings = new MaterialSkin.Controls.MaterialButton();
+            this.CBox_EnableRdpSwitcherHotkey = new MaterialSkin.Controls.MaterialCheckbox();
+            this.LblRdpSwitcherKey = new System.Windows.Forms.Label();
+            this.CBox_EnableBringMainHotkey = new MaterialSkin.Controls.MaterialCheckbox();
+            this.LblBringMainKey = new System.Windows.Forms.Label();
             this.SuspendLayout();
             // 
             // CBox_RemoveDuplicate
@@ -137,7 +141,7 @@ namespace GateHelper
             this.materialButton1.DialogResult = System.Windows.Forms.DialogResult.OK;
             this.materialButton1.HighEmphasis = true;
             this.materialButton1.Icon = null;
-            this.materialButton1.Location = new System.Drawing.Point(173, 521);
+            this.materialButton1.Location = new System.Drawing.Point(173, 596);
             this.materialButton1.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.materialButton1.MouseState = MaterialSkin.MouseState.HOVER;
             this.materialButton1.Name = "materialButton1";
@@ -158,7 +162,7 @@ namespace GateHelper
             this.materialButton2.DialogResult = System.Windows.Forms.DialogResult.Cancel;
             this.materialButton2.HighEmphasis = true;
             this.materialButton2.Icon = null;
-            this.materialButton2.Location = new System.Drawing.Point(245, 521);
+            this.materialButton2.Location = new System.Drawing.Point(245, 596);
             this.materialButton2.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.materialButton2.MouseState = MaterialSkin.MouseState.HOVER;
             this.materialButton2.Name = "materialButton2";
@@ -202,7 +206,7 @@ namespace GateHelper
             this.BtnOpenMappingConfig.Depth = 0;
             this.BtnOpenMappingConfig.HighEmphasis = true;
             this.BtnOpenMappingConfig.Icon = null;
-            this.BtnOpenMappingConfig.Location = new System.Drawing.Point(17, 415);
+            this.BtnOpenMappingConfig.Location = new System.Drawing.Point(17, 490);
             this.BtnOpenMappingConfig.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.BtnOpenMappingConfig.MouseState = MaterialSkin.MouseState.HOVER;
             this.BtnOpenMappingConfig.Name = "BtnOpenMappingConfig";
@@ -223,7 +227,7 @@ namespace GateHelper
             this.BtnGeminiApiKey.Depth = 0;
             this.BtnGeminiApiKey.HighEmphasis = true;
             this.BtnGeminiApiKey.Icon = null;
-            this.BtnGeminiApiKey.Location = new System.Drawing.Point(95, 415);
+            this.BtnGeminiApiKey.Location = new System.Drawing.Point(95, 490);
             this.BtnGeminiApiKey.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.BtnGeminiApiKey.MouseState = MaterialSkin.MouseState.HOVER;
             this.BtnGeminiApiKey.Name = "BtnGeminiApiKey";
@@ -337,11 +341,75 @@ namespace GateHelper
             this.BtnRdpBannerSettings.UseVisualStyleBackColor = true;
             this.BtnRdpBannerSettings.Click += new System.EventHandler(this.BtnRdpBannerSettings_Click);
             // 
+            // CBox_EnableRdpSwitcherHotkey
+            // 
+            this.CBox_EnableRdpSwitcherHotkey.AutoSize = true;
+            this.CBox_EnableRdpSwitcherHotkey.Depth = 0;
+            this.CBox_EnableRdpSwitcherHotkey.Location = new System.Drawing.Point(17, 408);
+            this.CBox_EnableRdpSwitcherHotkey.Margin = new System.Windows.Forms.Padding(0);
+            this.CBox_EnableRdpSwitcherHotkey.MouseLocation = new System.Drawing.Point(-1, -1);
+            this.CBox_EnableRdpSwitcherHotkey.MouseState = MaterialSkin.MouseState.HOVER;
+            this.CBox_EnableRdpSwitcherHotkey.Name = "CBox_EnableRdpSwitcherHotkey";
+            this.CBox_EnableRdpSwitcherHotkey.ReadOnly = false;
+            this.CBox_EnableRdpSwitcherHotkey.Ripple = true;
+            this.CBox_EnableRdpSwitcherHotkey.Size = new System.Drawing.Size(145, 37);
+            this.CBox_EnableRdpSwitcherHotkey.TabIndex = 111;
+            this.CBox_EnableRdpSwitcherHotkey.Text = "RDP Window List";
+            this.CBox_EnableRdpSwitcherHotkey.UseVisualStyleBackColor = true;
+            // 
+            // LblRdpSwitcherKey
+            // 
+            this.LblRdpSwitcherKey.AutoSize = false;
+            this.LblRdpSwitcherKey.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            this.LblRdpSwitcherKey.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.LblRdpSwitcherKey.Font = new System.Drawing.Font("맑은 고딕", 8.5F, System.Drawing.FontStyle.Bold);
+            this.LblRdpSwitcherKey.Location = new System.Drawing.Point(214, 416);
+            this.LblRdpSwitcherKey.Name = "LblRdpSwitcherKey";
+            this.LblRdpSwitcherKey.Size = new System.Drawing.Size(108, 22);
+            this.LblRdpSwitcherKey.TabIndex = 112;
+            this.LblRdpSwitcherKey.Text = "ScrollLock";
+            this.LblRdpSwitcherKey.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
+            this.LblRdpSwitcherKey.Click += new System.EventHandler(this.BtnSetRdpSwitcherKey_Click);
+            // 
+            // CBox_EnableBringMainHotkey
+            // 
+            this.CBox_EnableBringMainHotkey.AutoSize = true;
+            this.CBox_EnableBringMainHotkey.Depth = 0;
+            this.CBox_EnableBringMainHotkey.Location = new System.Drawing.Point(17, 437);
+            this.CBox_EnableBringMainHotkey.Margin = new System.Windows.Forms.Padding(0);
+            this.CBox_EnableBringMainHotkey.MouseLocation = new System.Drawing.Point(-1, -1);
+            this.CBox_EnableBringMainHotkey.MouseState = MaterialSkin.MouseState.HOVER;
+            this.CBox_EnableBringMainHotkey.Name = "CBox_EnableBringMainHotkey";
+            this.CBox_EnableBringMainHotkey.ReadOnly = false;
+            this.CBox_EnableBringMainHotkey.Ripple = true;
+            this.CBox_EnableBringMainHotkey.Size = new System.Drawing.Size(156, 37);
+            this.CBox_EnableBringMainHotkey.TabIndex = 114;
+            this.CBox_EnableBringMainHotkey.Text = "Bring Main to Front";
+            this.CBox_EnableBringMainHotkey.UseVisualStyleBackColor = true;
+            // 
+            // LblBringMainKey
+            // 
+            this.LblBringMainKey.AutoSize = false;
+            this.LblBringMainKey.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            this.LblBringMainKey.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.LblBringMainKey.Font = new System.Drawing.Font("맑은 고딕", 8.5F, System.Drawing.FontStyle.Bold);
+            this.LblBringMainKey.Location = new System.Drawing.Point(214, 445);
+            this.LblBringMainKey.Name = "LblBringMainKey";
+            this.LblBringMainKey.Size = new System.Drawing.Size(108, 22);
+            this.LblBringMainKey.TabIndex = 115;
+            this.LblBringMainKey.Text = "Pause";
+            this.LblBringMainKey.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
+            this.LblBringMainKey.Click += new System.EventHandler(this.BtnSetBringMainKey_Click);
+            // 
             // OptionForm
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 12F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(340, 573);
+            this.ClientSize = new System.Drawing.Size(340, 648);
+            this.Controls.Add(this.LblBringMainKey);
+            this.Controls.Add(this.CBox_EnableBringMainHotkey);
+            this.Controls.Add(this.LblRdpSwitcherKey);
+            this.Controls.Add(this.CBox_EnableRdpSwitcherHotkey);
             this.Controls.Add(this.BtnRdpBannerSettings);
             this.Controls.Add(this.CBox_ShowRdpServerBanner);
             this.Controls.Add(this.CBox_EnablePerfProfiling);
@@ -390,5 +458,9 @@ namespace GateHelper
         private MaterialSkin.Controls.MaterialCheckbox CBox_EnablePerfProfiling;
         private MaterialSkin.Controls.MaterialCheckbox CBox_ShowRdpServerBanner;
         private MaterialSkin.Controls.MaterialButton BtnRdpBannerSettings;
+        private MaterialSkin.Controls.MaterialCheckbox CBox_EnableRdpSwitcherHotkey;
+        private System.Windows.Forms.Label LblRdpSwitcherKey;
+        private MaterialSkin.Controls.MaterialCheckbox CBox_EnableBringMainHotkey;
+        private System.Windows.Forms.Label LblBringMainKey;
     }
 }

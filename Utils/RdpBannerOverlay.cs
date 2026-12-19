@@ -8,6 +8,19 @@ using System.Windows.Forms;
 
 namespace GateHelper
 {
+    public sealed class RdpWindowEntry
+    {
+        public IntPtr Hwnd { get; }
+        public string Label { get; }
+        public bool IsActive { get; }
+
+        public RdpWindowEntry(IntPtr hwnd, string label, bool isActive)
+        {
+            Hwnd = hwnd;
+            Label = label;
+            IsActive = isActive;
+        }
+    }
     /// <summary>
     /// 활성 창이 Windows RDP(mstsc.exe / TscShellContainerClass)일 때만
     /// 해당 RDP 창 상단 중앙에 반투명 클릭 통과(Click-Through) 서버명 배너를 표시하는 초경량 오버레이 관리자.
@@ -44,6 +57,41 @@ namespace GateHelper
         private static int _styleOpacityPercent = 80;
 
         public static bool Enabled => _enabled;
+
+        /// <summary>
+        /// 현재 실행 중인 모든 mstsc.exe(RDP) 창 목록과 매핑된 서버명을 반환합니다.
+        /// </summary>
+        public static List<RdpWindowEntry> GetOpenRdpWindows()
+        {
+            TryBindPendingRdpWindow();
+            IntPtr fg = GetForegroundWindow();
+            IntPtr activeRdp = fg != IntPtr.Zero ? ResolveRdpRootWindow(fg) : IntPtr.Zero;
+
+            var result = new List<RdpWindowEntry>();
+            EnumWindows((hWnd, lParam) =>
+            {
+                if (IsWindow(hWnd) && IsWindowVisible(hWnd) &&
+                    string.Equals(GetWindowClassName(hWnd), RdpClassName, StringComparison.OrdinalIgnoreCase))
+                {
+                    string label = ResolveServerLabel(hWnd);
+                    if (string.IsNullOrWhiteSpace(label)) label = "Remote Desktop";
+                    result.Add(new RdpWindowEntry(hWnd, label, hWnd == activeRdp));
+                }
+                return true;
+            }, IntPtr.Zero);
+
+            return result;
+        }
+
+        /// <summary>
+        /// 지정한 RDP 창이 최소화되어 있으면 복원하고 즉시 맨 앞으로 활성화합니다.
+        /// </summary>
+        public static bool ActivateRdpWindow(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
+            GlobalHotkeyManager.ForceBringWindowToFront(hwnd, keepTopMost: false);
+            return true;
+        }
 
         /// <summary>
         /// UI 스레드에서 호출: 배너 색상·크기·투명도 스타일을 반영합니다.

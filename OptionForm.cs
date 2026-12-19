@@ -23,6 +23,8 @@ namespace GateHelper
         private Dictionary<Control, string> _descriptions;
         private static readonly Pen DarkBorderPen = new Pen(Color.FromArgb(110, 130, 155), 2f);
         private static readonly Pen LightBorderPen = new Pen(Color.FromArgb(120, 135, 155), 2f);
+        private static readonly Pen DarkGroupPen = new Pen(Color.FromArgb(88, 102, 120), 1f);
+        private static readonly Pen LightGroupPen = new Pen(Color.FromArgb(190, 198, 210), 1f);
 
         // [세션 한정 숨김 해금] 비활성화된 옵션 컨트롤을 10초 내 5회 클릭 시 현재 실행 세션 동안만 무음 활성화
         private static readonly HashSet<string> _sessionUnlockedControls = new HashSet<string>();
@@ -60,6 +62,11 @@ namespace GateHelper
             base.OnPaint(e);
             var pen = IsDarkModeEnabled ? DarkBorderPen : LightBorderPen;
             e.Graphics.DrawRectangle(pen, 1, 1, this.Width - 2, this.Height - 2);
+
+            // 전역 단축키 2개 옵션을 깔끔한 테두리 박스로 묶어 시각적 구분
+            var groupPen = IsDarkModeEnabled ? DarkGroupPen : LightGroupPen;
+            var groupRect = new Rectangle(11, 407, this.ClientSize.Width - 22, 69);
+            e.Graphics.DrawRectangle(groupPen, groupRect);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -88,7 +95,11 @@ namespace GateHelper
                 { CBox_AutoPreloadAiTrend, "시작 시 AI 데일리 브리핑을\n백그라운드에서 미리 분석합니다." },
                 { CBox_EnablePerfProfiling, "접속/로그인 구간별 소요 시간(ms)과 RAM/GDI 핸들을\n민감정보 없이 로그([PERF])에 1줄 요약 기록합니다." },
                 { CBox_ShowRdpServerBanner, "활성화된 원격 데스크톱(RDP) 창 상단에\n클릭 통과 반투명 서버명 배너를 표시합니다." },
-                { BtnRdpBannerSettings, "RDP 서버명 배너의 색상·크기·투명도를\n실시간 미리보기로 설정합니다." }
+                { BtnRdpBannerSettings, "RDP 서버명 배너의 색상·크기·투명도를\n실시간 미리보기로 설정합니다." },
+                { CBox_EnableRdpSwitcherHotkey, "단축키로 실행 중인 RDP 창 목록을 띄워\n클릭으로 바로 전환합니다." },
+                { LblRdpSwitcherKey, "클릭하면 RDP 목록 팝업 단축키를 변경합니다." },
+                { CBox_EnableBringMainHotkey, "단축키로 GateHelper 메인 창을\n즉시 화면 맨 앞으로 가져옵니다." },
+                { LblBringMainKey, "클릭하면 Main 앞으로 이동 단축키를 변경합니다." }
             };
 
             // 설명 라벨을 동적으로 생성하여 버튼과 SAVE/CANCEL 버튼 사이에 배치
@@ -98,7 +109,7 @@ namespace GateHelper
                 {
                     AutoSize = false,
                     Size = new Size(this.ClientSize.Width - 34, 44),
-                    Location = new Point(17, 467),
+                    Location = new Point(17, 542),
                     Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
                     Font = new Font("Roboto", 11F, FontStyle.Regular), // 폰트조절안됨
                     Text = string.Empty
@@ -180,6 +191,11 @@ namespace GateHelper
                 CBox_SaveOption.Checked = AppSettings.SaveOption;
                 CBox_EncryptCredentialsOnStart.Checked = AppSettings.EncryptCredentialsOnStart;
                 CBox_ShowRdpServerBanner.Checked = AppSettings.ShowRdpServerBanner;
+                CBox_EnableRdpSwitcherHotkey.Checked = AppSettings.EnableRdpSwitcherHotkey;
+                CBox_EnableBringMainHotkey.Checked = AppSettings.EnableBringMainHotkey;
+                LblRdpSwitcherKey.Text = GlobalHotkeyManager.NormalizeHotkeyText(AppSettings.RdpSwitcherHotkey, "ScrollLock");
+                LblBringMainKey.Text = GlobalHotkeyManager.NormalizeHotkeyText(AppSettings.BringMainHotkey, "Pause");
+                ApplyHotkeyKeyCapStyle();
 
                 // 기본 비활성화 대상 옵션 초기화 (세션 중 해금된 항목만 활성화 복원, 프로그램 종료 시 초기화)
                 CBox_TestMode.Enabled = _sessionUnlockedControls.Contains(CBox_TestMode.Name);
@@ -221,6 +237,10 @@ namespace GateHelper
                 AppSettings.AutoPreloadAiTrend = CBox_AutoPreloadAiTrend.Enabled && CBox_AutoPreloadAiTrend.Checked;
                 AppSettings.EnablePerfProfiling = CBox_EnablePerfProfiling.Enabled && CBox_EnablePerfProfiling.Checked;
                 AppSettings.ShowRdpServerBanner = CBox_ShowRdpServerBanner.Checked;
+                AppSettings.EnableRdpSwitcherHotkey = CBox_EnableRdpSwitcherHotkey.Checked;
+                AppSettings.RdpSwitcherHotkey = LblRdpSwitcherKey.Text;
+                AppSettings.EnableBringMainHotkey = CBox_EnableBringMainHotkey.Checked;
+                AppSettings.BringMainHotkey = LblBringMainKey.Text;
             }
 
             this.DialogResult = DialogResult.OK;
@@ -338,6 +358,36 @@ namespace GateHelper
                     }
                 }
                 return false;
+            }
+        }
+
+        private void ApplyHotkeyKeyCapStyle()
+        {
+            Color bg = IsDarkModeEnabled ? Color.FromArgb(44, 52, 66) : Color.FromArgb(236, 240, 246);
+            Color fg = IsDarkModeEnabled ? Color.FromArgb(56, 189, 248) : Color.FromArgb(30, 58, 138);
+            if (LblRdpSwitcherKey != null) { LblRdpSwitcherKey.BackColor = bg; LblRdpSwitcherKey.ForeColor = fg; LblRdpSwitcherKey.BringToFront(); }
+            if (LblBringMainKey != null) { LblBringMainKey.BackColor = bg; LblBringMainKey.ForeColor = fg; LblBringMainKey.BringToFront(); }
+        }
+
+        private void BtnSetRdpSwitcherKey_Click(object sender, EventArgs e)
+        {
+            using (var overlay = new HotkeyCaptureOverlayForm(this, "RDP Window List", LblBringMainKey.Text))
+            {
+                if (overlay.ShowDialog(this) == DialogResult.OK && !string.IsNullOrEmpty(overlay.CapturedHotkey))
+                {
+                    LblRdpSwitcherKey.Text = overlay.CapturedHotkey;
+                }
+            }
+        }
+
+        private void BtnSetBringMainKey_Click(object sender, EventArgs e)
+        {
+            using (var overlay = new HotkeyCaptureOverlayForm(this, "Bring Main to Front", LblRdpSwitcherKey.Text))
+            {
+                if (overlay.ShowDialog(this) == DialogResult.OK && !string.IsNullOrEmpty(overlay.CapturedHotkey))
+                {
+                    LblBringMainKey.Text = overlay.CapturedHotkey;
+                }
             }
         }
 

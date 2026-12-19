@@ -29,6 +29,12 @@ namespace GateHelper
         public string RdpBannerSize { get; set; }
         public int RdpBannerOpacity { get; set; }
 
+        // 전역 단축키 옵션 (최초 기본 OFF, 기본 키 ScrollLock / Pause)
+        public bool EnableRdpSwitcherHotkey { get; set; }
+        public string RdpSwitcherHotkey { get; set; }
+        public bool EnableBringMainHotkey { get; set; }
+        public string BringMainHotkey { get; set; }
+
         public AppSettings() // 옵션 변수들
         {
             RemoveDuplicates = true;
@@ -46,6 +52,10 @@ namespace GateHelper
             RdpBannerColor = "Cyan";
             RdpBannerSize = "Medium";
             RdpBannerOpacity = 80;
+            EnableRdpSwitcherHotkey = false;
+            RdpSwitcherHotkey = "ScrollLock";
+            EnableBringMainHotkey = false;
+            BringMainHotkey = "Pause";
         }
     }
 }

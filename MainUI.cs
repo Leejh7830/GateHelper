@@ -1195,8 +1195,21 @@ return [0, cells.length];";
             bool oldAutoScreenUnlock = _appSettings.AutoScreenUnlock;
             bool oldUseUdpReceive = _appSettings.UseUDP;
 
+            GlobalHotkeyManager.UnregisterAll(this.Handle);
+            DialogResult result = DialogResult.Cancel;
             OptionForm optionForm = new OptionForm(_appSettings, _themeManager.IsDarkMode);
-            DialogResult result = optionForm.ShowDialog();
+            try
+            {
+                result = optionForm.ShowDialog();
+            }
+            finally
+            {
+                // OptionForm 닫힌 뒤(저장/취소 모두) 최신 설정 기준으로 전역 단축키 재등록
+                if (result != DialogResult.OK)
+                {
+                    GlobalHotkeyManager.ApplyHotkeys(this.Handle, _appSettings);
+                }
+            }
 
             if (result == DialogResult.OK)
             {
@@ -1236,6 +1249,15 @@ return [0, cells.length];";
                 ConnectionProfiler.Enabled = _appSettings.EnablePerfProfiling;
                 RdpBannerOverlayManager.ApplyStyle(_appSettings.RdpBannerColor, _appSettings.RdpBannerSize, _appSettings.RdpBannerOpacity);
                 RdpBannerOverlayManager.SetEnabled(_appSettings.ShowRdpServerBanner);
+                var failedHotkeys = GlobalHotkeyManager.ApplyHotkeys(this.Handle, _appSettings);
+                if (failedHotkeys.Count > 0)
+                {
+                    ToastNotification.Show(
+                        $"일부 단축키가 다른 프로그램과 충돌해 등록되지 않았습니다:\n{string.Join(", ", failedHotkeys)}",
+                        "단축키 충돌",
+                        ToastIcon.Warning,
+                        3200);
+                }
 
                 if (oldAutoScreenUnlock != _appSettings.AutoScreenUnlock)
                 {
@@ -1591,6 +1613,9 @@ return [0, cells.length];";
 
             // [처음 사용자 UX] 주요 버튼/아이콘 및 매핑 기능 툴팁 일괄 등록
             InitializeMainTooltips();
+
+            // [전역 단축키] 저장된 옵션 기준 단축키 등록 (기본 OFF)
+            GlobalHotkeyManager.ApplyHotkeys(this.Handle, _appSettings);
         }
 
         private void InitializeMainTooltips()
@@ -1688,6 +1713,7 @@ return [0, cells.length];";
             }
             _quickSearchDropdown?.Dispose();
             _shortcutManager?.Dispose();
+            GlobalHotkeyManager.UnregisterAll(this.Handle);
             RdpBannerOverlayManager.Shutdown();
             // _olvBoldFont / _olvRegularFont는 OlvServerList가 완전히 Dispose된 뒤 DisposeDeferredFonts()에서 해제
             Util_Rdp.StopBroadcastReceiveLoop(); // RDP 수신 루프 종료
@@ -1702,6 +1728,45 @@ return [0, cells.length];";
             LogMessage("프로그램 종료", Level.Info);
 
             // Environment.Exit(0);
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            if (_appSettings != null)
+            {
+                GlobalHotkeyManager.ApplyHotkeys(this.Handle, _appSettings);
+            }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == GlobalHotkeyManager.WM_HOTKEY)
+            {
+                int id = m.WParam.ToInt32();
+                if (id == GlobalHotkeyManager.HOTKEY_ID_RDP_SWITCHER)
+                {
+                    RdpSwitcherPopupForm.ToggleOrShow(this);
+                    return;
+                }
+                if (id == GlobalHotkeyManager.HOTKEY_ID_BRING_MAIN)
+                {
+                    BringMainWindowToFront();
+                    return;
+                }
+            }
+            base.WndProc(ref m);
+        }
+
+        private void BringMainWindowToFront()
+        {
+            if (this.IsDisposed) return;
+            if (this.WindowState == FormWindowState.Minimized)
+            {
+                this.WindowState = FormWindowState.Normal;
+            }
+            GlobalHotkeyManager.ForceBringWindowToFront(this.Handle, keepTopMost: this.TopMost);
+            this.Activate();
         }
 
         private void TopBarLabel_ColorGuard(object sender, EventArgs e)
