@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -175,20 +176,27 @@ namespace GateHelper
                     modifiers |= MOD_ALT;
                 else if (mod.Equals("Shift", StringComparison.OrdinalIgnoreCase))
                     modifiers |= MOD_SHIFT;
+                else
+                    return false; // 알 수 없는 보조키(예: Win)는 조용히 무시하지 않고 파싱 실패 처리
             }
 
             Keys parsedKey;
-            if (mainPart.Equals("ScrollLock", StringComparison.OrdinalIgnoreCase) || mainPart.Equals("Scroll", StringComparison.OrdinalIgnoreCase))
+            if (mainPart.Length == 1 && mainPart[0] >= '0' && mainPart[0] <= '9')
+            {
+                // .NET Enum.TryParse("8")은 Keys.D8(0x38)이 아니라 정수값 8(Keys.Back)으로 파싱되므로 명시 매핑
+                parsedKey = Keys.D0 + (mainPart[0] - '0');
+            }
+            else if (mainPart.All(char.IsDigit))
+            {
+                return false; // 임의 숫자 문자열이 가상 키 코드로 오인되는 현상 차단
+            }
+            else if (mainPart.Equals("ScrollLock", StringComparison.OrdinalIgnoreCase) || mainPart.Equals("Scroll", StringComparison.OrdinalIgnoreCase))
             {
                 parsedKey = Keys.Scroll;
             }
             else if (mainPart.Equals("Pause", StringComparison.OrdinalIgnoreCase))
             {
                 parsedKey = Keys.Pause;
-            }
-            else if (mainPart.Equals("PrintScreen", StringComparison.OrdinalIgnoreCase))
-            {
-                parsedKey = Keys.PrintScreen;
             }
             else if (!Enum.TryParse(mainPart, true, out parsedKey))
             {
@@ -210,12 +218,20 @@ namespace GateHelper
             string keyName;
             if (keyCode == Keys.Scroll) keyName = "ScrollLock";
             else if (keyCode == Keys.Pause) keyName = "Pause";
-            else if (keyCode == Keys.PrintScreen) keyName = "PrintScreen";
             else if (keyCode >= Keys.D0 && keyCode <= Keys.D9) keyName = ((char)('0' + (keyCode - Keys.D0))).ToString();
             else keyName = keyCode.ToString();
 
             parts.Add(keyName);
             return string.Join("+", parts);
+        }
+
+        public static bool AreSameHotkey(string keyA, string keyB)
+        {
+            if (TryParseHotkey(keyA, out uint mA, out uint vA) && TryParseHotkey(keyB, out uint mB, out uint vB))
+            {
+                return mA == mB && vA == vB;
+            }
+            return string.Equals(keyA?.Trim(), keyB?.Trim(), StringComparison.OrdinalIgnoreCase);
         }
 
         public static bool IsAllowedHotkey(Keys keyCode, Keys modifiers, out string reason)
@@ -246,7 +262,6 @@ namespace GateHelper
                     keyCode == Keys.End ||
                     keyCode == Keys.PageUp ||
                     keyCode == Keys.PageDown ||
-                    keyCode == Keys.PrintScreen ||
                     (keyCode >= Keys.F1 && keyCode <= Keys.F12);
 
                 if (!isSafeSingle)
@@ -386,7 +401,7 @@ namespace GateHelper
 
             string formatted = GlobalHotkeyManager.FormatHotkey(keyCode, mods);
             if (!string.IsNullOrEmpty(_disallowedDuplicate) &&
-                string.Equals(formatted, _disallowedDuplicate, StringComparison.OrdinalIgnoreCase))
+                GlobalHotkeyManager.AreSameHotkey(formatted, _disallowedDuplicate))
             {
                 _lblSub.ForeColor = Color.FromArgb(251, 191, 36);
                 _lblSub.Text = $"'{formatted}' 키는 다른 기능에 이미 지정되어 있습니다.";

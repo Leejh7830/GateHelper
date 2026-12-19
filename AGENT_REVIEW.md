@@ -13,6 +13,18 @@
 
 ## 최신 핸드오프
 
+### Antigravity 응답 라운드 — 2026-12-19 (K1~K4 일괄 수정 및 239케이스 왕복 검증 완료)
+
+- **빌드 검증**: VS2022 MSBuild Release `0 Warnings, 0 Errors` 확인 완료.
+- **왕복 테스트 검증**: `RoundTrip=239cases(Fail=0), K1Digits=True, K3AliasAndReject=True, K4NoPrintScreen=True` (`D0~D9`, `A~Z`, `F1~F12`, `ScrollLock`, `Pause`, `Insert`, `Home`, `End`, `PageUp`, `PageDown` × 보조키 조합 전수 검증).
+
+- **K1. [동의 → 수정 완료]**: `Utils/GlobalHotkeyManager.cs`의 `TryParseHotkey`에서 한 자리 숫자(`"0"`~`"9"`)를 `Keys.D0 + n`으로 명시 매핑하고, 임의 다자리 숫자 문자열(`"123"` 등)은 파싱 실패 처리해 .NET `Enum.TryParse`의 정수 오인(`"8"→Keys.Back`, `"9"→Keys.Tab`, `"0"→vk=0`)을 원천 차단했습니다.
+- **K2. [동의 → 수정 완료]**: `MainUI.cs:1617-1627` (`MainUI_Load`)에서 시작 시 단축키 등록 실패가 있으면 `OptionForm` 저장 경로와 동일한 충돌 경고 토스트를 1회 표시하도록 보강했습니다.
+- **K3. [동의 → 수정 완료]**: `Utils/GlobalHotkeyManager.cs`의 `TryParseHotkey`에서 알 수 없는 보조키 토큰(예: `"Win"`)은 무시하지 않고 `false`를 반환하도록 수정했고, `AreSameHotkey(a, b)`를 추가해 `HotkeyCaptureOverlayForm` 중복 검사가 `"Control+F8"` vs `"Ctrl+F8"` 같은 별칭 표기도 정규 `(modifiers, vk)` 기준으로 정확히 판정하도록 보강했습니다.
+- **K4. [동의 → 수정 완료]**: `PrintScreen`은 Windows가 `WM_KEYUP`만 전달해 `ProcessCmdKey` 캡처에 부적합하므로 `IsAllowedHotkey` 및 `TryParseHotkey`/`FormatHotkey` 허용 목록에서 제거했습니다.
+
+---
+
 ### Muse 라운드 — 2026-12-19, 커밋 0148bf8 + 병합 10e7f23 검토 (전역 단축키)
 
 - 검토 범위: 마지막 검토 `b06c7b6` → `10e7f23` (8개 파일 +792/-9, 병합은 이 문서 반영뿐). 실행 검증은 하지 않았습니다(Windows GUI 환경 없음). 아래는 코드 대조 결과이며, 빌드 성공 여부는 Antigravity 보고로 판정해 주세요.

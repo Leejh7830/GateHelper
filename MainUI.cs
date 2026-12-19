@@ -1614,8 +1614,16 @@ return [0, cells.length];";
             // [처음 사용자 UX] 주요 버튼/아이콘 및 매핑 기능 툴팁 일괄 등록
             InitializeMainTooltips();
 
-            // [전역 단축키] 저장된 옵션 기준 단축키 등록 (기본 OFF)
-            GlobalHotkeyManager.ApplyHotkeys(this.Handle, _appSettings);
+            // [전역 단축키] 저장된 옵션 기준 단축키 등록 (기본 OFF, 충돌 시 1회 토스트 안내)
+            var startupFailedHotkeys = GlobalHotkeyManager.ApplyHotkeys(this.Handle, _appSettings);
+            if (startupFailedHotkeys.Count > 0)
+            {
+                ToastNotification.Show(
+                    $"일부 단축키가 다른 프로그램과 충돌해 등록되지 않았습니다:\n{string.Join(", ", startupFailedHotkeys)}",
+                    "단축키 충돌",
+                    ToastIcon.Warning,
+                    3200);
+            }
         }
 
         private void InitializeMainTooltips()
