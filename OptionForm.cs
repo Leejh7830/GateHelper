@@ -186,12 +186,14 @@ namespace GateHelper
                 CBox_UseUDP.Enabled = _sessionUnlockedControls.Contains(CBox_UseUDP.Name);
                 CBox_AutoPreloadAiTrend.Enabled = _sessionUnlockedControls.Contains(CBox_AutoPreloadAiTrend.Name);
                 BtnGeminiApiKey.Enabled = _sessionUnlockedControls.Contains(BtnGeminiApiKey.Name);
-                CBox_EnablePerfProfiling.Enabled = _sessionUnlockedControls.Contains(CBox_EnablePerfProfiling.Name);
+
+                // [PERF 옵션] 기본 체크·활성화 상태로 시작 (문제 시 사용자가 바로 해제 가능)
+                CBox_EnablePerfProfiling.Enabled = true;
+                CBox_EnablePerfProfiling.Checked = AppSettings.EnablePerfProfiling;
 
                 CBox_TestMode.Checked = CBox_TestMode.Enabled && AppSettings.TestMode;
                 CBox_UseUDP.Checked = CBox_UseUDP.Enabled && AppSettings.UseUDP;
                 CBox_AutoPreloadAiTrend.Checked = CBox_AutoPreloadAiTrend.Enabled && AppSettings.AutoPreloadAiTrend;
-                CBox_EnablePerfProfiling.Checked = CBox_EnablePerfProfiling.Enabled && AppSettings.EnablePerfProfiling;
 
                 if (HasAnyLockedOptionControl() && _unlockMessageFilter == null)
                 {

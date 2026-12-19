@@ -41,7 +41,7 @@ namespace GateHelper
             EncryptCredentialsOnStart = false;
             GeminiApiKey = "";
             AutoPreloadAiTrend = false;
-            EnablePerfProfiling = false;
+            EnablePerfProfiling = true;
             ShowRdpServerBanner = false;
             RdpBannerColor = "Cyan";
             RdpBannerSize = "Medium";

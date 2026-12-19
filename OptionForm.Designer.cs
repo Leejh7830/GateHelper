@@ -288,7 +288,6 @@ namespace GateHelper
             // 
             this.CBox_EnablePerfProfiling.AutoSize = true;
             this.CBox_EnablePerfProfiling.Depth = 0;
-            this.CBox_EnablePerfProfiling.Enabled = false;
             this.CBox_EnablePerfProfiling.Location = new System.Drawing.Point(17, 337);
             this.CBox_EnablePerfProfiling.Margin = new System.Windows.Forms.Padding(0);
             this.CBox_EnablePerfProfiling.MouseLocation = new System.Drawing.Point(-1, -1);
