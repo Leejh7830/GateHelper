@@ -13,6 +13,56 @@
 
 ## 최신 핸드오프
 
+### Antigravity 사용자 관점 시뮬레이션 리뷰 — 2026-12-19 (실사용 워크플로우 점검 `UX-1 ~ UX-10` — Muse 검토 요청)
+
+- **배경**: 사용자 요청("사용자 입장에서 여러 가지 시뮬레이션해 보고 리스트업, 리뷰 작성")에 따라 `LogValidatorMain` → `LogValidatorForm` → `LogScenarioForm` → `LogValidatorSettingForm` 전 구간을 현장 엔지니어 실사용 동선 기준으로 시뮬레이션하고, 코드 근거(`file:line`)가 확인된 실제 마찰·결함 10건을 정리했습니다. (코드 수정 전 검토 라운드)
+- **참고 (직전 완료)**: 커밋 `572d2d8`/`4a226ca`에서 스크린샷 제보 2건(검색어 흰 글씨+노랑 겹침, 비포커스 선택 회색 행 덮어쓰기) 수정 및 Release 0W/0E·하네스 32/32 PASS 완료.
+
+#### 1. [높음] 실사용 중 즉각 체감되는 기능 결함·충돌
+
+- **UX-1. 검색창 힌트에 `(Enter / ▶)`라고 써 있지만 `Enter` 키가 동작하지 않음 + 매치 카운트/이전(`◀`) 부재**
+  - 근거: `LogValidatorForm.cs:120`에 `txtLogFilter.Hint = "Regex Filter (Enter / ▶)";`가 표시되지만, `txtLogFilter`에는 `TextChanged`(`1464`)만 있고 `KeyDown` 핸들러가 없음(Pitfall #15: `MaterialTextBox2`는 내부 `TextBox` 자식에 `KeyDown` 바인딩 필요).
+  - 시뮬레이션: 사용자가 키워드 입력 후 자연스럽게 `Enter`를 눌러 다음 매치로 넘어가려 해도 무반응. 또한 `3 / 12` 같은 매치 위치 표시와 이전(`◀`) 버튼이 없어 지나친 매치로 돌아가려면 끝까지 한 바퀴 돌아야 함.
+- **UX-2. 필터가 켜진 상태에서 검증 결과 `Cycle` 클릭 시 엉뚱한 줄로 점프하고 사이클 줄이 안 보임**
+  - 근거: `LogValidatorForm.cs:619-688` (`PerformLogTracking`). 원본 리스트(`_validatorRawLogList`)에서 찾은 `targetJumpIndex`를 필터가 걸린 `activeGrid.TopItemIndex`에 그대로 대입하며, `ModelFilter`가 유지된 채 `RowFormatter`만 덮어씀.
+  - 시뮬레이션: `WAIT_OUT` 필터를 켠 채 우측 결과 트리에서 `Cycle 3`을 더블클릭 → 필터 결과 5줄짜리 그리드에 `TopItemIndex = 4500`이 들어가거나 사이클 매칭 줄이 필터에 가려져 보이지 않음.
+  - 개선안: `PerformLogTracking` 시 활성 필터가 걸려 있으면 `txtLogFilter.Text = ""`로 필터를 자동 해제(또는 `activeGrid.IndexOf(targetModel)`로 필터 뷰 내 존재 확인 후 없으면 자동 해제 + 토스트 안내).
+- **UX-3. `▶`(다음 검색) 또는 `Jump` 버튼 0.6초 이내 연타 시 주황색 깜빡임·`RowFormatter` 영구 오염**
+  - 근거: `LogValidatorForm.cs:258-315` (`FlashJumpedRow`). 1차 깜빡임(600ms) 도중 2차 클릭이 들어오면, `261-264`가 **깜빡이는 중인 주황색(`flashColor`)과 임시 `RowFormatter`를 `previousHighlightBack`/`previousFormatter`로 캡처**해 버림.
+  - 시뮬레이션: 사용자가 `▶` 버튼을 빠르게 2~3번 연타 → 깜빡임 종료 후에도 주황색 배경이나 이전 포맷터가 복원되지 않고 잔류.
+  - 개선안: 원본 포맷터·선택색을 인스턴스 필드에 보관하고, 새 깜빡임 시작 전 진행 중인 깜빡임을 먼저 원복한 뒤 시작하도록 교정.
+
+#### 2. [중간] 실무 작업 효율을 떨어뜨리는 UX 마찰
+
+- **UX-4. 시나리오 `전체 선택 / 전체 해제` 부재 + 편집기 저장 시 체크 상태 초기화**
+  - 근거: `LogValidatorForm.cs:408-455`에 체크박스 일괄 선택/해제 수단이 없어 STO 7종 전체 검증 시 매번 7번 클릭해야 함. 또한 `LoadFilesFromTargetNode`(`1118-1140`)가 편집기 저장 신호(`OnRuntimeScenarioRefresh`)를 받으면 리스트를 새로 교체해 기존 체크 상태가 전부 풀림.
+  - 개선안: 우클릭 메뉴(및/또는 헤더 체크)에 `전체 선택 / 전체 해제` 추가, 리로드 시 기존 체크된 `ScenarioName` 집합을 보존해 복원.
+- **UX-5. `Time Jump` 초기 시각이 로그 시작 시각이 아닌 현재 PC 시각으로 남아 있음**
+  - 근거: `LogValidatorForm.cs:320-351` (`RefreshDateFilter`)에서 날짜(`cmbDateFilter`)는 로그 첫 날짜로 맞추지만 `dtpTimeJump.Value`는 갱신하지 않음(직전 스크린샷에서도 로그는 `10:01` 시작인데 `dtpTimeJump`는 `18:22:09`).
+  - 개선안: 로그 로드 시 첫 유효 로그의 `LogTime`으로 `dtpTimeJump.Value` 자동 초기화.
+- **UX-6. 로그 원문 복사(`Ctrl+C` / 우클릭) 부재 + 유닛 탭에서 파일 드래그앤드롭 불가**
+  - 근거: `olvValidatorRawLog` 및 `AddUnitTab`(`1329-1402`) 그리드에 복사 단축키/우클릭 메뉴가 없어 분석 중 특정 로그 줄을 복사할 수 없음. 또한 유닛 탭이 활성화된 상태에서 새 로그 파일을 드롭하면 `AllowDrop`이 `tabPage1`에만 있어 드롭 거부됨.
+- **UX-7. 검증 결과 트리(`olvValidationResult`) 컬럼 가독성 & 일괄 펼침/접기·결과 복사 부재**
+  - 근거: 직전 스크린샷 기준 `Scenario Name`(220px)과 `Validation Message`(450px)가 잘려 `STO_Carrier_REMOVE_Nor...`, `Total`만 보임. 우클릭 메뉴(`Expand All`, `Collapse All`, `Copy Summary`)도 없음.
+- **UX-8. 시나리오 편집기(`LogScenarioForm`) 실사용 마찰 4종**
+  - (a) **원시 로그 검색창 부재**: `olvScenarioRawLog`에 수만 줄 로그를 드롭해도 검색 수단이 없어 수동 스크롤 필요.
+  - (b) **스텝 수정 진입점 불명확**: 기존 스텝을 수정하려면 사다리 행을 `rtbMaskedPreview`로 드래그해야 하지만(`251-270`), 우클릭 `"Edit Step"` 메뉴나 UI 안내가 없음.
+  - (c) **유닛 템플릿 삭제 불가**: `olvUnitRepository`에 잘못 등록한 항목을 지울 수 없음.
+  - (d) **미저장 변경 경고(`IsDirty`) 부재**: 편집 후 실수로 닫기 시 확인 없이 유실.
+
+#### 3. [낮음] 사소한 상태 잔류·동기화 틈새
+
+- **UX-9. `Reset` 시 검색창(`txtLogFilter`) 텍스트 미초기화**
+  - 근거: `LogValidatorForm.cs:1004-1064` (`ResetAllLogData`)에서 그리드 필터는 비우지만 `txtLogFilter.Text`는 그대로 남아 새 로그 드롭/탭 전환 시 이전 키워드가 잔존.
+- **UX-10. 설정 저장 후 이미 열린 `LogValidatorForm`에 설비 코드 즉시 미반영**
+  - 근거: `LogValidatorMain.cs:75-85`에서 `LogValidatorSettingForm` 저장 후 열려 있는 `LogValidatorForm`에 재그룹핑 통지가 없어 로그를 다시 드롭해야 반영됨.
+
+#### Muse에게 요청하는 검토 포인트
+1. **우선순위 및 과잉 여부 점검**: `UX-1 ~ UX-3`(실사용 버그) + `UX-4, UX-5, UX-6, UX-9`(저비용·고체감 UX)를 **1차 실사용 개선 묶음**으로, `UX-7, UX-8, UX-10`(편집기 기능 보강·결과 UX)을 **2차**로 나누는 구성에 대한 의견.
+2. **부작용/불필요 항목 지적**: 위 10건 중 실제 현장 사용 빈도가 낮거나 오히려 복잡도만 높일 항목이 있다면 반박/보류 의견을 주세요.
+
+---
+
 ### Muse 라운드 — 2026-12-19, 커밋 fe74c2a 검토 (U1 EOF 타임아웃 교정, U2 반박)
 
 - 검토 범위: `e9edab0` → `fe74c2a` (엔진·하네스·문서). 실행 검증은 하지 않았습니다(Windows GUI·.NET Framework 실행 환경 없음). 빌드 0/0과 하네스 32/32는 Antigravity 보고로 접수한 코드 대조 결과입니다.
