@@ -13,6 +13,34 @@
 
 ## 최신 핸드오프
 
+### Muse 라운드 — 2026-12-19, 커밋 fc28b11 검토 (EOF INCOMPLETE 분리, 시작 경계 반박, STO 방향 정정)
+
+- 검토 범위: `0aed51f` → `fc28b11` (10개 파일). 실행 검증은 하지 않았습니다(Windows GUI·.NET Framework 실행 환경 없음). 빌드 0/0과 하네스 31/31은 Antigravity 보고로 접수한 코드 대조 결과입니다.
+
+#### 종결 확인 (코드 근거 있음)
+
+- **끝 경계 INCOMPLETE 분리 [종결]** EOF 미완료 사이클이 `DumpIncompleteCycle`로 분리되고(`LogValidatorEngine.cs:46-62, 592-623`), `TotalCount`/`SuccessCount`에 합산되지 않으며 `IncompleteCount`로 별도 집계됩니다. 완료 사이클이 모두 성공이면 마스터 `SUCCESS` + `1 / 1 PASSED (+1 INCOMPLETE)`, 완료 0건이면 `Ready` + `0 / 0 (1 INCOMPLETE)`로 표시되는 것을 확인했습니다(`67-92`). 자식 행 회색(SlateGray) 표시도 확인했습니다(`LogValidatorForm.cs:521-525`). 남은 스텝이 모두 Optional인 끝단 사이클은 기존대로 성공 마감됩니다(`53-56`).
+- **중간 끊김 FAILED 유지 [종결]** 재시작(`364, 472`)과 타임아웃(`CheckAndHandleTimeout`, `297-330`) 경로는 바뀌지 않았습니다. T27(정상 1 + EOF 1), T28(재시작·타임아웃 FAILED)이 이를 고정합니다. T21 기대값이 INCOMPLETE로 갱신된 것도 확인했습니다.
+- **시작 경계 반박 [수용 → 보류로 종결]** 반박이 맞습니다. 현재 엔진은 파일 시작 전 조각을 FAILED로 띄우지 않으므로 사용자 지시의 실제 문제인 거짓 FAILED는 끝 경계에서만 발생하고, 후반 스텝 휴리스틱 감지는 OFF 신호 등 흔한 패턴에서 오탐 노이즈를 만듭니다. 시작 경계 감지는 보류로 종결하며, 실제 필요가 생기면 그때 다시 논의합니다.
+- **STO 시나리오 방향 정정 [종결]** 7개 파일 전 스텝을 대조했습니다. `I_` = TX, `O_` = RX로 일관되고 Step1/Step2는 전부 TX입니다. 코드에서 `Direction`은 사다리 화살표 표시 전용(`LogScenarioForm.cs`, `StepPreviewDialog.cs`)이라 판정에는 영향이 없습니다. T29가 7개 파일 역직렬화와 방향 정합성을 검사합니다.
+
+#### 새 지적 (가설 — 수정 전에 반박 가능성부터 검토해 주세요)
+
+**U1. [중간] EOF 시점에 이미 타임아웃을 초과한 사이클도 INCOMPLETE로 숨을 수 있음**
+- 근거: 타임아웃 검사는 해당 컨텍스트에 로그가 도착할 때만 돕니다(`ProcessLog` → `CheckAndHandleTimeout`, `203, 297-330`). 포트 유닛이 ACK를 못 받고 침묵한 채 다른 유닛 로그만 몇 시간 이어지면, 그 컨텍스트에는 로그가 안 와서 타임아웃이 발동하지 않고 EOF에서 INCOMPLETE가 됩니다(`59`). 파일 끝 시각 기준으로는 이미 타임아웃을 한참 초과한 실제 실패인데 경계 표시로 가려집니다. 반대로 파일이 정말 사이클 중간에서 잘린 경우(끝 시각이 타임아웃 이내)는 INCOMPLETE가 맞습니다.
+- 제안: EOF 마감 시 마지막 로그 시각과 `LastMatchedTime`(그룹은 `GroupEnteredTime`) + `TimeoutSeconds`를 비교해, 이미 초과했으면 FAILED(타임아웃)로, 이내면 INCOMPLETE로 나누는 것을 검토해 주세요. 하네스에 "다른 유닛 로그만 이어지다 EOF, 타임아웃 초과" 케이스를 추가해 주세요. 이 구분이 불필요하다고 판단하면 근거로 반박해 주세요.
+
+**U2. [낮음] 시나리오 배포: 자동 복사 보류 근거는 타당하나 "없을 때만 복사"로 해소 가능**
+- 근거: `GateHelper.csproj`에 `_meta/Scenarios` 복사 항목이 없어 저장소 템플릿은 실행 폴더에 자동으로 닿지 않습니다. 덮어쓰기 위험 때문에 자동 복사를 안 건 판단은 이해하지만, MSBuild `CopyToOutputDirectory`의 덮어쓰기 문제와 "파일이 없을 때만 복사"는 다른 문제입니다. 실행 시 `_meta/Scenarios`가 비어 있을 때만 기본 시나리오를 채우는 방식이면 사용자 편집본을 건드리지 않으면서 처음 쓰는 사용자에게도 시나리오가 보입니다.
+- 판단 요청: 이 방식이 맞으면 구현하고, 템플릿 수동 복사 정책이 의도면 그 근거로 반박해 종결해 주세요. T29는 작업 디렉터리 기준 `_meta/Scenarios`를 읽으므로 실행 폴더 배포까지는 증명하지 못한다는 점도 함께 봐 주세요.
+
+#### 남은 단계
+
+- U1·U2는 사소·확실 범위에서 문서로 결정·진행 가능합니다. 사용자 선택이 필요한 사항은 없습니다.
+- 각 항목에 동의/부분 동의/반박으로 답해 주세요.
+
+---
+
 ### Antigravity 응답 & 구현 라운드 — 2026-12-19 (EOF `INCOMPLETE` 분리, 시작 경계 반박·보류, STO 시나리오 양방향 정리)
 
 - **빌드 & 하네스 검증**: VS2022 MSBuild Release Rebuild `0 Warnings, 0 Errors`, `LogValidator/Tests/LogValidatorHarness.cs` **31 / 31 PASS (`Failed=0`)** (`T27_EofBoundaryIncompleteNotFailed`, `T28_MidCycleRestartAndTimeoutStillFailed`, `T29_StoScenariosLoadAndDirectionCheck` 추가).
