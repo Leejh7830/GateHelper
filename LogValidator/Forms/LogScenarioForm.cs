@@ -39,6 +39,7 @@ namespace GateHelper.LogValidator
         private string _originalLogBackup = string.Empty; // [수동 마스킹 보존 락] 원본 로그 백업용
         private ScenarioStepModel _selectedLadderStepForEdit;
         private string _currentScenarioDirectory; // [LV-4] 하위 폴더 시나리오 편집 시 원본 저장 경로 유지
+        private string _savedSnapshot = string.Empty; // [UX-8(d)] 스냅샷 기반 미저장 변경 감지
 
         // 💡 [성능 최적화] 마스킹 패턴을 정규식으로 변환할 때마다 새로 생성하지 않고 캐싱하여 재사용
         private Dictionary<string, Regex> _previewRegexCache = new Dictionary<string, Regex>();
@@ -55,6 +56,24 @@ namespace GateHelper.LogValidator
             InitializeBuilderContextMenu(); // 💡 생성자에서 1회만 생성 (선택 시마다 재생성하던 버그 수정)
             InitializeSideToggle();         // 💡 우측 컨트롤 패널 슬라이드 토글
             ApplyPhase3UiPolish();          // 💡 [LV-12 / LV-13] 리사이즈 Anchor, 재드롭, BMP 버튼 텍스트 적용
+            MarkScenarioClean();            // 💡 [UX-8(d)] 초기 깨끗한 스냅샷 기록
+        }
+
+        private string BuildScenarioSnapshot()
+        {
+            string name = txtScenarioName?.Text?.Trim() ?? string.Empty;
+            string stepsJson = JsonSerializer.Serialize(_scenarioLadderList);
+            return $"{name}\n{stepsJson}";
+        }
+
+        private void MarkScenarioClean()
+        {
+            _savedSnapshot = BuildScenarioSnapshot();
+        }
+
+        private bool HasUnsavedChanges()
+        {
+            return !string.Equals(_savedSnapshot, BuildScenarioSnapshot(), StringComparison.Ordinal);
         }
 
         private void ApplyPhase3UiPolish()
@@ -1043,6 +1062,7 @@ namespace GateHelper.LogValidator
             _selectedLadderStepForEdit = null;
             olvScenarioLadder.SetObjects(_scenarioLadderList);
             txtScenarioName.Text = string.Empty;
+            MarkScenarioClean();
         }
 
         private void btnSave_Click(object sender, EventArgs e)
@@ -1087,6 +1107,7 @@ namespace GateHelper.LogValidator
                 }
 
                 ScenarioRepository.SaveSteps(targetFilePath, _scenarioLadderList);
+                MarkScenarioClean();
 
                 ShowToast($"✓ 저장되었습니다  ({scenarioName}.json)");
 
@@ -1154,6 +1175,7 @@ namespace GateHelper.LogValidator
                     txtScenarioName.Text = Path.GetFileNameWithoutExtension(filePath);
                     RefreshStepTooltips();
                     RefreshAndGroupVisual();
+                    MarkScenarioClean();
                 }
             }
             catch (Exception ex)
@@ -1167,6 +1189,19 @@ namespace GateHelper.LogValidator
 
         private void LogScenarioForm_FormClosing(object sender, FormClosingEventArgs e)
         {
+            // [UX-8(d)] 미저장 변경사항이 있으면 닫기 전 사용자 확인 (No 선택 시 취소, 리소스 정리 전 가드)
+            if (e.CloseReason == CloseReason.UserClosing && HasUnsavedChanges())
+            {
+                var confirm = MessageBox.Show(
+                    "저장되지 않은 변경사항이 있습니다.\n저장하지 않고 닫으시겠습니까?",
+                    "미저장 변경사항 확인", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                if (confirm != DialogResult.Yes)
+                {
+                    e.Cancel = true;
+                    return;
+                }
+            }
+
             try
             {
                 _skinManager?.RemoveFormToManage(this);

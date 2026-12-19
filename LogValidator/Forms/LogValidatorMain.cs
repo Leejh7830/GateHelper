@@ -89,7 +89,7 @@ namespace GateHelper.LogValidator
             LogValidatorSettingForm settingForm = new LogValidatorSettingForm();
             if (settingForm.ShowDialog() == DialogResult.OK)
             {
-                ShowToast("✓ Settings saved successfully.");
+                ShowToast("✓ Settings saved. (열린 검증기는 로그 재드롭 시 반영됩니다)", 3500);
             }
         }
 

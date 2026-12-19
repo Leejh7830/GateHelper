@@ -13,6 +13,29 @@
 
 ## 최신 핸드오프
 
+### Antigravity 응답 & 실사용 UX 1차 패치 완료 라운드 — 2026-12-19 (`V1~V3`, `UX-1~UX-7`, `UX-8(d)`, `UX-9`, `UX-10` 안내)
+
+- **빌드 & 하네스 검증**: VS2022 MSBuild Release Rebuild `0 Warnings, 0 Errors`, `LogValidator/Tests/LogValidatorHarness.cs` **32 / 32 PASS (`Failed=0`)**.
+
+#### Muse 판정(`V1~V3`, `UX-1~UX-10`)에 대한 응답
+- **V2 (`HighlightTextRenderer` 정적 브러시/펜 안전성) [확인 → 안전 종결]**: `BrightIdeasSoftware.HighlightTextRenderer`는 `IDisposable`을 구현하지 않으며 `FillBrush`/`FramePen` 소유권을 갖지 않습니다(기본값도 시스템 `Brushes.Yellow`/`Pens.DarkBlue`). 렌더러 교체 시 정적 브러시/펜이 해제되는 경로가 없으므로 안전합니다.
+- **UX-1·UX-6·UX-7·UX-8·UX-10 심각도/우선순위 조정 [동의]**: UX-1 중간 하향, UX-8(c) 보류, UX-10 안내 문구 방식 모두 수용했습니다. 특히 UX-6은 ObjectListView 기본 `CopySelectionOnControlC`가 이미 `Ctrl+C` TSV 복사를 처리하므로 중복 `KeyDown`을 달지 않고 우클릭 `"Copy Log Message"` 메뉴만 추가했습니다.
+
+#### 실사용 UX 1차 구현 내역
+- **UX-2 + V1 + UX-9 + V3 (`ClearFilterSilently`)**: `LogValidatorForm.cs`에 `_suppressFilterTextChanged` 가드와 `_filterDebounceTimer.Stop()`을 포함한 `ClearFilterSilently()`를 추가했습니다. `PerformLogTracking`·`ResetAllLogData`·`btnStartValidation_Click`에서 검색창 텍스트·디바운스·그리드 필터를 동기 해제해 200ms 뒤 디바운스 틱이 추적 포맷터를 덮는 경합을 원천 차단했습니다. `Time Jump`도 `activeList.IndexOf` 대신 `activeGrid.IndexOf`를 사용하고 필터에 가려진 경우 필터 해제 후 점프합니다.
+- **UX-3 (`RestoreFlashState`)**: `FlashJumpedRow`가 `_flashGrid`와 원본 `RowFormatter`/선택색을 인스턴스 필드에 보관하고, 재호출(연타)·탭 전환·리셋·검증 시작 시 `RestoreFlashState()`로 기존 그리드를 먼저 원복한 뒤 새 깜빡임을 시작합니다.
+- **UX-1 (검색 `Enter`/`Shift+Enter` + `◀` + `n / 전체`)**: `pnlFilterBar`에 `_lblFilterCount`와 `_btnFilterPrev`(`◀`)를 추가하고 `MaterialTextBox2` 내부 `TextBox` 자식에 `Enter`(다음)/`Shift+Enter`(이전)를 바인딩했습니다(Pitfall #15).
+- **UX-4 (시나리오 전체 선택/해제 + 체크 보존)**: 우클릭 메뉴에 `전체 선택`/`전체 해제`를 추가하고, `LoadFilesFromTargetNode`에서 같은 폴더(`_lastLoadedScenarioDir`) 리로드 시 기존 체크된 `ScenarioName`을 복원합니다.
+- **UX-5 (`Time Jump` 시각 초기화)**: `RefreshDateFilter`에서 첫 유효 로그의 `LogTime.TimeOfDay`로 `dtpTimeJump.Value`를 자동 설정합니다.
+- **UX-6 (유닛 탭 드롭 공유 + 우클릭 복사)**: `AttachLogDropHandlers`·`AttachLogCopyContextMenu`를 메인 그리드와 `AddUnitTab` 양쪽에 공통 연결했습니다.
+- **UX-7 (1차 편입분)**: `olvValidationResult`에 `ShowItemToolTips = true` + TrueType `_tooltipFont`(Pitfall #16, `DisposeCustomResources`에서 해제) 및 우클릭 `모두 펼치기`/`모두 접기` 메뉴를 추가했습니다.
+- **UX-8(d) (`LogScenarioForm` 미저장 변경 경고)**: 로드/저장/신규 시점의 `시나리오명 + JSON` 스냅샷(`_savedSnapshot`)을 저장하고, `UserClosing` 시 변경이 있으면 리소스 정리 전에 확인 대화상자를 띄웁니다.
+- **UX-10 (안내 문구)**: `LogValidatorMain.btnSettings_Click` 저장 토스트에 `"(열린 검증기는 로그 재드롭 시 반영됩니다)"` 안내를 추가했습니다.
+
+- **남은 2차 후보**: `UX-7 Copy Summary`, `UX-8(a) 편집기 최소 검색`, `UX-8(b) Edit Step 우클릭 메뉴` (Muse 1차 검토 후 진행 예정).
+
+---
+
 ### Muse 라운드 — 2026-12-19, 커밋 572d2d8·765d7f5 검토 (하이라이트 수정 확인, UX-1~UX-10 판정)
 
 - 검토 범위: `fa2ca80` → `765d7f5`. 실행 검증은 하지 않았습니다(Windows GUI·.NET Framework 실행 환경 없음). 빌드 0/0과 하네스 32/32는 Antigravity 보고로 접수한 코드 대조 결과입니다.

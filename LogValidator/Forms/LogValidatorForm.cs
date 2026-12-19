@@ -58,6 +58,19 @@ namespace GateHelper.LogValidator
         private int _validationGeneration = 0;
         private bool _isValidating = false;
 
+        // 💡 [UX-1 / UX-2 / UX-3 / UX-4] 필터 내비게이션, 깜빡임 원본 보관, 시나리오 폴더 추적
+        private Button _btnFilterPrev;
+        private Label _lblFilterCount;
+        private bool _suppressFilterTextChanged = false;
+        private ObjectListView _flashGrid;
+        private RowFormatterDelegate _flashOriginalFormatter;
+        private bool _flashOriginalUseCustom;
+        private System.Drawing.Color _flashOriginalSelectedBack;
+        private System.Drawing.Color _flashOriginalSelectedFore;
+        private bool _flashActive = false;
+        private string _lastLoadedScenarioDir;
+        private System.Drawing.Font _tooltipFont;
+
         // 💡 [Zero-Resource] 검색 하이라이트 렌더러용 정적 캐시 브러시/펜 (매 페인트 GC 할당 0)
         private static readonly System.Drawing.SolidBrush _searchHighlightBrush = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(255, 232, 118));
         private static readonly System.Drawing.Pen _searchHighlightPen = new System.Drawing.Pen(System.Drawing.Color.FromArgb(217, 140, 0), 1f);
@@ -117,27 +130,76 @@ namespace GateHelper.LogValidator
                 BackColor = System.Drawing.Color.Transparent
             };
 
-            txtLogFilter.Hint = "Regex Filter (Enter / ▶)";
+            txtLogFilter.Hint = "Regex Filter (Enter / Shift+Enter)";
             txtLogFilter.Location = new System.Drawing.Point(4, 2);
             txtLogFilter.Size = new System.Drawing.Size(260, 48);
             txtLogFilter.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
 
-            btnFilterNext.Location = new System.Drawing.Point(270, 6);
-            btnFilterNext.Size = new System.Drawing.Size(64, 40);
-            btnFilterNext.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-
-            pnlFilterBar.SizeChanged += (s, e) =>
+            _lblFilterCount = new Label
             {
-                int w = Math.Max(140, pnlFilterBar.ClientSize.Width - btnFilterNext.Width - 18);
-                txtLogFilter.Width = w;
-                btnFilterNext.Left = txtLogFilter.Right + 6;
+                Text = "",
+                Size = new System.Drawing.Size(58, 40),
+                TextAlign = System.Drawing.ContentAlignment.MiddleCenter,
+                Font = new System.Drawing.Font("Malgun Gothic", 8.5f, System.Drawing.FontStyle.Bold),
+                ForeColor = System.Drawing.Color.DimGray,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
             };
 
+            _btnFilterPrev = new Button
+            {
+                Text = "◀",
+                Size = new System.Drawing.Size(36, 40),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = System.Drawing.Color.FromArgb(70, 100, 160),
+                ForeColor = System.Drawing.Color.White,
+                Cursor = Cursors.Hand,
+                Font = new System.Drawing.Font("Malgun Gothic", 9f, System.Drawing.FontStyle.Bold),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            _btnFilterPrev.FlatAppearance.BorderSize = 0;
+            _btnFilterPrev.Click += (s, e) => NavigateFilterMatch(-1);
+
+            btnFilterNext.Location = new System.Drawing.Point(270, 6);
+            btnFilterNext.Size = new System.Drawing.Size(44, 40);
+            btnFilterNext.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+
+            Action layoutFilterBar = () =>
+            {
+                int rightEdge = pnlFilterBar.ClientSize.Width - 6;
+                btnFilterNext.Location = new System.Drawing.Point(rightEdge - btnFilterNext.Width, 6);
+                _btnFilterPrev.Location = new System.Drawing.Point(btnFilterNext.Left - _btnFilterPrev.Width - 4, 6);
+                _lblFilterCount.Location = new System.Drawing.Point(_btnFilterPrev.Left - _lblFilterCount.Width - 4, 6);
+                txtLogFilter.Width = Math.Max(120, _lblFilterCount.Left - txtLogFilter.Left - 6);
+            };
+            pnlFilterBar.SizeChanged += (s, e) => layoutFilterBar();
+
             pnlFilterBar.Controls.Add(txtLogFilter);
+            pnlFilterBar.Controls.Add(_lblFilterCount);
+            pnlFilterBar.Controls.Add(_btnFilterPrev);
             pnlFilterBar.Controls.Add(btnFilterNext);
             splitContainer1.Panel1.Controls.Add(pnlFilterBar);
             pnlFilterBar.BringToFront();
             tabControl1.BringToFront();
+            layoutFilterBar();
+
+            // [UX-1 / Pitfall #15] MaterialTextBox2 내부 TextBox 자식에 Enter/Shift+Enter 바인딩
+            KeyEventHandler filterKeyDown = (s, ke) =>
+            {
+                if (ke.KeyCode == Keys.Enter)
+                {
+                    ke.Handled = true;
+                    ke.SuppressKeyPress = true;
+                    if (_filterDebounceTimer != null && _filterDebounceTimer.Enabled)
+                    {
+                        _filterDebounceTimer.Stop();
+                        ApplyFilterToActiveGrid();
+                    }
+                    NavigateFilterMatch(ke.Shift ? -1 : 1);
+                }
+            };
+            txtLogFilter.KeyDown += filterKeyDown;
+            var innerFilterTb = txtLogFilter.Controls.OfType<TextBox>().FirstOrDefault();
+            if (innerFilterTb != null) innerFilterTb.KeyDown += filterKeyDown;
 
             // 2) 빈 로그 그리드 드래그 안내 문구
             olvValidatorRawLog.EmptyListMsg = "여기에 로그 파일(.log, .txt) 또는 폴더를 드래그 앤 드롭하세요.";
@@ -182,9 +244,24 @@ namespace GateHelper.LogValidator
             olvValidatorRawLog.SelectedForeColor = System.Drawing.Color.Black;
             olvValidatorRawLog.UnfocusedSelectedBackColor = System.Drawing.Color.FromArgb(224, 238, 252);
             olvValidatorRawLog.UnfocusedSelectedForeColor = System.Drawing.Color.Black;
+            AttachLogCopyContextMenu(olvValidatorRawLog);
 
             // 💡 Time Jump UI: Designer에서 만든 컨트롤에 이벤트 연결
             InitializeTimeJumpUI();
+        }
+
+        private void AttachLogCopyContextMenu(ObjectListView grid)
+        {
+            var cms = new ContextMenuStrip();
+            var itemCopyMsg = new ToolStripMenuItem("Copy Log Message", null, (s, e) =>
+            {
+                var selected = grid.SelectedObjects.Cast<RawLogModel>().ToList();
+                if (selected.Count == 0) return;
+                Clipboard.SetText(string.Join(Environment.NewLine, selected.Select(l => l.LogMessage ?? "")));
+            });
+            cms.Opening += (s, e) => itemCopyMsg.Enabled = grid.SelectedObjects.Count > 0;
+            cms.Items.Add(itemCopyMsg);
+            grid.ContextMenuStrip = cms;
         }
 
         private void InitializeTimeJumpUI()
@@ -231,7 +308,16 @@ namespace GateHelper.LogValidator
                     return;
                 }
 
-                int idx = activeList.IndexOf(closest);
+                // [V1] 필터 적용 중이면 activeGrid.IndexOf로 가시 인덱스를 확인하고, 필터에 가려졌으면 필터 해제 후 점프
+                int idx = activeGrid.IndexOf(closest);
+                if (idx < 0 && !string.IsNullOrWhiteSpace(txtLogFilter.Text))
+                {
+                    ClearFilterSilently();
+                    idx = activeGrid.IndexOf(closest);
+                    ShowToast("필터가 해제되고 해당 시각으로 이동했습니다.", 2000);
+                }
+                if (idx < 0) return;
+
                 activeGrid.SelectedObject = closest;
 
                 int visibleRows = activeGrid.Height / Math.Max(1, activeGrid.RowHeightEffective);
@@ -250,42 +336,69 @@ namespace GateHelper.LogValidator
         /// 검증 결과 하이라이팅(PerformLogTracking)이 켜져 있는 경우를 위해
         /// 깜빡임 종료 후 이전 RowFormatter와 선택색을 그대로 복원합니다.
         /// </summary>
+        /// <summary>
+        /// [UX-3] 진행 중인 깜빡임이 있으면 원본 선택색과 RowFormatter를 먼저 원복해
+        /// 연타 또는 탭 전환 시 주황색/임시 포맷터가 영구 오염되는 현상을 차단합니다.
+        /// </summary>
+        private void RestoreFlashState()
+        {
+            _flashTimer?.Stop();
+            _flashTimer?.Dispose();
+            _flashTimer = null;
+
+            if (_flashActive && _flashGrid != null && !_flashGrid.IsDisposed)
+            {
+                _flashGrid.UseCustomSelectionColors = _flashOriginalUseCustom;
+                _flashGrid.SelectedBackColor = _flashOriginalSelectedBack;
+                _flashGrid.SelectedForeColor = _flashOriginalSelectedFore;
+                _flashGrid.RowFormatter = _flashOriginalFormatter;
+                _flashGrid.BuildList(true);
+            }
+
+            _flashActive = false;
+            _flashGrid = null;
+            _flashOriginalFormatter = null;
+        }
+
         private void FlashJumpedRow(RawLogModel targetRow)
         {
-            // 💡 현재 활성 탭의 그리드에 깜빡임 적용
-            var activeGrid = GetActiveGrid();
+            // [UX-3] 기존 깜빡임 상태를 반드시 원복한 뒤 깨끗한 원본을 캡처
+            RestoreFlashState();
 
+            var activeGrid = GetActiveGrid();
             var flashColor = System.Drawing.Color.FromArgb(255, 140, 0);
             var normalColor = activeGrid.BackColor;
 
-            var previousFormatter = activeGrid.RowFormatter;
-            bool hadCustomHighlight = activeGrid.UseCustomSelectionColors;
-            var previousHighlightBack = activeGrid.SelectedBackColor;
-            var previousHighlightFore = activeGrid.SelectedForeColor;
+            _flashGrid = activeGrid;
+            _flashOriginalFormatter = activeGrid.RowFormatter;
+            _flashOriginalUseCustom = activeGrid.UseCustomSelectionColors;
+            _flashOriginalSelectedBack = activeGrid.SelectedBackColor;
+            _flashOriginalSelectedFore = activeGrid.SelectedForeColor;
+            _flashActive = true;
 
             int blinkCount = 0;
             const int MAX_BLINKS = 4;
 
-            _flashTimer?.Stop();
-            _flashTimer?.Dispose();
             _flashTimer = new System.Windows.Forms.Timer { Interval = 150 };
             _flashTimer.Tick += (s, e) =>
             {
-                if (this.IsDisposed || activeGrid.IsDisposed)
+                if (this.IsDisposed || _flashGrid == null || _flashGrid.IsDisposed)
                 {
                     _flashTimer?.Stop();
                     _flashTimer?.Dispose();
                     _flashTimer = null;
+                    _flashActive = false;
                     return;
                 }
 
                 bool isOn = (blinkCount % 2 == 0);
 
-                activeGrid.UseCustomSelectionColors = true;
-                activeGrid.SelectedBackColor = isOn ? flashColor : normalColor;
-                activeGrid.SelectedForeColor = System.Drawing.Color.Black;
+                _flashGrid.UseCustomSelectionColors = true;
+                _flashGrid.SelectedBackColor = isOn ? flashColor : normalColor;
+                _flashGrid.SelectedForeColor = System.Drawing.Color.Black;
 
-                activeGrid.RowFormatter = row =>
+                var origFmt = _flashOriginalFormatter;
+                _flashGrid.RowFormatter = row =>
                 {
                     if (row.RowObject == targetRow)
                     {
@@ -294,23 +407,15 @@ namespace GateHelper.LogValidator
                     }
                     else
                     {
-                        previousFormatter?.Invoke(row);
+                        origFmt?.Invoke(row);
                     }
                 };
-                activeGrid.BuildList(true);
+                _flashGrid.BuildList(true);
 
                 blinkCount++;
                 if (blinkCount >= MAX_BLINKS)
                 {
-                    _flashTimer?.Stop();
-                    _flashTimer?.Dispose();
-                    _flashTimer = null;
-
-                    activeGrid.UseCustomSelectionColors = hadCustomHighlight;
-                    activeGrid.SelectedBackColor = previousHighlightBack;
-                    activeGrid.SelectedForeColor = previousHighlightFore;
-                    activeGrid.RowFormatter = previousFormatter;
-                    activeGrid.BuildList(true);
+                    RestoreFlashState();
                 }
             };
             _flashTimer.Start();
@@ -345,6 +450,13 @@ namespace GateHelper.LogValidator
 
             if (cmbDateFilter.Items.Count > 0)
                 cmbDateFilter.SelectedIndex = 0;
+
+            // [UX-5] 첫 유효 로그의 시각으로 dtpTimeJump 자동 초기화
+            var firstValid = _validatorRawLogList.FirstOrDefault(l => l.LogTime != DateTime.MinValue);
+            if (firstValid != null)
+            {
+                dtpTimeJump.Value = DateTime.Today.Add(firstValid.LogTime.TimeOfDay);
+            }
         }
 
         private void CmbDateFilter_Format(object sender, ListControlConvertEventArgs e)
@@ -441,16 +553,32 @@ namespace GateHelper.LogValidator
                 scenarioForm.Show();
             });
 
+            var menuSelectAll = new ToolStripMenuItem("전체 선택 (Select All)", null, (s, e) =>
+            {
+                olvScenarioRepository.CheckAll();
+            });
+
+            var menuUnselectAll = new ToolStripMenuItem("전체 해제 (Unselect All)", null, (s, e) =>
+            {
+                olvScenarioRepository.UncheckAll();
+            });
+
             cms.Opening += (s, e) =>
             {
                 bool has = (olvScenarioRepository.SelectedObject != null);
+                bool hasItems = olvScenarioRepository.GetItemCount() > 0;
                 menuViewSteps.Enabled = has;
                 menuEdit.Enabled = has;
+                menuSelectAll.Enabled = hasItems;
+                menuUnselectAll.Enabled = hasItems;
             };
 
             cms.Items.Add(menuViewSteps);
             cms.Items.Add(new ToolStripSeparator());
             cms.Items.Add(menuEdit);
+            cms.Items.Add(new ToolStripSeparator());
+            cms.Items.Add(menuSelectAll);
+            cms.Items.Add(menuUnselectAll);
             olvScenarioRepository.ContextMenuStrip = cms;
         }
 
@@ -460,7 +588,16 @@ namespace GateHelper.LogValidator
             olvValidationResult.Font = new System.Drawing.Font("Malgun Gothic", 10.5f, System.Drawing.FontStyle.Bold);
             olvValidationResult.RowHeight = 35;
             olvValidationResult.ShowGroups = false;
-            olvValidationResult.ShowItemToolTips = false;
+            // [UX-7 / Pitfall #16] 잘린 결과 텍스트 확인용 툴팁 활성화 + TrueType 폰트 명시
+            olvValidationResult.ShowItemToolTips = true;
+            _tooltipFont = new System.Drawing.Font("Malgun Gothic", 9f);
+            if (olvValidationResult.CellToolTip != null) olvValidationResult.CellToolTip.Font = _tooltipFont;
+            if (olvValidationResult.HeaderToolTip != null) olvValidationResult.HeaderToolTip.Font = _tooltipFont;
+
+            var resultCms = new ContextMenuStrip();
+            resultCms.Items.Add(new ToolStripMenuItem("모두 펼치기 (Expand All)", null, (s, e) => olvValidationResult.ExpandAll()));
+            resultCms.Items.Add(new ToolStripMenuItem("모두 접기 (Collapse All)", null, (s, e) => olvValidationResult.CollapseAll()));
+            olvValidationResult.ContextMenuStrip = resultCms;
 
             // 💡 FormatCell에서 재사용할 Bold 폰트를 여기서 1회만 생성
             // FormatCell은 스크롤/리페인트마다 호출되므로 매번 new Font()를 생성하면 GDI 핸들이 누적됨
@@ -620,6 +757,15 @@ namespace GateHelper.LogValidator
         {
             if (childReport == null || childReport.StartLineNo <= 0) return;
 
+            RestoreFlashState();
+
+            // [UX-2] 필터가 켜져 있으면 인덱스 불일치 및 사이클 줄 숨김을 방지하기 위해 동기적으로 필터 해제
+            if (!string.IsNullOrWhiteSpace(txtLogFilter.Text))
+            {
+                ClearFilterSilently();
+                ShowToast("필터가 해제되고 해당 사이클로 이동했습니다.", 2000);
+            }
+
             _currentSelectedStartLineNo = childReport.StartLineNo;
 
             var matchedLinesSet = new HashSet<(int, string)>(childReport.MatchedLineNumbers ?? new List<(int, string)>());
@@ -690,52 +836,59 @@ namespace GateHelper.LogValidator
 
         private void InitializeValidatorDropZone()
         {
-            olvValidatorRawLog.AllowDrop = true;
+            AttachLogDropHandlers(olvValidatorRawLog);
+        }
 
-            olvValidatorRawLog.DragEnter += (s, e) =>
+        private void AttachLogDropHandlers(ObjectListView grid)
+        {
+            grid.AllowDrop = true;
+
+            grid.DragEnter += (s, e) =>
             {
                 if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy;
                 else e.Effect = DragDropEffects.None;
             };
 
-            // 💡 async void: UI 이벤트 핸들러에서 async를 쓸 때는 async void가 올바른 패턴
-            olvValidatorRawLog.DragDrop += async (s, e) =>
+            grid.DragDrop += async (s, e) =>
             {
                 string[] droppedPaths = (string[])e.Data.GetData(DataFormats.FileDrop);
                 if (droppedPaths == null || droppedPaths.Length == 0) return;
-
-                try
-                {
-                    Cursor.Current = Cursors.WaitCursor;
-                    ResetAllLogData();
-                    _validatorRawLogList = await _logValidatorService.LoadLogFilesAsync(droppedPaths);
-                    _loadedFilePaths.AddRange(droppedPaths);
-
-                    olvValidatorRawLog.BeginUpdate();
-                    olvValidatorRawLog.SetObjects(_validatorRawLogList);
-                    olvValidatorRawLog.EndUpdate();
-
-                    LogValidatorConfigManager.Load();
-                    BuildUnitTabsAndGrids(_validatorRawLogList);
-                    UpdateFileListPanel();
-                    RefreshDateFilter(); // 💡 날짜 콤보박스 갱신
-
-                    if (_logValidatorService.LastLoadWarnings.Count > 0)
-                    {
-                        ShowToast($"⚠ {_logValidatorService.LastLoadWarnings.Count}개 파일 로드 건너뜀 (잠금/권한 오류)", 4000);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    olvValidatorRawLog.EndUpdate();
-                    MessageBox.Show($"로그 로드 오류:\n{ex.Message}", "Drop Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
-                finally
-                {
-                    // 💡 finally: 예외가 발생해도 커서가 WaitCursor에 멈추지 않도록 보장
-                    Cursor.Current = Cursors.Default;
-                }
+                await HandleDroppedLogPathsAsync(droppedPaths);
             };
+        }
+
+        private async System.Threading.Tasks.Task HandleDroppedLogPathsAsync(string[] droppedPaths)
+        {
+            try
+            {
+                Cursor.Current = Cursors.WaitCursor;
+                ResetAllLogData();
+                _validatorRawLogList = await _logValidatorService.LoadLogFilesAsync(droppedPaths);
+                _loadedFilePaths.AddRange(droppedPaths);
+
+                olvValidatorRawLog.BeginUpdate();
+                olvValidatorRawLog.SetObjects(_validatorRawLogList);
+                olvValidatorRawLog.EndUpdate();
+
+                LogValidatorConfigManager.Load();
+                BuildUnitTabsAndGrids(_validatorRawLogList);
+                UpdateFileListPanel();
+                RefreshDateFilter();
+
+                if (_logValidatorService.LastLoadWarnings.Count > 0)
+                {
+                    ShowToast($"⚠ {_logValidatorService.LastLoadWarnings.Count}개 파일 로드 건너뜀 (잠금/권한 오류)", 4000);
+                }
+            }
+            catch (Exception ex)
+            {
+                olvValidatorRawLog.EndUpdate();
+                MessageBox.Show($"로그 로드 오류:\n{ex.Message}", "Drop Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                Cursor.Current = Cursors.Default;
+            }
         }
 
         // 💡 Designer에서 만든 btnReset과 연결되는 클릭 핸들러
@@ -1004,6 +1157,8 @@ namespace GateHelper.LogValidator
         /// </summary>
         private void ResetAllLogData()
         {
+            RestoreFlashState();
+
             // [Q1] 진행 중인 비동기 검증이 있으면 즉시 취소하고 세대 번호 증가로 낡은 결과 반영 차단
             _validationGeneration++;
             try { _validationCts?.Cancel(); } catch { }
@@ -1013,6 +1168,9 @@ namespace GateHelper.LogValidator
             Cursor.Current = Cursors.Default;
             if (!this.IsDisposed && materialButton1 != null && !materialButton1.IsDisposed)
                 materialButton1.Enabled = true;
+
+            // [UX-9] 검색창 텍스트 및 디바운스 타이머까지 동기 초기화
+            ClearFilterSilently();
 
             // 데이터 초기화
             _validatorRawLogList.Clear();
@@ -1123,8 +1281,26 @@ namespace GateHelper.LogValidator
             try
             {
                 if (!Directory.Exists(targetDirectoryPath)) return;
+
+                // [UX-4] 같은 폴더 리로드 시 기존 체크 상태 보존 (폴더가 바뀌면 초기화)
+                HashSet<string> previouslyChecked = null;
+                if (string.Equals(targetDirectoryPath, _lastLoadedScenarioDir, StringComparison.OrdinalIgnoreCase))
+                {
+                    previouslyChecked = new HashSet<string>(
+                        olvScenarioRepository.CheckedObjects.Cast<ScenarioEvaluator>().Select(ev => ev.ScenarioName),
+                        StringComparer.OrdinalIgnoreCase);
+                }
+
+                _lastLoadedScenarioDir = targetDirectoryPath;
                 _currentRepositoryList = ScenarioRepository.LoadEvaluatorsFromDirectory(targetDirectoryPath);
                 olvScenarioRepository.SetObjects(_currentRepositoryList);
+
+                if (previouslyChecked != null && previouslyChecked.Count > 0)
+                {
+                    var toRecheck = _currentRepositoryList.Where(ev => previouslyChecked.Contains(ev.ScenarioName)).ToList();
+                    if (toRecheck.Count > 0)
+                        olvScenarioRepository.CheckObjects(toRecheck);
+                }
             }
             catch (Exception ex)
             {
@@ -1154,6 +1330,10 @@ namespace GateHelper.LogValidator
         private async void btnStartValidation_Click(object sender, EventArgs e)
         {
             if (_isValidating) return;
+
+            RestoreFlashState();
+            // [V3] 검증 시작 시 검색창 텍스트까지 동기 초기화
+            ClearFilterSilently();
 
             // 💡 전체탭 + 유닛탭 모두 이전 하이라이팅/필터 초기화
             olvValidatorRawLog.RowFormatter = null;
@@ -1389,6 +1569,10 @@ namespace GateHelper.LogValidator
             grid.SetObjects(data);
             grid.EndUpdate();
 
+            // [UX-6] 유닛 탭 그리드에서도 파일 재드롭 및 로그 메시지 복사 지원
+            AttachLogDropHandlers(grid);
+            AttachLogCopyContextMenu(grid);
+
             // 💡 탭 우클릭 → Remove로 닫기
             var cms = new ContextMenuStrip();
             cms.Items.Add(new ToolStripMenuItem("Remove Tab", null, (s, e) =>
@@ -1463,6 +1647,7 @@ namespace GateHelper.LogValidator
 
             txtLogFilter.TextChanged += (s, e) =>
             {
+                if (_suppressFilterTextChanged) return;
                 _filterMatchIndex = -1; // 키워드 바뀌면 순회 초기화
                 _filterDebounceTimer.Stop();
                 _filterDebounceTimer.Start();
@@ -1488,24 +1673,47 @@ namespace GateHelper.LogValidator
         }
 
         /// <summary>
-        /// 텍스트 필터 ▶ 버튼: 현재 필터링되어 화면에 표시 중인 행들 중에서 
-        /// 키워드 매칭 행을 순서대로 순회하며 화면 중앙에 포커싱합니다.
+        /// [UX-2 / UX-9 / V1 / V3] TextChanged 디바운스를 유발하지 않고 검색창과 활성 그리드 필터를 즉시 동기 해제합니다.
         /// </summary>
-        private void NavigateToNextFilterMatch()
+        private void ClearFilterSilently()
+        {
+            _filterDebounceTimer?.Stop();
+            _filterMatchIndex = -1;
+
+            if (txtLogFilter != null && !string.IsNullOrEmpty(txtLogFilter.Text))
+            {
+                _suppressFilterTextChanged = true;
+                try { txtLogFilter.Text = string.Empty; }
+                finally { _suppressFilterTextChanged = false; }
+            }
+
+            var activeGrid = GetActiveGrid();
+            if (activeGrid != null && !activeGrid.IsDisposed)
+            {
+                activeGrid.ModelFilter = null;
+                activeGrid.DefaultRenderer = null;
+            }
+
+            if (_lblFilterCount != null)
+                _lblFilterCount.Text = string.Empty;
+        }
+
+        private void NavigateFilterMatch(int direction)
         {
             string keyword = txtLogFilter.Text;
             if (string.IsNullOrWhiteSpace(keyword)) return;
 
             var activeGrid = GetActiveGrid();
-
-            // 💡 [교정]: 원본 리스트가 아니라, 현재 그리드 화면에 필터링되어 노출 중인 객체 리스트를 획득합니다.
             var filteredObjects = activeGrid.FilteredObjects.Cast<RawLogModel>().ToList();
-            if (filteredObjects.Count == 0) return;
+            if (filteredObjects.Count == 0)
+            {
+                if (_lblFilterCount != null) _lblFilterCount.Text = "0 / 0";
+                return;
+            }
 
             var matchObjects = new List<RawLogModel>();
             try
             {
-                // 💡 [최적화 / Q5]: 루프 외부에서 정규식 객체를 1회만 컴파일 생성 + 200ms 매칭 타임아웃 가드
                 var regex = new Regex(keyword, RegexOptions.IgnoreCase | RegexOptions.Compiled, TimeSpan.FromMilliseconds(200));
 
                 for (int i = 0; i < filteredObjects.Count; i++)
@@ -1517,31 +1725,41 @@ namespace GateHelper.LogValidator
                     }
                 }
             }
-            catch { return; } // 일시적 정규식 문법 오류 가드
+            catch { return; }
 
-            if (matchObjects.Count == 0) return;
+            if (matchObjects.Count == 0)
+            {
+                if (_lblFilterCount != null) _lblFilterCount.Text = "0 / 0";
+                return;
+            }
 
-            // 💡 인덱스 포인터 순환 제어
-            _filterMatchIndex++;
-            if (_filterMatchIndex >= matchObjects.Count)
-                _filterMatchIndex = 0;
+            if (direction >= 0)
+            {
+                _filterMatchIndex++;
+                if (_filterMatchIndex >= matchObjects.Count)
+                    _filterMatchIndex = 0;
+            }
+            else
+            {
+                _filterMatchIndex--;
+                if (_filterMatchIndex < 0)
+                    _filterMatchIndex = matchObjects.Count - 1;
+            }
+
+            if (_lblFilterCount != null)
+                _lblFilterCount.Text = $"{_filterMatchIndex + 1} / {matchObjects.Count}";
 
             var targetRow = matchObjects[_filterMatchIndex];
-
-            // 💡 [교정]: 필터링된 상태의 그리드 내부 가시적 인덱스를 정확하게 추적합니다.
             int gridIndex = activeGrid.IndexOf(targetRow);
             if (gridIndex < 0) return;
 
             activeGrid.SelectedObject = targetRow;
 
-            // 💡 화면 중앙 스크롤 뷰포트 포커싱
             int visibleRows = activeGrid.Height / Math.Max(1, activeGrid.RowHeightEffective);
             int centeredTop = gridIndex - (visibleRows / 2);
             activeGrid.TopItemIndex = Math.Max(0, centeredTop);
 
             activeGrid.Focus();
-
-            // 💡 현재 위치 시각적 깜빡임 이펙트 공급
             FlashJumpedRow(targetRow);
         }
 
@@ -1554,6 +1772,7 @@ namespace GateHelper.LogValidator
             {
                 activeGrid.ModelFilter = null;
                 activeGrid.DefaultRenderer = null;
+                if (_lblFilterCount != null) _lblFilterCount.Text = string.Empty;
                 if (_trackingFormatter != null)
                 {
                     activeGrid.RowFormatter = _trackingFormatter;
@@ -1607,6 +1826,11 @@ namespace GateHelper.LogValidator
                         }
                     };
                     activeGrid.BuildList(true);
+                    if (_lblFilterCount != null)
+                    {
+                        int count = activeGrid.GetItemCount();
+                        _lblFilterCount.Text = count > 0 ? $"0 / {count}" : "0 / 0";
+                    }
                 }
                 catch (Exception)
                 {
@@ -1681,6 +1905,8 @@ namespace GateHelper.LogValidator
             _unitFilterMenuFont = null;
             _fileTagFont?.Dispose();
             _fileTagFont = null;
+            _tooltipFont?.Dispose();
+            _tooltipFont = null;
         }
 
         private void btnOpenFolder_Click(object sender, EventArgs e)
@@ -1726,7 +1952,7 @@ namespace GateHelper.LogValidator
 
         private void btnFilterNext_Click(object sender, EventArgs e)
         {
-            NavigateToNextFilterMatch();
+            NavigateFilterMatch(1);
         }
 
         private void btnClose_Click(object sender, EventArgs e)
