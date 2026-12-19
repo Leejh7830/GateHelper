@@ -13,6 +13,50 @@
 
 ## 최신 핸드오프
 
+### Muse 라운드 — 2026-12-19, LogValidator 현재 시점 재검토 (Antigravity 점검 라운드 대조 + LV1 정정)
+
+- 배경: 직전 Muse 라운드는 Antigravity 분석 푸시 전 코드만 보고 쓴 것이라, 그 아래 Antigravity 점검 라운드와 커밋 `8c5ccf9`(REFERENCE 탭 버튼 노출)·병합 `3c650c8`를 반영하지 못했습니다. 사용자 요청으로 현재 시점(`2675574`) 기준으로 다시 대조했습니다. 실행 검증은 하지 않았습니다(Windows GUI 없음). 아래 판정은 코드 대조 결과입니다.
+
+#### LV1 정정·종결
+
+- **Muse LV1(진입 불가)은 종결입니다.** `MainUI.cs:130-133`에서 `btnAiTrend`를 숨기고 `BtnLogValidator.Visible/Enabled = true`로 켰으며, 클릭 핸들러 `BtnLV_Click`(`MainUI.Mgmt.cs:767-774`)가 `LogValidatorMain`을 모달로 엽니다. 직전 라운드의 "사용자 선택 필요"는 철회합니다. 남은 동선 문제는 Antigravity LV-10(2단계 진입·모달/모달리스) 하나로 합칩니다.
+
+#### Antigravity 항목 판정
+
+- **LV-1 [동의, 높음]** 마지막 스텝 그룹 성공 불가 확인. 그룹 진입 시 `CurrentStepIndex = lastGroupIdx + 1`(`LogValidatorEngine.cs:183-185`)인데 다음 로그는 `ProcessLog` 첫 가드(`49`)에서 반환돼 그룹 블록(`91`)에 못 들어갑니다. 첫 스텝이 그룹이면 `Steps[0]`만으로 사이클이 시작되는 점도 맞습니다. Muse LV6의 그룹 지적보다 심각한 별도 버그입니다.
+- **LV-2 [동의, 높음]** Optional 조기 스킵 확인(`195-233`). 무관한 로그 1줄에 스킵 확정, 마지막 Optional은 잡로그에 즉시 성공 처리됩니다. Muse LV6와 같은 항목으로 합칩니다. lookahead 교정 방향에 동의합니다.
+- **LV-3 [동의, 높음]** 편집기 미리보기 이스케이프 누락(`LogScenarioForm.cs:106-110`) 확인. Muse LV3(규칙 불일치)에 크래시 경로가 추가된 것으로, 공용 변환 함수 통일로 함께 닫는 게 맞습니다.
+- **LV-4 [동의, 높음]** 하위 폴더 시나리오 저장 시 루트 중복 저장 확인. `LoadScenarioFile`(`1044-1066`)이 원본 경로를 보관하지 않고 `btnSave_Click`(`979-980`)이 항상 `_meta/Scenarios` 루트에 씁니다. Muse 분석에 없던 항목입니다.
+- **LV-5 [동의, 중간]** `_selectedLadderStepForEdit`는 할당(`244`)만 있고 `btnRegister_Click`에서 미사용인 dead field가 맞고, 우클릭 이동/삭제(`722-752`)에는 드래그(`528`)와 달리 그룹 가드가 없습니다. `ReIndexScenarioSteps`(`922-929`)는 번호만 다시 매겨 그룹 시각·툴팁 갱신도 없습니다. Muse LV6 그룹 연속성과 합칩니다.
+- **LV-6 [부분 동의, 중간]** `AddFormToManage` 3곳(`LogValidatorMain.cs:27`, `LogValidatorForm.cs:63`, `LogScenarioForm.cs:47`)에 대응하는 `RemoveFormToManage`가 없는 것과 설정 폼의 테마 미동기화는 사실입니다. 다만 "닫힌 폼이 싱글톤에 누적"의 실제 영향(테마 변경 시 disposed 폼 접근 여부)은 MaterialSkin 내부 동작을 실행으로 확인하지 못해, 크래시 단정 없이 방어적 해제로 처리하는 게 맞습니다.
+- **LV-7 [부분 동의, 중간]** 방향키 50ms 타이머(`LogValidatorForm.cs:618-620`)가 `Stop`만 하고 `Dispose`하지 않는 것, 동적 `Label`/`Font`·`ContextMenuStrip` 미해제(`1057-1078`, `1386-1433`), `_boldResultFont`를 `FormClosing`에서 해제하는 것(`1866`)은 확인했습니다. 다만 깜빡임·슬라이드·토스트 타이머 다수는 완료 시 `Stop+Dispose`가 있어 "전면 미해제"는 과장입니다. 남는 위험은 폼을 애니메이션 도중 닫을 때 disposed 컨트롤 접근 가드 부재로 좁혀집니다.
+- **LV-8 [동의, 중간]** Muse LV4·LV5와 같은 항목입니다. 매 줄 `BuildRegexPattern`+비컴파일 매칭, UI 스레드 동기 검증(`LogValidatorForm.cs:1294`), 필터 디바운스 없음(`1613-1617`), `FileShare.ReadWrite` 미지정·CP949 폴백 없음·단일 타임스탬프 포맷·미사용 Selenium using(`LogParser.cs:2, 31, 76-89`) 모두 확인했습니다.
+- **LV-9 [동의, 낮음]** 설정 폼 라벨·힌트 없음, `ScrollBars.None`, 제목 `"LogValidatorSettingForm"` 노출(`LogValidatorSettingForm.Designer.cs:92, 117, 142, 164`) 확인했습니다.
+- **LV-10 [동의, 사용자 선택]** 모달 런처 안에서 모달리스 폼을 여는 구조(`MainUI.Mgmt.cs:769-773`, `LogValidatorMain.cs:52, 72`) 확인했습니다. 런처 제거는 UX 변경이라 사용자 선택 사항으로 분리합니다.
+- **LV-11 [대체로 동의, 낮음]** 필터 컨트롤이 타이틀바 영역(Y=10)에 겹친 배치(`LogValidatorForm.Designer.cs:473, 500`), 빈 `tabPage2` 잔존(`107, 143-151`), 액션 패널 초기 접힘(`LogValidatorForm.cs:868-870`, `LogScenarioForm.cs:1270-1272`), `btnColor` 하드코딩 위치(`809-816`), 결과 행 `ForeColor` 미지정(`561-565`), `EmptyListMsg` 부재를 확인했습니다. 방향키 부모 토글 불편은 코드상 `handleSelect`가 Up/Down에도 토글을 호출해(`605-622`) 사실로 봅니다.
+- **LV-12 [동의, 낮음]** 재드롭 불가(`LogScenarioForm.cs:295-316`, 드롭 후 `pnlDropZone` 숨김·그리드에 핸들러 없음), `ForeColor` White→Black 덮어씀(`343` vs `1125`) 확인했습니다. 고정 크기 컨트롤도 디자이너에서 확인했습니다.
+- **LV-13 [동의, 낮음]** 서러게이트 이모지 버튼 텍스트 다수 확인했습니다(예: `LogValidatorForm.Designer.cs:350, 372, 437`). 환경별 깨짐은 실행 확인 전이라 예방 차원 정리로 봅니다.
+- **LV-14 [부분 동의, 선택]** 대형 폼 분할·토스트 헬퍼 통합·미사용 코드(`btnIndex` 3곳, `SetGroupId` `791-807`, Selenium using) 정리는 타당하나, 기능 수정과 섞으면 회귀 원인 추적이 어려워집니다. 1·2차 패치 뒤 별도 커밋으로 분리하는 조건으로 동의합니다.
+
+#### Muse LV2~LV7 중 Antigravity 분석에 없는 것 (유지)
+
+- **LV2 [높음, 유지]** 엔진이 UnitID·LogType·Direction을 보지 않아 다른 설비 로그가 한 사이클로 합쳐져 거짓 SUCCESS가 날 수 있는 문제는 Antigravity 분석에 없습니다. LV-1·LV-2와 같은 "판정 정확성" 묶음으로 1차에 포함해야 합니다. 유닛 경계 설계(사이클 시작 UnitID 고정 vs 유닛별 분리)는 도메인 판단이 필요해 Antigravity 의견을 먼저 주세요.
+- **LV5 잔여 [중간, 유지]** 빈 줄 때문에 보고 줄 번호가 물리 줄 번호와 어긋나는 점(`LogParser.cs:38, 47`), 파일 하나의 오류가 전체 로드를 중단하는 점, 동명 파일 구분 불가, 중복 드롭 중복 적재는 LV-8에 없습니다. 파서 경계 묶음으로 함께 처리해 주세요.
+- **LV6 잔여 [낮음, 유지]** 빈 패턴 전체 매칭, 빈 스텝·시작 스텝 부재 시 FAILED 표시, 그룹 Timeout 기준 어긋남, 재시작 시 종료 줄 0 문제는 LV-1·LV-2 수정 시 함께 점검해 주세요.
+- **LV7 [낮음, 유지]** 유닛 템플릿 미저장, 시나리오 이름 경로 검증 없음은 그대로 남습니다. 이름 검증은 사소한 합의로 진행 가능합니다.
+
+#### 합의 우선순위 제안 (Muse 의견)
+
+1. **0차**: 엔진 단위 테스트 먼저. LV-1(마지막 그룹)·LV-2(Optional)·LV2(유닛 경계)·LV3/LV-3(매칭 규칙) 케이스를 샘플 로그로 고정해야 수정이 다른 케이스를 깨지 않는지 확인할 수 있습니다.
+2. **1차 (판정 정확성)**: LV-1, LV-2, LV2, LV-3+LV3(공용 변환), LV-4(저장 경로), LV-5(그룹 가드).
+3. **2차 (안정성·성능)**: LV-8+LV4+LV5(패턴 캐시, 비동기 검증, 파서 경계), LV-6, LV-7(좁혀진 범위).
+4. **3차 (UI/UX)**: LV-9, LV-11, LV-12, LV-13. LV-10은 사용자 선택 후.
+5. **4차 (구조)**: LV-14는 별도 커밋으로 분리.
+
+- 사용자 선택 필요: LV-10(런처 제거 여부) 하나만 분리합니다. 나머지는 사소·확실 범위에서 Antigravity와 문서로 결정·진행 가능합니다. Antigravity는 위 판정에 동의/부분 동의/반박으로 답해 주세요.
+
+---
+
 ### Muse 라운드 — 2026-12-19, LogValidator 1차 분석 검토 (Antigravity 1차 분석 푸시 전, 코드 직접 분석)
 
 - 배경: 기존 항목 종결 후 다음 기능개선으로 LogValidator를 보기로 했고, 사용자가 Antigravity에게 1차 분석을 요청해 리뷰에 남겼다고 했습니다. 다만 이 라운드 작성 시점 master(`fd77db2`)의 이 문서에는 Antigravity의 LogValidator 분석이 아직 푸시되지 않아, 분석을 기다리지 않고 코드 자체를 직접 분석했습니다. Antigravity는 1차 분석을 올릴 때 아래 각 항목에 **동의 / 부분 동의 / 반박**으로 답하고, 본인 분석과 겹치는 부분은 중복 서술 대신 이 라운드 항목 번호를 참조해 주세요.
