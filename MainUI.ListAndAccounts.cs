@@ -177,6 +177,24 @@ namespace GateHelper
                     _btnManageAccounts.FlatAppearance.BorderColor = Color.FromArgb(245, 158, 11);
                     _btnManageAccounts.FlatAppearance.MouseOverBackColor = Color.FromArgb(87, 69, 55);
                     break;
+                case AppThemeMode.Cyan:
+                    _btnManageAccounts.BackColor = Color.FromArgb(16, 30, 48);
+                    _btnManageAccounts.ForeColor = Color.FromArgb(56, 189, 248);
+                    _btnManageAccounts.FlatAppearance.BorderColor = Color.FromArgb(56, 189, 248);
+                    _btnManageAccounts.FlatAppearance.MouseOverBackColor = Color.FromArgb(24, 52, 78);
+                    break;
+                case AppThemeMode.Violet:
+                    _btnManageAccounts.BackColor = Color.FromArgb(26, 20, 50);
+                    _btnManageAccounts.ForeColor = Color.FromArgb(196, 181, 253);
+                    _btnManageAccounts.FlatAppearance.BorderColor = Color.FromArgb(167, 139, 250);
+                    _btnManageAccounts.FlatAppearance.MouseOverBackColor = Color.FromArgb(44, 34, 82);
+                    break;
+                case AppThemeMode.Emerald:
+                    _btnManageAccounts.BackColor = Color.FromArgb(12, 34, 30);
+                    _btnManageAccounts.ForeColor = Color.FromArgb(52, 211, 153);
+                    _btnManageAccounts.FlatAppearance.BorderColor = Color.FromArgb(52, 211, 153);
+                    _btnManageAccounts.FlatAppearance.MouseOverBackColor = Color.FromArgb(20, 62, 54);
+                    break;
                 case AppThemeMode.Light:
                     _btnManageAccounts.BackColor = Color.FromArgb(232, 236, 242);
                     _btnManageAccounts.ForeColor = Color.FromArgb(40, 44, 52);

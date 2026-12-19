@@ -1364,6 +1364,9 @@ return [0, cells.length];";
                 case AppThemeMode.Light: return "Light";
                 case AppThemeMode.RetroPaper: return "Retro";
                 case AppThemeMode.Sage: return "Sage";
+                case AppThemeMode.Cyan: return "Cyan";
+                case AppThemeMode.Violet: return "Violet";
+                case AppThemeMode.Emerald: return "Emerald";
                 default: return "Dark";
             }
         }
@@ -1375,7 +1378,7 @@ return [0, cells.length];";
                 ShowImageMargin = false
             };
 
-            AppThemeMode[] darkModes = { AppThemeMode.Dark, AppThemeMode.Nord, AppThemeMode.Forest, AppThemeMode.Amber };
+            AppThemeMode[] darkModes = { AppThemeMode.Dark, AppThemeMode.Nord, AppThemeMode.Forest, AppThemeMode.Amber, AppThemeMode.Cyan, AppThemeMode.Violet, AppThemeMode.Emerald };
             AppThemeMode[] lightModes = { AppThemeMode.Light, AppThemeMode.RetroPaper, AppThemeMode.Sage };
 
             foreach (var m in darkModes)
@@ -1771,6 +1774,7 @@ return [0, cells.length];";
 
             _isServerConnecting = true;
             _connectingServerName = targetServer;
+            ToastNotification.Show($"'{targetServer}' 서버로 접속을 시작합니다.", "접속 중", ToastIcon.Info, 2000);
             var perf = ConnectionProfiler.BeginConnect("Direct");
             string perfResult = "OK";
             try

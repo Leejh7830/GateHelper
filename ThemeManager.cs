@@ -18,7 +18,10 @@ public enum AppThemeMode
     Nord,
     Forest,
     Amber,
-    Sage
+    Sage,
+    Cyan,
+    Violet,
+    Emerald
 }
 
 public class ThemeManager
@@ -31,6 +34,9 @@ public class ThemeManager
     private readonly ColorScheme _forestColorScheme;
     private readonly ColorScheme _amberColorScheme;
     private readonly ColorScheme _sageColorScheme;
+    private readonly ColorScheme _cyanColorScheme;
+    private readonly ColorScheme _violetColorScheme;
+    private readonly ColorScheme _emeraldColorScheme;
 
     private AppThemeMode _currentMode;
 
@@ -47,6 +53,9 @@ public class ThemeManager
             case AppThemeMode.Forest: return Color.FromArgb(82, 183, 136);
             case AppThemeMode.Amber: return Color.FromArgb(245, 158, 11);
             case AppThemeMode.Sage: return Color.FromArgb(75, 115, 102);
+            case AppThemeMode.Cyan: return Color.FromArgb(56, 189, 248);
+            case AppThemeMode.Violet: return Color.FromArgb(167, 139, 250);
+            case AppThemeMode.Emerald: return Color.FromArgb(52, 211, 153);
             case AppThemeMode.Light: return Color.FromArgb(63, 81, 181);
             case AppThemeMode.Dark:
             default: return Color.FromArgb(92, 107, 192);
@@ -65,6 +74,9 @@ public class ThemeManager
             case AppThemeMode.Amber: return Color.FromArgb(251, 191, 36);       // 허니 앰버
             case AppThemeMode.RetroPaper: return Color.FromArgb(201, 42, 71);   // 레트로 크림슨
             case AppThemeMode.Sage: return Color.FromArgb(194, 89, 56);         // 딥 테라코타
+            case AppThemeMode.Cyan: return Color.FromArgb(56, 189, 248);         // 네온 시안
+            case AppThemeMode.Violet: return Color.FromArgb(196, 181, 253);      // 네온 바이올렛
+            case AppThemeMode.Emerald: return Color.FromArgb(52, 211, 153);      // 네온 에메랄드
             case AppThemeMode.Light: return Color.FromArgb(40, 53, 147);        // 딥 인디고
             case AppThemeMode.Dark:
             default: return Color.FromArgb(255, 209, 102);                      // 웜 골드
@@ -158,6 +170,27 @@ public class ThemeManager
             Color.FromArgb(217, 119, 87),  // #D97757
             TextShade.WHITE);
 
+        _cyanColorScheme = new ColorScheme(
+            Color.FromArgb(18, 36, 56),    // #122438 딥 네이비
+            Color.FromArgb(11, 22, 36),    // #0B1624 타이틀바
+            Color.FromArgb(28, 62, 92),    // #1C3E5C 라이트 프라이머리
+            Color.FromArgb(56, 189, 248),  // #38BDF8 시안
+            TextShade.WHITE);
+
+        _violetColorScheme = new ColorScheme(
+            Color.FromArgb(30, 24, 56),    // #1E1838 딥 인디고
+            Color.FromArgb(18, 14, 36),    // #120E24 타이틀바
+            Color.FromArgb(52, 40, 94),    // #34285E 라이트 프라이머리
+            Color.FromArgb(167, 139, 250), // #A78BFA 바이올렛
+            TextShade.WHITE);
+
+        _emeraldColorScheme = new ColorScheme(
+            Color.FromArgb(14, 42, 38),    // #0E2A26 딥 슬레이트
+            Color.FromArgb(9, 27, 24),     // #091B18 타이틀바
+            Color.FromArgb(24, 68, 60),    // #18443C 라이트 프라이머리
+            Color.FromArgb(52, 211, 153),  // #34D399 에메랄드
+            TextShade.WHITE);
+
         _currentMode = materialSkinManager.Theme == MaterialSkinManager.Themes.DARK
             ? AppThemeMode.Dark
             : AppThemeMode.Light;
@@ -175,7 +208,10 @@ public class ThemeManager
         return mode == AppThemeMode.Dark
             || mode == AppThemeMode.Nord
             || mode == AppThemeMode.Forest
-            || mode == AppThemeMode.Amber;
+            || mode == AppThemeMode.Amber
+            || mode == AppThemeMode.Cyan
+            || mode == AppThemeMode.Violet
+            || mode == AppThemeMode.Emerald;
     }
 
     public AppThemeMode CurrentMode => _currentMode;
@@ -218,6 +254,18 @@ public class ThemeManager
             case AppThemeMode.Sage:
                 _materialSkinManager.ColorScheme = _sageColorScheme;
                 _materialSkinManager.Theme = MaterialSkinManager.Themes.LIGHT;
+                break;
+            case AppThemeMode.Cyan:
+                _materialSkinManager.ColorScheme = _cyanColorScheme;
+                _materialSkinManager.Theme = MaterialSkinManager.Themes.DARK;
+                break;
+            case AppThemeMode.Violet:
+                _materialSkinManager.ColorScheme = _violetColorScheme;
+                _materialSkinManager.Theme = MaterialSkinManager.Themes.DARK;
+                break;
+            case AppThemeMode.Emerald:
+                _materialSkinManager.ColorScheme = _emeraldColorScheme;
+                _materialSkinManager.Theme = MaterialSkinManager.Themes.DARK;
                 break;
             case AppThemeMode.Light:
                 _materialSkinManager.ColorScheme = _defaultColorScheme;
@@ -280,6 +328,24 @@ public class ThemeManager
                     olv.BackColor = Color.FromArgb(36, 29, 24);
                     olv.ForeColor = Color.FromArgb(245, 239, 230);
                     olv.AlternateRowBackColor = Color.FromArgb(46, 37, 31);
+                    olv.UseAlternatingBackColors = true;
+                    break;
+                case AppThemeMode.Cyan:
+                    olv.BackColor = Color.FromArgb(14, 22, 36);
+                    olv.ForeColor = Color.FromArgb(224, 242, 254);
+                    olv.AlternateRowBackColor = Color.FromArgb(20, 32, 50);
+                    olv.UseAlternatingBackColors = true;
+                    break;
+                case AppThemeMode.Violet:
+                    olv.BackColor = Color.FromArgb(20, 17, 38);
+                    olv.ForeColor = Color.FromArgb(237, 233, 254);
+                    olv.AlternateRowBackColor = Color.FromArgb(29, 24, 54);
+                    olv.UseAlternatingBackColors = true;
+                    break;
+                case AppThemeMode.Emerald:
+                    olv.BackColor = Color.FromArgb(12, 28, 25);
+                    olv.ForeColor = Color.FromArgb(209, 250, 229);
+                    olv.AlternateRowBackColor = Color.FromArgb(18, 40, 36);
                     olv.UseAlternatingBackColors = true;
                     break;
                 case AppThemeMode.Light:
@@ -345,6 +411,9 @@ public class ThemeManager
             case AppThemeMode.Nord: return Color.FromArgb(46, 52, 64);
             case AppThemeMode.Forest: return Color.FromArgb(19, 46, 35);
             case AppThemeMode.Amber: return Color.FromArgb(38, 31, 26);
+            case AppThemeMode.Cyan: return Color.FromArgb(14, 24, 38);
+            case AppThemeMode.Violet: return Color.FromArgb(22, 18, 42);
+            case AppThemeMode.Emerald: return Color.FromArgb(12, 30, 27);
             case AppThemeMode.RetroPaper: return RetroSurface;
             case AppThemeMode.Sage: return Color.FromArgb(245, 250, 247);
             default: return Color.White;
@@ -367,6 +436,9 @@ public class ThemeManager
             case AppThemeMode.Nord: return Color.FromArgb(67, 76, 94);
             case AppThemeMode.Forest: return Color.FromArgb(35, 76, 58);
             case AppThemeMode.Amber: return Color.FromArgb(68, 54, 44);
+            case AppThemeMode.Cyan: return Color.FromArgb(24, 52, 78);
+            case AppThemeMode.Violet: return Color.FromArgb(44, 34, 82);
+            case AppThemeMode.Emerald: return Color.FromArgb(20, 62, 54);
             case AppThemeMode.RetroPaper: return Color.FromArgb(224, 220, 208);
             case AppThemeMode.Sage: return Color.FromArgb(218, 234, 226);
             default: return Color.FromArgb(240, 240, 240);
@@ -381,6 +453,9 @@ public class ThemeManager
             case AppThemeMode.Nord: return Color.FromArgb(136, 192, 208);
             case AppThemeMode.Forest: return Color.FromArgb(82, 183, 136);
             case AppThemeMode.Amber: return Color.FromArgb(245, 158, 11);
+            case AppThemeMode.Cyan: return Color.FromArgb(56, 189, 248);
+            case AppThemeMode.Violet: return Color.FromArgb(167, 139, 250);
+            case AppThemeMode.Emerald: return Color.FromArgb(52, 211, 153);
             case AppThemeMode.RetroPaper: return RetroNavy;
             case AppThemeMode.Sage: return Color.FromArgb(75, 115, 102);
             default: return Color.LightGray;

@@ -243,6 +243,51 @@ namespace GateHelper.Dashboard
                     dgvGrid = Color.FromArgb(78, 63, 52);
                     logDetailBg = Color.FromArgb(31, 25, 21);
                     break;
+                case AppThemeMode.Cyan:
+                    formBg = Color.FromArgb(11, 18, 30);
+                    cardBg = Color.FromArgb(18, 30, 48);
+                    contentBg = Color.FromArgb(14, 24, 38);
+                    textMain = Color.FromArgb(224, 242, 254);
+                    textSub = Color.FromArgb(148, 163, 184);
+                    textTitle = Color.FromArgb(56, 189, 248);
+                    dgvBg = Color.FromArgb(12, 20, 34);
+                    dgvCellText = Color.FromArgb(224, 242, 254);
+                    dgvSelBg = Color.FromArgb(24, 58, 86);
+                    dgvSelText = Color.White;
+                    dgvHeaderBg = Color.FromArgb(18, 34, 54);
+                    dgvGrid = Color.FromArgb(30, 64, 92);
+                    logDetailBg = Color.FromArgb(10, 16, 28);
+                    break;
+                case AppThemeMode.Violet:
+                    formBg = Color.FromArgb(16, 13, 32);
+                    cardBg = Color.FromArgb(26, 21, 50);
+                    contentBg = Color.FromArgb(21, 17, 42);
+                    textMain = Color.FromArgb(237, 233, 254);
+                    textSub = Color.FromArgb(167, 158, 198);
+                    textTitle = Color.FromArgb(196, 181, 253);
+                    dgvBg = Color.FromArgb(18, 14, 36);
+                    dgvCellText = Color.FromArgb(237, 233, 254);
+                    dgvSelBg = Color.FromArgb(52, 38, 96);
+                    dgvSelText = Color.White;
+                    dgvHeaderBg = Color.FromArgb(30, 24, 58);
+                    dgvGrid = Color.FromArgb(62, 48, 108);
+                    logDetailBg = Color.FromArgb(14, 11, 28);
+                    break;
+                case AppThemeMode.Emerald:
+                    formBg = Color.FromArgb(9, 22, 20);
+                    cardBg = Color.FromArgb(15, 36, 32);
+                    contentBg = Color.FromArgb(12, 29, 26);
+                    textMain = Color.FromArgb(209, 250, 229);
+                    textSub = Color.FromArgb(134, 188, 172);
+                    textTitle = Color.FromArgb(52, 211, 153);
+                    dgvBg = Color.FromArgb(10, 24, 22);
+                    dgvCellText = Color.FromArgb(209, 250, 229);
+                    dgvSelBg = Color.FromArgb(22, 68, 58);
+                    dgvSelText = Color.White;
+                    dgvHeaderBg = Color.FromArgb(16, 42, 37);
+                    dgvGrid = Color.FromArgb(28, 76, 66);
+                    logDetailBg = Color.FromArgb(8, 18, 16);
+                    break;
                 case AppThemeMode.Light:
                     formBg = Color.FromArgb(245, 247, 250);
                     cardBg = Color.White;
