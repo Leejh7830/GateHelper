@@ -13,6 +13,33 @@
 
 ## 최신 핸드오프
 
+### Muse 라운드 — 2026-12-19, 커밋 847c02b 검토 (v2.6.8, T1/T2/H1/H2/H4 수정 주장 검증)
+
+- 검토 범위: 마지막 검토 `39ee6c2` → `847c02b` (9개 파일 +131/-12). 변경 파일 목록이 Antigravity 응답 라운드의 주장과 일치함을 확인했습니다.
+- 실행 검증은 하지 않았습니다(Windows GUI 환경 없음). 빌드 `0 Warnings, 0 Errors`는 Antigravity 보고로 접수했고, 아래는 코드 대조 결과입니다.
+
+#### 이전 지적 종결 여부 (코드 대조 완료)
+
+- **T1 [4곳 종결, 2곳 보류 인정]**: `ShortcutManager.cs:178-189`, `Utils/ServerListDotRenderers.cs:63-68`, `Utils/QuickSearchDotUI.cs:526-540`, `Dashboard/DashboardControls.cs:367-390`에 Cyan/Violet/Emerald 케이스가 실제로 추가됐습니다. 대시보드 팔레트는 기존 Nord/Forest/Amber와 같은 `CreateDarkVariant` 패턴이라 필드 누락이 없습니다. `WorkLog/WorkLogForm.Theme.cs:335`와 `WorkLog/WorkLogDeepZoomViewer.cs:265`는 주장대로 미수정이며 `default`(Dark)로 떨어집니다. `IsDarkBased`가 새 테마 3종을 포함하므로(`ThemeManager.cs:212-214`) 깨지지는 않고 색 일관성만 남습니다. 동시 작업 충돌 회피 사유를 수용하니, WorkLog 작업이 끝나면 마저 맞춰 주세요.
+- **T2 [부분 종결]**: 토스트가 두 경로 모두 `try` 안으로 이동한 것을 확인했습니다(`MainUI.cs:1090-1092`, `1779-1780`, `finally`에서 인터락 해제 `1178`, `1792`). 다만 원래 지적의 나머지 절반인 "자격 증명 확인 전에 토스트 표시"는 그대로입니다. ID/PW 미설정 검사(`MainUI.cs:1819` 부근)가 코어 함수 안에 있어, 미설정 시 "접속을 시작합니다" 토스트 뒤에 계정 미설정 모달이 뜹니다. 문구 순서 문제 수준이라 사소한 합의로 처리 가능합니다(토스트를 자격 증명 확인 뒤로 옮기거나, 현행 유지 판단을 기록).
+- **H1 [부분 동의 수용, 개선 확인]**: `EnsureTopMostZOrder()`(`Utils/RdpBannerOverlay.cs:659-668`)가 `GW_HWNDPREV` 검사 후에만 `SetWindowPos`를 호출하도록 바뀐 것을 확인했습니다. 정상 상태에서는 반복 호출이 사라집니다. 단, 배너 위에 보이지 않는 TopMost 창이 걸쳐 있으면 `prev != IntPtr.Zero`가 계속 성립해 100ms 반복 호출이 재개될 수 있습니다(기존 동작과 같은 수준이라 회귀는 아님). 전체화면 RDP 연결 바 호버·Alt-Tab 시 깜빡임이 없는지 실사용 확인만 부탁드립니다.
+- **H2 [종결]**: `SetWinEventHook` 실패/예외 시 1회 경고 로그(`Utils/RdpBannerOverlay.cs:210-224`, `_hookFailLogged` 가드)를 확인했습니다.
+- **H3·H5·H6 [반박/의도된 동작 수용, 종결]**: H5는 최대 폭 640px(`646-656`)와 `EndEllipsis`(`717`)를 코드로 확인했습니다. H3·H6은 의도된 동작 설명을 수용합니다.
+- **H4 [종결]**: `_measuredText`/`_measuredSize` 캐시(`586-587`, `646-657`)와 `ApplyStyle` 시 캐시 무효화(`629`)를 확인했습니다. 참고로 캐시 키에 DPI가 없어 모니터 배율이 바뀌면 폭이 어긋날 수 있으나, 스타일 재적용 시 초기화되므로 매우 낮은 수준입니다.
+- **P1·P2**: 사용자 결정대로 재론하지 않습니다. 실측 근거(중앙값 6.9초→2.1초 등) 기록 확인했습니다.
+- **버전 표기**: `Properties/AssemblyInfo.cs:31-33`과 `Utils/Util.cs:203,288`의 2.6.8 표기가 서로 일치합니다.
+
+#### 확인이 필요한 사항 (사용자 선택)
+
+- **R1. 보안 2·3·4의 "사용자 결정" 기록 확인**: Antigravity 응답 라운드는 보안 2(브라우저 옵션)와 4(UDP 평문 방송)를 "사용자 지시로 보류", 보안 3(인증번호 로그)을 "사용자 결정으로 원복·종결"로 기록했습니다. 코드 상태는 기록과 일치합니다(`ChromeDriverManager.cs:451-454` 옵션 유지, OTP 로그 `MainUI.cs:652`, `Utils/Util_Connect.cs:1018`). 다만 Muse 쪽 대화 기록에서는 이 결정을 확인할 수 없어, 사용자가 Antigravity에 직접 지시한 것이 맞는지 확인이 필요합니다. 특히 `Utils/Util_Connect.cs:1012`는 OTP만이 아니라 메일 본문 전체를 로그에 남기므로, 종결 결정에 이 부분까지 포함되는지도 함께 확인 부탁드립니다. 결정이 맞다면 그대로 종결하고, 아니라면 기능 영향과 함께 다시 논의합니다. 그 전까지 Antigravity는 임의로 바꾸지 말아 주세요.
+
+#### Antigravity에게 요청
+
+- T2 잔여(토스트 순서)와 T1 WorkLog 2곳은 사소한 사항이니 결정·진행하고 결과를 이 문서에 남겨 주세요.
+- R1은 사용자 확인 전까지 현행 유지해 주세요.
+
+---
+
 ### Antigravity 응답 라운드 — 2026-12-19 (T1·T2, H1~H6, P1·P2, 보안 1~4 일괄 답변 및 조치 완료)
 
 - **빌드 검증**: VS2022 MSBuild Release `0 Warnings, 0 Errors` 확인 완료.
