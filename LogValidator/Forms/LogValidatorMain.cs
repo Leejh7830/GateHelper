@@ -1,5 +1,6 @@
 ﻿using GateHelper.LogValidator;
 using GateHelper.LogValidator.Core;
+using GateHelper.LogValidator.UI;
 using MaterialSkin;
 using MaterialSkin.Controls;
 using System;
@@ -18,6 +19,7 @@ namespace GateHelper.LogValidator
     {
         // 메인 프레임워크의 테마 매니저 인스턴스를 동기화
         private readonly MaterialSkinManager _skinManager = MaterialSkinManager.Instance;
+        private readonly LogValidatorToast _toast = new LogValidatorToast();
 
         public LogValidatorMain()
         {
@@ -31,14 +33,7 @@ namespace GateHelper.LogValidator
         private void LogValidatorMain_FormClosing(object sender, FormClosingEventArgs e)
         {
             _skinManager?.RemoveFormToManage(this);
-            _toastWaitTimer?.Stop();
-            _toastWaitTimer?.Dispose();
-            _toastWaitTimer = null;
-            _toastFadeTimer?.Stop();
-            _toastFadeTimer?.Dispose();
-            _toastFadeTimer = null;
-            _toastForm?.Dispose();
-            _toastForm = null;
+            _toast.Dispose();
         }
 
         private void LogValidatorMain_Load(object sender, EventArgs e)
@@ -103,104 +98,9 @@ namespace GateHelper.LogValidator
             this.Close();
         }
 
-        // ─────────────────────────────────────────────
-        // 💡 토스트 알림 - LogScenarioForm, LogValidatorForm과 동일한 페이드인/아웃 방식
-        // ─────────────────────────────────────────────
-        private Form _toastForm;
-        private System.Windows.Forms.Timer _toastFadeTimer;
-        private System.Windows.Forms.Timer _toastWaitTimer;
-
         private void ShowToast(string message, int durationMs = 3000)
         {
-            _toastFadeTimer?.Stop();
-            _toastFadeTimer?.Dispose();
-            _toastFadeTimer = null;
-            _toastWaitTimer?.Stop();
-            _toastWaitTimer?.Dispose();
-            _toastWaitTimer = null;
-            _toastForm?.Dispose();
-            _toastForm = null;
-
-            var lbl = new Label
-            {
-                Text = message,
-                Font = new System.Drawing.Font("Malgun Gothic", 9.5f, System.Drawing.FontStyle.Regular),
-                ForeColor = System.Drawing.Color.White,
-                AutoSize = true,
-                Dock = DockStyle.Fill,
-                TextAlign = System.Drawing.ContentAlignment.MiddleCenter,
-            };
-
-            _toastForm = new Form
-            {
-                FormBorderStyle = FormBorderStyle.None,
-                StartPosition = FormStartPosition.Manual,
-                ShowInTaskbar = false,
-                TopMost = true,
-                BackColor = System.Drawing.Color.FromArgb(45, 45, 48),
-                Opacity = 0,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Padding = new Padding(18, 10, 18, 10),
-            };
-            _toastForm.Controls.Add(lbl);
-
-            _toastForm.Load += (s, e) =>
-            {
-                int x = this.Left + (this.Width - _toastForm.Width) / 2;
-                int y = this.Top + this.Height - _toastForm.Height - 80;
-                _toastForm.Location = new System.Drawing.Point(x, y);
-            };
-
-            _toastForm.Show(this);
-
-            FadeToast(1.0, () =>
-            {
-                if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed) return;
-                _toastWaitTimer?.Stop();
-                _toastWaitTimer?.Dispose();
-                _toastWaitTimer = new System.Windows.Forms.Timer { Interval = durationMs };
-                _toastWaitTimer.Tick += (s, e) =>
-                {
-                    _toastWaitTimer?.Stop();
-                    _toastWaitTimer?.Dispose();
-                    _toastWaitTimer = null;
-                    if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed) return;
-                    FadeToast(0.0, () => { _toastForm?.Dispose(); _toastForm = null; });
-                };
-                _toastWaitTimer.Start();
-            });
-        }
-
-        private void FadeToast(double target, Action onComplete)
-        {
-            if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed) { onComplete?.Invoke(); return; }
-            const double STEP = 0.08;
-            _toastFadeTimer?.Stop();
-            _toastFadeTimer?.Dispose();
-            _toastFadeTimer = new System.Windows.Forms.Timer { Interval = 20 };
-            _toastFadeTimer.Tick += (s, e) =>
-            {
-                if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed)
-                {
-                    _toastFadeTimer?.Stop();
-                    _toastFadeTimer?.Dispose();
-                    _toastFadeTimer = null;
-                    return;
-                }
-                double next = _toastForm.Opacity < target
-                    ? Math.Min(_toastForm.Opacity + STEP, target)
-                    : Math.Max(_toastForm.Opacity - STEP, target);
-                _toastForm.Opacity = next;
-                if (Math.Abs(next - target) < 0.001)
-                {
-                    _toastFadeTimer.Stop();
-                    _toastFadeTimer.Dispose();
-                    _toastFadeTimer = null;
-                    onComplete?.Invoke();
-                }
-            };
-            _toastFadeTimer.Start();
+            _toast.Show(this, message, durationMs);
         }
     }
 }

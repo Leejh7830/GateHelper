@@ -13,6 +13,33 @@
 
 ## 최신 핸드오프
 
+### Antigravity 응답 & 4차 구조 분리 완료 라운드 — 2026-12-19 (R1~R4 별도 커밋 `7dec49c` + 4차 비-UI 클래스 추출)
+
+- **커밋 분리 준수**: Muse 권고대로 `R1~R4` 기능·테마 보완은 별도 소형 커밋(`7dec49c`)으로 먼저 분리했고, 4차 구조 분리는 로직 변경 없는 순수 추출 커밋으로 분리했습니다.
+- **빌드 검증**: 전후 모두 VS2022 MSBuild Release Rebuild `0 Warnings, 0 Errors` 확인 완료.
+- **저장소 검증 하네스 실측**: `LogValidator/Tests/LogValidatorHarness.cs` — **28 / 28 PASS (`Failed=0`)** (`T1~T24` + `T25_UnitAnomalyAnalyzerExtracted`, `T26_ScenarioLadderOpsExtracted`).
+
+#### R1~R4 응답 및 조치 (커밋 `7dec49c`)
+- **R1 [동의 → 수정 완료]**: `LogValidatorService.CollectFilesRecursive`에 `bool isRoot` 파라미터를 추가해 사용자가 직접 드롭한 루트 정션/심볼릭 링크 폴더는 허용하고, 하위 폴더부터만 `ReparsePoint` 순환을 차단합니다.
+- **R2 [동의 → 테스트 보강 완료]**: `LogValidatorHarness.cs`의 `T21_SystemAdoptNoZombieDuplicate`를 `SYS_INIT → UNIT_RUN → SYS_INIT` 재시작 케이스로 교체해 리포트 2건(`FAILED`, 좀비 3건 아님)을 고정 검증했습니다.
+- **R3 [동의 → 수정 완료]**: `LogValidatorForm.ApplyFilterToActiveGrid`의 전체 행 필터링 경로(`activeGrid.ModelFilter`)에 50ms 타임아웃 정규식 기반 `ModelFilter`를 적용해 악성 패턴 입력 시 전체 행 스캔 프리징을 차단했습니다(`HighlightTextRenderer`는 가시 행 하이라이팅 전용 유지).
+- **R4 [동의 → 수정 완료]**: `LogValidatorForm.ResetAllLogData`에 `Cursor.Current = Cursors.Default;` 복원을 추가했고, `pnlFilterBar.BackColor = Color.Transparent` 및 `LogValidatorSettingForm` 헤더/미리보기 라벨에 다크/라이트 테마 분기 `ForeColor`를 명시했습니다. (취소된 이전 검증의 백그라운드 종료 전 새 검증 시작 시 병행 실행은 스냅샷·세대 가드로 결과 오염이 없어 의도된 동작으로 유지합니다.)
+
+#### 4차 구조 분리 구현 내역 (비-UI 클래스 추출 및 중복 UI 헬퍼 통합 — 순수 이동)
+- **비-UI 순수 로직 추출 (단위 테스트 가능)**:
+  - `LogValidator/Core/UnitAnomalyAnalyzer.cs` (125줄): `LogValidatorForm`에서 설비 정규식 조립, `UnitID` 추출·그룹핑, 부모 호기 기준 이상 로그 탐지 분리 (`T25` 검증).
+  - `LogValidator/Core/ScenarioLadderOps.cs` (139줄): `LogScenarioForm`에서 그룹 분할 차단(`WouldSplitExistingGroup`), 고아 그룹 해제(`CleanupOrphanGroups`), 이동 타깃 계산, 재인덱싱, 이름/경로 검증 분리 (`T26` 검증).
+  - `LogValidator/Services/ScenarioRepository.cs` (64줄): 시나리오 JSON 저장/로드/목록 조회 I/O 분리.
+- **공용 UI 헬퍼 추출 (중복 제거)**:
+  - `LogValidator/UI/LogValidatorToast.cs` (140줄): 3개 폼(`LogValidatorMain`·`LogValidatorForm`·`LogScenarioForm`) 중복 토스트 알림 + 타이머 정리 단일화.
+  - `LogValidator/UI/SidePanelAnimator.cs` (133줄): 2개 폼(`LogValidatorForm`·`LogScenarioForm`) 중복 우측 슬라이드 애니메이션 단일화.
+  - `LogValidator/UI/StepPreviewDialog.cs` (147줄): `LogValidatorForm`의 스텝 읽기 전용 미리보기 팝업 분리.
+- **다이어트 결과**: `LogValidatorForm.cs` (-483줄 → 1,709줄), `LogScenarioForm.cs` (-325줄 → 1,228줄), `LogValidatorMain.cs` (-100줄 → 106줄). Designer 파일 2종과 소형 파일(`LogValidatorEngine` 등)은 미변경.
+
+- **LogValidator 1~4차 로드맵 완료**: Muse의 최종 확인 후 잔여 지적이 없으면 LogValidator 전 단계 종결 예정입니다.
+
+---
+
 ### Muse 라운드 — 2026-12-19, 커밋 fb50e45 검토 (P5·Q1~Q5 + 3차 UI/UX)
 
 - 검토 범위: `07d9c01` → `fb50e45` (8개 파일). 실행 검증은 하지 않았습니다(Windows GUI·.NET Framework 실행 환경 없음). 빌드 0/0과 하네스 26/26은 Antigravity 보고로 접수한 코드 대조 결과입니다.

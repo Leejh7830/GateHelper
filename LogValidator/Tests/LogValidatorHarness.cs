@@ -8,7 +8,7 @@
 //   & bin\Release\__lv_harness.exe
 //   Remove-Item bin\Release\__lv_harness.exe, bin\Release\__lv_harness.exe.config -Force
 //
-// 기대 결과: SUMMARY: Passed=26, Failed=0 (ExitCode 0)
+// 기대 결과: SUMMARY: Passed=28, Failed=0 (ExitCode 0)
 // =============================================================================
 
 using System;
@@ -478,6 +478,39 @@ class LogValidatorHarness
                 var isolatedRes = task.GetAwaiter().GetResult();
                 Assert(isolatedRes.Count == 1 && isolatedRes[0].Status == EvaluationResultStatus.SUCCESS && uiEval.StepReports.Count == 0,
                     "T24_AsyncValidationSnapshotIsolation", $"Res={isolatedRes.FirstOrDefault()?.Status}, UiReports={uiEval.StepReports.Count}");
+            }
+
+            // T25 [4차 추출 검증]: UnitAnomalyAnalyzer (유닛 추출·부모 호기 기준 이상 탐지)
+            {
+                var cfg = new LogValidatorConfig();
+                var uLogs = new List<RawLogModel>
+                {
+                    Log(1, "EVT J1ESTO101-101 START"),
+                    Log(2, "EVT J1ESTO101-102 RUN"),
+                    Log(3, "EVT J1ESTO202 FOREIGN"),
+                };
+                var groups = UnitAnomalyAnalyzer.AssignAndGroupUnits(uLogs, cfg);
+                var anomaly = UnitAnomalyAnalyzer.DetectAnomalies(uLogs);
+                Assert(groups.Count == 3 && anomaly.MasterParentId == "J1ESTO101" && anomaly.AnomalyCount == 1,
+                    "T25_UnitAnomalyAnalyzerExtracted", $"Groups={groups.Count}, Master={anomaly.MasterParentId}, Anomaly={anomaly.AnomalyCount}");
+            }
+
+            // T26 [4차 추출 검증]: ScenarioLadderOps (그룹 분할 차단·고아 그룹 해제·이름 검증)
+            {
+                var ladder = new List<ScenarioStepModel>
+                {
+                    Step(1, "A", "A"),
+                    Step(2, "G1", "G1", groupId: 1),
+                    Step(3, "G2", "G2", groupId: 1),
+                    Step(4, "B", "B"),
+                };
+                bool splits = ScenarioLadderOps.WouldSplitExistingGroup(ladder, 0, 1);
+                int jumpUp = ScenarioLadderOps.ComputeMoveUpTargetIndex(ladder, 3);
+                ladder.RemoveAt(2); // G2 제거 -> G1 고아 그룹
+                ScenarioLadderOps.CleanupOrphanGroups(ladder);
+                bool validOk = ScenarioLadderOps.IsValidScenarioName("MyScenario_1") && !ScenarioLadderOps.IsValidScenarioName("../evil");
+                Assert(splits && jumpUp == 1 && ladder[1].GroupId == 0 && validOk,
+                    "T26_ScenarioLadderOpsExtracted", $"splits={splits}, jumpUp={jumpUp}, orphanGroup={ladder[1].GroupId}, validOk={validOk}");
             }
         }
         finally

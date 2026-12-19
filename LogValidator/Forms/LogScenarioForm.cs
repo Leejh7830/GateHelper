@@ -1,6 +1,8 @@
 using BrightIdeasSoftware;
 using GateHelper.LogValidator.Core;
 using GateHelper.LogValidator.Models;
+using GateHelper.LogValidator.Services;
+using GateHelper.LogValidator.UI;
 using MaterialSkin;
 using MaterialSkin.Controls;
 using System;
@@ -27,10 +29,9 @@ namespace GateHelper.LogValidator
         private ScenarioStepModel _draggingStep = null;
         private Point _dragStartPoint;
 
-        // 💡 우측 컨트롤 패널 슬라이드 토글용 필드
-        private Button _btnSideToggle;
-        private bool _sidePanelVisible = false;
-        private bool _isSideAnimating = false; // 💡 Enabled 대신 사용하는 애니메이션 중복 클릭 방지 플래그
+        // 💡 우측 컨트롤 패널 슬라이드 토글 및 토스트 공용 헬퍼 ([4차 구조 분리])
+        private SidePanelAnimator _sideAnimator;
+        private readonly LogValidatorToast _toast = new LogValidatorToast();
         private const int SIDE_PANEL_WIDTH = 200; // pnlControlButtons 너비와 동일
 
         private UnitTemplateModel _selectedTemplateForEdit = null;
@@ -582,7 +583,7 @@ namespace GateHelper.LogValidator
             if (fromIndex < 0 || toIndex < 0 || fromIndex == toIndex) return;
 
             // 💡 [LV-5] 비그룹 스텝을 다른 그룹의 한가운데로 드롭해 그룹 연속성이 찢어지는 현상 차단
-            if (WouldSplitExistingGroup(fromIndex, toIndex))
+            if (ScenarioLadderOps.WouldSplitExistingGroup(_scenarioLadderList, fromIndex, toIndex))
             {
                 MessageBox.Show("다른 그룹 내부로 스텝을 끼워 넣을 수 없습니다.\n그룹의 바깥쪽(앞 또는 뒤)으로 이동해 주세요.",
                     "이동 불가 안내", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -805,14 +806,7 @@ namespace GateHelper.LogValidator
                 int index = _scenarioLadderList.IndexOf(selected);
                 if (index <= 0) return;
 
-                // 바로 위 스텝이 그룹이면 그룹 전체를 건너뛰어 그룹 연속성 보존
-                int targetIndex = index - 1;
-                int neighborGroupId = _scenarioLadderList[targetIndex].GroupId;
-                if (neighborGroupId > 0)
-                {
-                    while (targetIndex > 0 && _scenarioLadderList[targetIndex - 1].GroupId == neighborGroupId)
-                        targetIndex--;
-                }
+                int targetIndex = ScenarioLadderOps.ComputeMoveUpTargetIndex(_scenarioLadderList, index);
 
                 _scenarioLadderList.RemoveAt(index);
                 _scenarioLadderList.Insert(targetIndex, selected);
@@ -835,14 +829,7 @@ namespace GateHelper.LogValidator
                 int index = _scenarioLadderList.IndexOf(selected);
                 if (index < 0 || index >= _scenarioLadderList.Count - 1) return;
 
-                // 바로 아래 스텝이 그룹이면 그룹 전체를 건너뛰어 그룹 연속성 보존
-                int targetIndex = index + 1;
-                int neighborGroupId = _scenarioLadderList[targetIndex].GroupId;
-                if (neighborGroupId > 0)
-                {
-                    while (targetIndex < _scenarioLadderList.Count - 1 && _scenarioLadderList[targetIndex + 1].GroupId == neighborGroupId)
-                        targetIndex++;
-                }
+                int targetIndex = ScenarioLadderOps.ComputeMoveDownTargetIndex(_scenarioLadderList, index);
 
                 _scenarioLadderList.RemoveAt(index);
                 _scenarioLadderList.Insert(targetIndex, selected);
@@ -864,7 +851,7 @@ namespace GateHelper.LogValidator
                     _scenarioLadderList.Remove(item);
                 }
 
-                CleanupOrphanGroups();
+                ScenarioLadderOps.CleanupOrphanGroups(_scenarioLadderList);
                 _previewRegexCache.Clear();
                 ReIndexScenarioSteps();
                 RefreshAndGroupVisual();
@@ -1019,55 +1006,10 @@ namespace GateHelper.LogValidator
             return dlg.ShowDialog(this) == DialogResult.OK ? txt.Text : null;
         }
 
-        // 💡 [LV-5] 드래그 이동이 기존 그룹의 연속성을 깨뜨리는지 사전 검사
-        private bool WouldSplitExistingGroup(int fromIndex, int toIndex)
-        {
-            var simulated = new List<ScenarioStepModel>(_scenarioLadderList);
-            var moving = simulated[fromIndex];
-            simulated.RemoveAt(fromIndex);
-            simulated.Insert(toIndex, moving);
-
-            var seenFinishedGroups = new HashSet<int>();
-            int prevGroupId = 0;
-            foreach (var st in simulated)
-            {
-                if (st.GroupId > 0)
-                {
-                    if (st.GroupId != prevGroupId && seenFinishedGroups.Contains(st.GroupId))
-                        return true;
-                }
-                if (prevGroupId > 0 && st.GroupId != prevGroupId)
-                    seenFinishedGroups.Add(prevGroupId);
-                prevGroupId = st.GroupId;
-            }
-            return false;
-        }
-
-        // 💡 [LV-5] 스텝 삭제 후 멤버가 1개만 남은 고아 그룹 자동 해제
-        private void CleanupOrphanGroups()
-        {
-            var groupCounts = _scenarioLadderList
-                .Where(st => st.GroupId > 0)
-                .GroupBy(st => st.GroupId)
-                .ToDictionary(g => g.Key, g => g.Count());
-
-            foreach (var st in _scenarioLadderList)
-            {
-                if (st.GroupId > 0 && groupCounts.TryGetValue(st.GroupId, out int cnt) && cnt < 2)
-                {
-                    st.GroupId = 0;
-                    st.GroupType = ValidatorConstants.GROUP_AND;
-                }
-            }
-        }
-
         // 💡 [사다리 단계 재인덱싱] 드롭, 이동, 삭제 등으로 인해 StepNo가 꼬일 수 있으므로 항상 최신화
         private void ReIndexScenarioSteps()
         {
-            for (int i = 0; i < _scenarioLadderList.Count; i++)
-            {
-                _scenarioLadderList[i].StepNo = i + 1;
-            }
+            ScenarioLadderOps.ReIndexSteps(_scenarioLadderList);
             olvScenarioLadder.SetObjects(_scenarioLadderList);
         }
 
@@ -1121,8 +1063,7 @@ namespace GateHelper.LogValidator
             }
 
             // 💡 [LV7] 파일명 금지 문자 및 경로 이탈(../, \, /) 차단
-            if (scenarioName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
-                scenarioName.Contains("..") || scenarioName.Contains("/") || scenarioName.Contains("\\"))
+            if (!ScenarioLadderOps.IsValidScenarioName(scenarioName))
             {
                 MessageBox.Show("시나리오 명칭에 파일명으로 사용할 수 없는 문자(\\ / : * ? \" < > | ..)가 포함되어 있습니다.",
                     "Invalid Scenario Name", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -1133,13 +1074,9 @@ namespace GateHelper.LogValidator
             try
             {
                 // 💡 [LV-4] 하위 폴더에서 불러온 시나리오는 원본 폴더에 그대로 저장
-                string targetDir = (!string.IsNullOrEmpty(_currentScenarioDirectory) && Directory.Exists(_currentScenarioDirectory))
-                    ? _currentScenarioDirectory
-                    : GetScenarioDirectoryPath();
+                string targetDir = ScenarioLadderOps.ResolveSaveDirectory(_currentScenarioDirectory, GetScenarioDirectoryPath());
                 string targetFilePath = Path.Combine(targetDir, $"{scenarioName}.json");
 
-                // 💡 동일한 이름의 파일이 이미 있으면 덮어쓰기 확인
-                // 기존엔 확인 없이 바로 저장되어 실수로 덮어쓸 위험이 있었음
                 if (File.Exists(targetFilePath))
                 {
                     var confirmResult = MessageBox.Show(
@@ -1149,15 +1086,7 @@ namespace GateHelper.LogValidator
                     if (confirmResult != DialogResult.Yes) return;
                 }
 
-                // 💡 DefaultIgnoreCondition: TimeoutSeconds=0, IsOptional=false처럼
-                // 기본값인 필드는 JSON에서 생략 → 기존 시나리오 파일과 포맷 혼재 방지
-                var jsonOptions = new JsonSerializerOptions
-                {
-                    WriteIndented = true,
-                    DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault
-                };
-                string jsonString = JsonSerializer.Serialize(_scenarioLadderList, jsonOptions);
-                File.WriteAllText(targetFilePath, jsonString);
+                ScenarioRepository.SaveSteps(targetFilePath, _scenarioLadderList);
 
                 ShowToast($"✓ 저장되었습니다  ({scenarioName}.json)");
 
@@ -1206,28 +1135,15 @@ namespace GateHelper.LogValidator
 
             try
             {
-                string jsonString = File.ReadAllText(filePath);
-
-                var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-                var loadedSteps = JsonSerializer.Deserialize<List<ScenarioStepModel>>(jsonString, options);
+                var loadedSteps = ScenarioRepository.LoadSteps(filePath);
 
                 if (loadedSteps != null)
                 {
-                    // [Q4] 구버전/수동 편집 JSON의 Optional 그룹 자동 정규화
-                    foreach (var st in loadedSteps)
-                    {
-                        if (st.GroupId > 0 && st.IsOptional)
-                            st.IsOptional = false;
-                    }
-
                     _scenarioLadderList = loadedSteps;
                     // [P4] _meta/Scenarios 하위 폴더에서 연 경우에만 원본 경로를 유지하고, 외부 파일은 기본 Scenarios 폴더에 저장
-                    string loadedDir = Path.GetDirectoryName(filePath);
-                    string scenariosRoot = Path.GetFullPath(GetScenarioDirectoryPath()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                    string fullLoadedDir = string.IsNullOrEmpty(loadedDir) ? string.Empty : Path.GetFullPath(loadedDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                    bool isInsideScenarios = fullLoadedDir.Equals(scenariosRoot, StringComparison.OrdinalIgnoreCase) ||
-                                             fullLoadedDir.StartsWith(scenariosRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-                    _currentScenarioDirectory = isInsideScenarios ? loadedDir : null;
+                    _currentScenarioDirectory = ScenarioLadderOps.IsInsideScenariosDirectory(filePath, GetScenarioDirectoryPath())
+                        ? Path.GetDirectoryName(filePath)
+                        : null;
                     _selectedLadderStepForEdit = null;
                     _previewRegexCache.Clear();
 
@@ -1253,24 +1169,9 @@ namespace GateHelper.LogValidator
         {
             try
             {
-                // [LV-6] MaterialSkinManager 방어적 해제
                 _skinManager?.RemoveFormToManage(this);
-
-                // [LV-7] 토스트 및 슬라이드 애니메이션 타이머 일괄 정리
-                _sideAnimTimer?.Stop();
-                _sideAnimTimer?.Dispose();
-                _sideAnimTimer = null;
-
-                _toastWaitTimer?.Stop();
-                _toastWaitTimer?.Dispose();
-                _toastWaitTimer = null;
-
-                _toastFadeTimer?.Stop();
-                _toastFadeTimer?.Dispose();
-                _toastFadeTimer = null;
-
-                _toastForm?.Dispose();
-                _toastForm = null;
+                _sideAnimator?.Dispose();
+                _toast.Dispose();
 
                 if (olvScenarioLadder != null)
                     olvScenarioLadder.ContextMenuStrip = null;
@@ -1314,240 +1215,14 @@ namespace GateHelper.LogValidator
             this.Close();
         }
 
-        // ─────────────────────────────────────────────
-        // 💡 토스트 알림: MessageBox 대신 가볍게 나타났다 사라지는 알림
-        // 저장처럼 반복적으로 발생하는 가벼운 완료 알림에 사용
-        // 폼 중앙(MessageBox가 떴던 자리)에서 위로 슬라이드업 → 대기 → 아래로 슬라이드다운
-        // ─────────────────────────────────────────────
-        private Form _toastForm;
-        private System.Windows.Forms.Timer _toastFadeTimer;
-        private System.Windows.Forms.Timer _toastWaitTimer;
-        private System.Windows.Forms.Timer _sideAnimTimer;
-
-        /// <summary>
-        /// 페이드인 → 대기 → 페이드아웃 방식의 토스트 알림.
-        /// 별도의 투명 폼(TopMost, 테두리 없음)을 LogScenarioForm 위에 겹쳐서 표시하고,
-        /// Opacity 속성으로 부드럽게 나타나고 사라지게 합니다.
-        /// (일반 Panel/Label은 Opacity를 지원하지 않아 Form으로 구현)
-        /// </summary>
         private void ShowToast(string message, int durationMs = 3000)
         {
-            // 💡 이전 토스트가 떠 있으면 정리 후 새로 생성 (중복 방지)
-            _toastFadeTimer?.Stop();
-            _toastFadeTimer?.Dispose();
-            _toastFadeTimer = null;
-            _toastWaitTimer?.Stop();
-            _toastWaitTimer?.Dispose();
-            _toastWaitTimer = null;
-            _toastForm?.Dispose();
-            _toastForm = null;
-
-            var lbl = new Label
-            {
-                Text = message,
-                Font = new Font("Malgun Gothic", 9.5f, FontStyle.Regular), // 💡 다른 컨트롤과 동일한 폰트로 통일
-                ForeColor = Color.White,
-                AutoSize = true,
-                Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleCenter,
-            };
-
-            _toastForm = new Form
-            {
-                FormBorderStyle = FormBorderStyle.None,
-                StartPosition = FormStartPosition.Manual,
-                ShowInTaskbar = false,
-                TopMost = true,
-                BackColor = Color.FromArgb(45, 45, 48),
-                Opacity = 0, // 💡 페이드인 시작값: 완전 투명
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Padding = new Padding(18, 10, 18, 10),
-            };
-            _toastForm.Controls.Add(lbl);
-
-            // 💡 메인 폼(this) 중앙 하단 쪽에 위치 - 화면 좌표 기준으로 계산
-            _toastForm.Load += (s, e) =>
-            {
-                int x = this.Left + (this.Width - _toastForm.Width) / 2;
-                int y = this.Top + this.Height - _toastForm.Height - 80;
-                _toastForm.Location = new Point(x, y);
-            };
-
-            _toastForm.Show(this);
-
-            // 💡 페이드인 (Opacity 0 → 1)
-            FadeToast(targetOpacity: 1.0, onComplete: () =>
-            {
-                if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed) return;
-                _toastWaitTimer?.Stop();
-                _toastWaitTimer?.Dispose();
-                _toastWaitTimer = new System.Windows.Forms.Timer { Interval = durationMs };
-                _toastWaitTimer.Tick += (s, e) =>
-                {
-                    _toastWaitTimer?.Stop();
-                    _toastWaitTimer?.Dispose();
-                    _toastWaitTimer = null;
-                    if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed) return;
-
-                    // 💡 페이드아웃 (Opacity 1 → 0) 후 폼 제거
-                    FadeToast(targetOpacity: 0.0, onComplete: () =>
-                    {
-                        _toastForm?.Dispose();
-                        _toastForm = null;
-                    });
-                };
-                _toastWaitTimer.Start();
-            });
+            _toast.Show(this, message, durationMs);
         }
 
-        /// <summary>
-        /// 토스트 폼의 Opacity를 현재값에서 targetOpacity까지 부드럽게 변화시킵니다.
-        /// </summary>
-        private void FadeToast(double targetOpacity, Action onComplete)
-        {
-            if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed) { onComplete?.Invoke(); return; }
-
-            const double STEP = 0.08;
-            const int INTERVAL = 20;
-
-            _toastFadeTimer?.Stop();
-            _toastFadeTimer?.Dispose();
-            _toastFadeTimer = new System.Windows.Forms.Timer { Interval = INTERVAL };
-            _toastFadeTimer.Tick += (s, e) =>
-            {
-                if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed)
-                {
-                    _toastFadeTimer?.Stop();
-                    _toastFadeTimer?.Dispose();
-                    _toastFadeTimer = null;
-                    return;
-                }
-
-                double current = _toastForm.Opacity;
-                double next = current < targetOpacity
-                    ? Math.Min(current + STEP, targetOpacity)
-                    : Math.Max(current - STEP, targetOpacity);
-
-                _toastForm.Opacity = next;
-
-                if (Math.Abs(next - targetOpacity) < 0.001)
-                {
-                    _toastFadeTimer.Stop();
-                    _toastFadeTimer.Dispose();
-                    _toastFadeTimer = null;
-                    onComplete?.Invoke();
-                }
-            };
-            _toastFadeTimer.Start();
-        }
-
-        // ─────────────────────────────────────────────
-        // 💡 우측 컨트롤 패널 슬라이드 토글
-        // txtScenarioName, lblCurrentScenario 포함된 pnlControlButtons를 슬라이드로 열고 닫음
-        // ─────────────────────────────────────────────
         private void InitializeSideToggle()
         {
-            _btnSideToggle = new Button
-            {
-                Text = "〈",
-                Font = new System.Drawing.Font("Malgun Gothic", 8f, System.Drawing.FontStyle.Bold),
-                Size = new System.Drawing.Size(16, 80),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = System.Drawing.Color.FromArgb(70, 100, 160),
-                ForeColor = System.Drawing.Color.White,
-                Cursor = Cursors.Hand,
-                Dock = DockStyle.Right,
-            };
-            _btnSideToggle.FlatAppearance.BorderSize = 0;
-            _btnSideToggle.Click += (s, e) => ToggleSidePanel();
-
-            // splitContainer2.Panel2 (olvScenarioLadder + pnlControlButtons가 있는 패널)에 추가
-            splitContainer2.Panel2.Controls.Add(_btnSideToggle);
-            _btnSideToggle.BringToFront();
-
-            // [LV-12] 초기 상태: 핵심 저장/불러오기 패널 기본 펼침 (발견성 개선)
-            _btnSideToggle.Text = "〉";
-            pnlControlButtons.Visible = true;
-            pnlControlButtons.Width = SIDE_PANEL_WIDTH;
-            _sidePanelVisible = true;
-        }
-
-        private void ToggleSidePanel()
-        {
-            // 💡 Enabled=false 대신 플래그로 중복 클릭 방지 (회색 변색 방지)
-            if (_isSideAnimating) return;
-            _isSideAnimating = true;
-
-            _sidePanelVisible = !_sidePanelVisible;
-            _btnSideToggle.Text = _sidePanelVisible ? "〉" : "〈";
-
-            if (_sidePanelVisible)
-            {
-                pnlControlButtons.Width = 0;
-                pnlControlButtons.Visible = true;
-                AnimateSidePanel(opening: true);
-            }
-            else
-            {
-                AnimateSidePanel(opening: false);
-            }
-        }
-
-        private void AnimateSidePanel(bool opening)
-        {
-            const int STEP = 15;
-            const int INTERVAL = 10;
-
-            _sideAnimTimer?.Stop();
-            _sideAnimTimer?.Dispose();
-            _sideAnimTimer = new System.Windows.Forms.Timer { Interval = INTERVAL };
-            _sideAnimTimer.Tick += (s, e) =>
-            {
-                if (this.IsDisposed || pnlControlButtons.IsDisposed)
-                {
-                    _sideAnimTimer?.Stop();
-                    _sideAnimTimer?.Dispose();
-                    _sideAnimTimer = null;
-                    _isSideAnimating = false;
-                    return;
-                }
-
-                if (opening)
-                {
-                    int next = pnlControlButtons.Width + STEP;
-                    if (next >= SIDE_PANEL_WIDTH)
-                    {
-                        pnlControlButtons.Width = SIDE_PANEL_WIDTH;
-                        _sideAnimTimer.Stop();
-                        _sideAnimTimer.Dispose();
-                        _sideAnimTimer = null;
-                        _isSideAnimating = false;
-                    }
-                    else
-                    {
-                        pnlControlButtons.Width = next;
-                    }
-                }
-                else
-                {
-                    int next = pnlControlButtons.Width - STEP;
-                    if (next <= 0)
-                    {
-                        pnlControlButtons.Width = 0;
-                        pnlControlButtons.Visible = false;
-                        _sideAnimTimer.Stop();
-                        _sideAnimTimer.Dispose();
-                        _sideAnimTimer = null;
-                        _isSideAnimating = false;
-                    }
-                    else
-                    {
-                        pnlControlButtons.Width = next;
-                    }
-                }
-            };
-            _sideAnimTimer.Start();
+            _sideAnimator = new SidePanelAnimator(this, splitContainer2.Panel2, pnlControlButtons, SIDE_PANEL_WIDTH, startExpanded: true);
         }
     }
 }

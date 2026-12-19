@@ -2,6 +2,7 @@ using BrightIdeasSoftware;
 using GateHelper.LogValidator.Core;
 using GateHelper.LogValidator.Models;
 using GateHelper.LogValidator.Services;
+using GateHelper.LogValidator.UI;
 using MaterialSkin;
 using MaterialSkin.Controls;
 using System;
@@ -49,11 +50,9 @@ namespace GateHelper.LogValidator
         private System.Drawing.Font _boldResultFont;
         private System.Drawing.Font _fileTagFont;
 
-        // 💡 [LV-7 / LV-8] 타이머·비동기 재진입 관리 필드 (폼 종료 시 일괄 정리)
+        // 💡 [LV-7 / LV-8] 타이머·비동기 재진입 및 [4차 구조 분리] 공용 헬퍼 필드
         private System.Windows.Forms.Timer _navDelayTimer;
         private System.Windows.Forms.Timer _flashTimer;
-        private System.Windows.Forms.Timer _sideAnimTimer;
-        private System.Windows.Forms.Timer _toastWaitTimer;
         private System.Windows.Forms.Timer _filterDebounceTimer;
         private System.Threading.CancellationTokenSource _validationCts;
         private int _validationGeneration = 0;
@@ -62,10 +61,10 @@ namespace GateHelper.LogValidator
         // 💡 사이클 하이라이팅 색상 - 사용자가 팔레트로 변경 가능
         private System.Drawing.Color _highlightColor = System.Drawing.Color.FromArgb(255, 243, 205); // 기본: 연노랑
 
-        // 💡 우측 메뉴 패널 슬라이드 토글용 필드
-        private Button _btnSideToggle;
-        private bool _sidePanelVisible = false;
-        private bool _isSideAnimating = false; // 💡 Enabled 대신 사용하는 애니메이션 중복 클릭 방지 플래그
+        // 💡 [4차 구조 분리] 공용 슬라이드/토스트/스텝 미리보기 헬퍼
+        private SidePanelAnimator _sideAnimator;
+        private readonly LogValidatorToast _toast = new LogValidatorToast();
+        private readonly StepPreviewDialog _stepPreviewDialog = new StepPreviewDialog();
         private const int SIDE_PANEL_WIDTH = 150;
 
         public LogValidatorForm()
@@ -411,12 +410,10 @@ namespace GateHelper.LogValidator
                 string fullPath = Path.Combine(dir, $"{selected.ScenarioName}.json");
                 if (!File.Exists(fullPath)) return;
 
-                string json = File.ReadAllText(fullPath);
-                var steps = System.Text.Json.JsonSerializer.Deserialize<List<ScenarioStepModel>>(
-                    json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                var steps = ScenarioRepository.LoadSteps(fullPath);
                 if (steps == null || steps.Count == 0) return;
 
-                ShowStepPreview(selected.ScenarioName, steps);
+                _stepPreviewDialog.Show(this, olvValidatorRawLog, selected.ScenarioName, steps);
             });
 
             var menuEdit = new ToolStripMenuItem("시나리오 편집 (Edit)", null, (s, e) =>
@@ -445,155 +442,6 @@ namespace GateHelper.LogValidator
             cms.Items.Add(new ToolStripSeparator());
             cms.Items.Add(menuEdit);
             olvScenarioRepository.ContextMenuStrip = cms;
-        }
-
-        /// <summary>
-        /// 시나리오 스텝 미리보기 팝업을 표시합니다.
-        /// 읽기 전용으로 스텝 구성을 빠르게 확인하는 용도입니다.
-        /// </summary>
-        // 💡 Step Preview 중복 방지: 같은 시나리오 팝업이 여러 개 열리지 않도록 추적
-        private readonly Dictionary<string, Form> _openPreviews = new Dictionary<string, Form>();
-
-        private void ShowStepPreview(string scenarioName, List<ScenarioStepModel> steps)
-        {
-            // 이미 열려있으면 앞으로 가져오기
-            if (_openPreviews.TryGetValue(scenarioName, out var existing) && !existing.IsDisposed)
-            {
-                existing.BringToFront();
-                return;
-            }
-
-            var popup = new Form
-            {
-                Text = $"Step Preview — {scenarioName}",
-                Size = new System.Drawing.Size(820, 480),
-                StartPosition = FormStartPosition.Manual,
-                FormBorderStyle = FormBorderStyle.SizableToolWindow,
-                Font = new System.Drawing.Font("Malgun Gothic", 9.5f),
-                TopMost = true,
-                // 💡 테마 색상 적용 - 다크/라이트 모두 대응
-                BackColor = this.BackColor,
-                ForeColor = this.ForeColor,
-            };
-
-            var olv = new ObjectListView
-            {
-                Dock = DockStyle.Fill,
-                View = View.Details,
-                FullRowSelect = true,
-                GridLines = true,
-                ShowGroups = false,
-                Font = new System.Drawing.Font("Malgun Gothic", 9.5f),
-                // 💡 메인 그리드와 동일한 색상 이어받기
-                BackColor = olvValidatorRawLog.BackColor,
-                ForeColor = olvValidatorRawLog.ForeColor,
-            };
-
-            var colStep = new OLVColumn("Step", "StepNo") { Width = 48, TextAlign = HorizontalAlignment.Center };
-            var colEvent = new OLVColumn("Event Name", "EventName") { Width = 180 };
-            var colPattern = new OLVColumn("Masking Pattern", "MaskingPattern") { Width = 300 };
-            var colDir = new OLVColumn("Dir", "Direction") { Width = 55, TextAlign = HorizontalAlignment.Center };
-            var colOpt = new OLVColumn("Opt", "IsOptional") { Width = 40, TextAlign = HorizontalAlignment.Center };
-            var colTimeout = new OLVColumn("Timeout", "TimeoutSeconds") { Width = 62, TextAlign = HorizontalAlignment.Center };
-            var colGroup = new OLVColumn("Group", "GroupId") { Width = 60, TextAlign = HorizontalAlignment.Center };
-
-            // 💡 1번: TX/RX 대신 화살표로 표시
-            // TX = EQP → SERVER (오른쪽 화살표 →)
-            // RX = SERVER → EQP (왼쪽 화살표 ←)
-            colDir.AspectGetter = row =>
-            {
-                var st = row as ScenarioStepModel;
-                if (st == null) return "";
-                return st.Direction?.ToUpper() == "TX" ? "→" : "←";
-            };
-
-            // Optional — true면 O, false면 빈칸
-            colOpt.AspectGetter = row =>
-            {
-                var st = row as ScenarioStepModel;
-                return (st != null && st.IsOptional) ? "O" : "";
-            };
-
-            // Timeout — 0이면 빈칸
-            colTimeout.AspectGetter = row =>
-            {
-                var st = row as ScenarioStepModel;
-                return (st != null && st.TimeoutSeconds > 0) ? $"{st.TimeoutSeconds}s" : "";
-            };
-
-            // Group — 0이면 빈칸, 양수면 "AND 1" / "OR 1" 형태
-            colGroup.AspectGetter = row =>
-            {
-                var st = row as ScenarioStepModel;
-                if (st == null || st.GroupId <= 0) return "";
-                return $"{st.GroupType ?? "AND"} {st.GroupId}";
-            };
-
-            olv.AllColumns.AddRange(new[] { colStep, colEvent, colPattern, colDir, colOpt, colTimeout, colGroup });
-            olv.RebuildColumns();
-
-            // 💡 그룹 스텝 배경색 표시 (편집기와 동일한 팔레트)
-            var groupColors = new[]
-            {
-                System.Drawing.Color.FromArgb(210, 235, 255),
-                System.Drawing.Color.FromArgb(210, 250, 210),
-                System.Drawing.Color.FromArgb(255, 238, 190),
-                System.Drawing.Color.FromArgb(255, 210, 235),
-                System.Drawing.Color.FromArgb(235, 210, 255),
-            };
-
-            olv.RowFormatter = row =>
-            {
-                var st = row.RowObject as ScenarioStepModel;
-                if (st == null || st.GroupId <= 0)
-                {
-                    row.BackColor = olv.BackColor;
-                    row.ForeColor = olv.ForeColor;
-                    return;
-                }
-                row.BackColor = groupColors[(st.GroupId - 1) % groupColors.Length];
-                row.ForeColor = System.Drawing.Color.Black;
-            };
-
-            olv.SetObjects(steps);
-            olv.BuildList(true);
-
-            var btnClose = new Button
-            {
-                Text = "Close",
-                Dock = DockStyle.Bottom,
-                Height = 32,
-                FlatStyle = FlatStyle.Flat,
-                Font = new System.Drawing.Font("Malgun Gothic", 9f),
-            };
-            btnClose.Click += (s, e) => popup.Close();
-
-            var lblCount = new Label
-            {
-                Text = $"Total {steps.Count} steps",
-                Dock = DockStyle.Bottom,
-                Height = 22,
-                TextAlign = System.Drawing.ContentAlignment.MiddleLeft,
-                Padding = new Padding(4, 0, 0, 0),
-                ForeColor = System.Drawing.Color.Gray,
-                Font = new System.Drawing.Font("Malgun Gothic", 8.5f),
-            };
-
-            popup.Controls.Add(olv);
-            popup.Controls.Add(lblCount);
-            popup.Controls.Add(btnClose);
-            _openPreviews[scenarioName] = popup;
-            popup.FormClosed += (s, e) =>
-            {
-                olv.Dispose();
-                _openPreviews.Remove(scenarioName);
-            };
-
-            popup.Show(this);
-            popup.Location = new System.Drawing.Point(
-                this.Left + (this.Width - popup.Width) / 2,
-                this.Top + (this.Height - popup.Height) / 2
-            );
         }
 
         private void InitializeValidationResultGridView()
@@ -946,106 +794,7 @@ namespace GateHelper.LogValidator
 
         private void InitializeSideToggle()
         {
-            _btnSideToggle = new Button
-            {
-                Text = "〈",
-                Font = new System.Drawing.Font("Malgun Gothic", 8f, System.Drawing.FontStyle.Bold),
-                Size = new System.Drawing.Size(16, 80),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = System.Drawing.Color.FromArgb(70, 100, 160),
-                ForeColor = System.Drawing.Color.White,
-                Cursor = Cursors.Hand,
-                Dock = DockStyle.Right,
-            };
-            _btnSideToggle.FlatAppearance.BorderSize = 0;
-            _btnSideToggle.Click += (s, e) => ToggleSidePanel();
-
-            splitContainer2.Panel2.Controls.Add(_btnSideToggle);
-            _btnSideToggle.BringToFront();
-
-            // [LV-11] 초기 상태: 핵심 액션 패널(Validation/Reset 등) 기본 펼침 (발견성 개선)
-            _btnSideToggle.Text = "〉";
-            panel2.Visible = true;
-            panel2.Width = SIDE_PANEL_WIDTH;
-            _sidePanelVisible = true;
-        }
-
-        private void ToggleSidePanel()
-        {
-            // 💡 Enabled=false 대신 플래그로 중복 클릭 방지
-            // Button.Enabled=false는 WinForms가 BackColor를 무시하고 강제로 회색 표시하는 문제가 있음
-            if (_isSideAnimating) return;
-            _isSideAnimating = true;
-
-            _sidePanelVisible = !_sidePanelVisible;
-            _btnSideToggle.Text = _sidePanelVisible ? "〉" : "〈";
-
-            if (_sidePanelVisible)
-            {
-                panel2.Width = 0;
-                panel2.Visible = true;
-                AnimateSidePanel(opening: true);
-            }
-            else
-            {
-                AnimateSidePanel(opening: false);
-            }
-        }
-
-        private void AnimateSidePanel(bool opening)
-        {
-            const int STEP = 15;
-            const int INTERVAL = 10;
-
-            _sideAnimTimer?.Stop();
-            _sideAnimTimer?.Dispose();
-            _sideAnimTimer = new System.Windows.Forms.Timer { Interval = INTERVAL };
-            _sideAnimTimer.Tick += (s, e) =>
-            {
-                if (this.IsDisposed || panel2.IsDisposed)
-                {
-                    _sideAnimTimer?.Stop();
-                    _sideAnimTimer?.Dispose();
-                    _sideAnimTimer = null;
-                    _isSideAnimating = false;
-                    return;
-                }
-
-                if (opening)
-                {
-                    int next = panel2.Width + STEP;
-                    if (next >= SIDE_PANEL_WIDTH)
-                    {
-                        panel2.Width = SIDE_PANEL_WIDTH;
-                        _sideAnimTimer.Stop();
-                        _sideAnimTimer.Dispose();
-                        _sideAnimTimer = null;
-                        _isSideAnimating = false;
-                    }
-                    else
-                    {
-                        panel2.Width = next;
-                    }
-                }
-                else
-                {
-                    int next = panel2.Width - STEP;
-                    if (next <= 0)
-                    {
-                        panel2.Width = 0;
-                        panel2.Visible = false;
-                        _sideAnimTimer.Stop();
-                        _sideAnimTimer.Dispose();
-                        _sideAnimTimer = null;
-                        _isSideAnimating = false;
-                    }
-                    else
-                    {
-                        panel2.Width = next;
-                    }
-                }
-            };
-            _sideAnimTimer.Start();
+            _sideAnimator = new SidePanelAnimator(this, splitContainer2.Panel2, panel2, SIDE_PANEL_WIDTH, startExpanded: true);
         }
 
         // ─────────────────────────────────────────────
@@ -1352,20 +1101,7 @@ namespace GateHelper.LogValidator
             try
             {
                 if (!Directory.Exists(targetDirectoryPath)) return;
-
-                string[] jsonFiles = Directory.GetFiles(targetDirectoryPath, "*.json");
-                _currentRepositoryList = new List<ScenarioEvaluator>();
-
-                foreach (var file in jsonFiles)
-                {
-                    _currentRepositoryList.Add(new ScenarioEvaluator
-                    {
-                        ScenarioName = Path.GetFileNameWithoutExtension(file),
-                        Status = EvaluationResultStatus.Ready,
-                        Steps = new List<ScenarioStepModel>()
-                    });
-                }
-
+                _currentRepositoryList = ScenarioRepository.LoadEvaluatorsFromDirectory(targetDirectoryPath);
                 olvScenarioRepository.SetObjects(_currentRepositoryList);
             }
             catch (Exception ex)
@@ -1477,65 +1213,19 @@ namespace GateHelper.LogValidator
 
         #region [4. Dynamic Unit Tab & Grid Generation]
 
-        // 💡 [최종 조립 정규식 엔진] 세팅 데이터 기반으로 런타임에 빌드될 전역 정규식 객체
-        private Regex _dynamicUnitRegex;
-
         /// <summary>
-        /// 세팅 창의 설비 조합 리스트를 기반으로 최적화된 컴파일 정규식을 조립합니다.
-        /// </summary>
-        private void BuildDynamicRegexPattern()
-        {
-            var config = LogValidatorConfigManager.Current;
-            var combinedList = config.CombinedEquipmentList;
-
-            if (combinedList == null || combinedList.Count == 0)
-            {
-                // 💡 [선택적 매칭(?:\-\d+)? 이식 기본 패턴 가드]
-                _dynamicUnitRegex = new Regex(@"J1[EAFP](?:STO|OHS|CNV)\d+(?:\-\d+)?", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-                return;
-            }
-
-            string escapedTypes = string.Join("|", combinedList.Select(Regex.Escape));
-
-            // 💡 [교정된 핵심 정규식 패턴]
-            // 규격: (설비조합)(숫자1자이상) + [선택부: (-숫자1자이상)]
-            // 예시: J1ESTO12345 (매칭 성공), J1ESTO12345-101 (매칭 성공)
-            string finalPattern = $@"\b({escapedTypes})\d+(?:\-\d+)?\b";
-
-            _dynamicUnitRegex = new Regex(finalPattern, RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        }
-
-        /// <summary>
-        /// 파일 드롭 완료 후 UnitID를 추출해 캐시에 저장합니다.
-        /// 탭은 자동 생성하지 않고 Unit Filter 버튼으로 원하는 유닛만 선택해서 추가합니다.
+        /// 파일 드롭 완료 후 UnitAnomalyAnalyzer를 통해 UnitID를 추출·그룹핑합니다.
         /// </summary>
         private void BuildUnitTabsAndGrids(List<RawLogModel> totalLogs)
         {
             if (totalLogs == null || totalLogs.Count == 0) return;
 
-            BuildDynamicRegexPattern();
-
-            // 기존 유닛 탭 제거 (tabPage1 제외)
             while (tabControl1.TabPages.Count > 1)
                 tabControl1.TabPages.RemoveAt(1);
 
-            // 💡 UnitID 추출 - 캐시에만 저장, 탭은 자동 생성하지 않음
-            foreach (var log in totalLogs)
-            {
-                if (string.IsNullOrEmpty(log.LogMessage)) { log.UnitID = "SYSTEM"; continue; }
-                Match match = _dynamicUnitRegex.Match(log.LogMessage);
-                log.UnitID = match.Success ? match.Value.ToUpper() : "SYSTEM";
-            }
+            _unitGroupCache = UnitAnomalyAnalyzer.AssignAndGroupUnits(totalLogs, LogValidatorConfigManager.Current);
 
-            // 💡 UnitID별 그룹을 캐시에 저장 (Unit Filter 버튼 클릭 시 꺼내 쓸 데이터)
-            _unitGroupCache = totalLogs
-                .GroupBy(l => l.UnitID)
-                .OrderBy(g => g.Key)
-                .ToDictionary(g => g.Key, g => g.ToList());
-
-            // Unit Filter 버튼 활성화 및 드롭다운 갱신
             RefreshUnitFilterButton();
-
             RunAnomalyDetectionEngine(totalLogs);
         }
 
@@ -1689,37 +1379,18 @@ namespace GateHelper.LogValidator
 
         #region [5. Anomaly Log Detection & Interlock]
 
-        /// <summary>
-        /// 단일 파일 내에 타 설비 로그가 비정상적으로 섞여 들어왔는지 부모 호기 기준으로 검증하고 결과를 상시 표출합니다.
-        /// </summary>
         private void RunAnomalyDetectionEngine(List<RawLogModel> totalLogs)
         {
-            // [상태 A 방어]: 파일이 비어있거나 파싱 실패 시 초기화 가드
-            if (totalLogs == null || totalLogs.Count == 0)
+            var result = UnitAnomalyAnalyzer.DetectAnomalies(totalLogs);
+
+            if (result.IsEmpty)
             {
                 lblAnomalyWarning.Visible = false;
                 toolTipAnomaly.RemoveAll();
                 return;
             }
 
-            // 💡 [도메인 인터락 가드]: 하이픈(-) 뒷자리를 잘라내어 "순수 부모 호기명"을 반환하는 로컬 함수
-            string GetParentUnit(string unitId)
-            {
-                if (string.IsNullOrEmpty(unitId) || unitId == "SYSTEM") return "SYSTEM";
-                int hyphenIdx = unitId.IndexOf('-');
-                return hyphenIdx > 0 ? unitId.Substring(0, hyphenIdx) : unitId;
-            }
-
-            // 1. 순수 시스템 로그("SYSTEM")를 제외한 데이터에서 '부모 호기 ID' 기준으로 지분율 집계
-            var validParents = totalLogs
-                .Where(l => !string.IsNullOrEmpty(l.UnitID) && l.UnitID != "SYSTEM")
-                .GroupBy(l => GetParentUnit(l.UnitID))
-                .Select(g => new { ParentID = g.Key, Count = g.Count() })
-                .OrderByDescending(x => x.Count)
-                .ToList();
-
-            // 호기 식별이 불가능한 순수 공통 덤프 파일일 경우의 가드
-            if (validParents.Count == 0)
+            if (result.IsSystemOnly)
             {
                 lblAnomalyWarning.Visible = true;
                 lblAnomalyWarning.Text = "Abnormal Logs: 0 (System Only)";
@@ -1728,51 +1399,20 @@ namespace GateHelper.LogValidator
                 return;
             }
 
-            // 💡 [대표 부모 호기 락인]: 지분율 1위인 부모 호기(예: J1FSTO11308)를 이 파일의 마스터 주인으로 정의
-            string masterParentID = validParents[0].ParentID;
-
-            // 2. 부모 호기 자체가 마스터랑 다른 이질적인 행들만 "오염된 변칙 로그"로 적출
-            var abnormalLogs = totalLogs
-                .Where(l => l.UnitID != "SYSTEM" && GetParentUnit(l.UnitID) != masterParentID)
-                .OrderBy(l => l.LineNo)
-                .ToList();
-
-            int anomalyCount = abnormalLogs.Count;
-
-            // 3. [상태 B & C 분기 트리거 가동]: 결과 값에 따른 상시 가시화 제어
             lblAnomalyWarning.Visible = true;
             toolTipAnomaly.RemoveAll();
 
-            if (anomalyCount == 0)
+            if (result.AnomalyCount == 0)
             {
-                // 🟢 [상태 B: 무결성 검증 통과 영수증 표출]
                 lblAnomalyWarning.Text = "Abnormal Logs: 0";
-                lblAnomalyWarning.ForeColor = System.Drawing.Color.SeaGreen; // 차분하고 안전한 그린 시그널
-                toolTipAnomaly.SetToolTip(lblAnomalyWarning, $"[Master Parent Unit: {masterParentID}]\n백엔드 무결성 스캔 완료: 이질적인 타 호기 데이터가 발견되지 않았습니다.");
+                lblAnomalyWarning.ForeColor = System.Drawing.Color.SeaGreen;
+                toolTipAnomaly.SetToolTip(lblAnomalyWarning, result.TooltipText);
             }
             else
             {
-                // 🔴 [상태 C: 변칙 데이터 혼입 감지]
-                lblAnomalyWarning.Text = $"⚠️ Abnormal Logs: {anomalyCount}";
-                lblAnomalyWarning.ForeColor = System.Drawing.Color.Crimson; // 강렬한 경고 레드
-
-                StringBuilder tipBuilder = new StringBuilder();
-                tipBuilder.AppendLine($"[Master Parent Unit: {masterParentID}]");
-                tipBuilder.AppendLine("Detected foreign unit logs in this file:");
-                tipBuilder.AppendLine("-----------------------------------------");
-
-                var displayLimit = abnormalLogs.Take(15);
-                foreach (var ab in displayLimit)
-                {
-                    tipBuilder.AppendLine($"Line {ab.LineNo,-5} : ({ab.UnitID})");
-                }
-
-                if (anomalyCount > 15)
-                {
-                    tipBuilder.AppendLine($"... and {anomalyCount - 15} more lines.");
-                }
-
-                toolTipAnomaly.SetToolTip(lblAnomalyWarning, tipBuilder.ToString());
+                lblAnomalyWarning.Text = $"⚠ Abnormal Logs: {result.AnomalyCount}";
+                lblAnomalyWarning.ForeColor = System.Drawing.Color.Crimson;
+                toolTipAnomaly.SetToolTip(lblAnomalyWarning, result.TooltipText);
             }
         }
 
@@ -1950,135 +1590,24 @@ namespace GateHelper.LogValidator
 
 
 
-        // ─────────────────────────────────────────────
-        // 💡 토스트 알림: MessageBox 대신 가볍게 나타났다 사라지는 알림
-        // LogScenarioForm의 저장 토스트와 동일한 페이드인/아웃 방식
-        // ─────────────────────────────────────────────
-        private Form _toastForm;
-        private System.Windows.Forms.Timer _toastFadeTimer;
-
         private void ShowToast(string message, int durationMs = 3000)
         {
-            _toastFadeTimer?.Stop();
-            _toastFadeTimer?.Dispose();
-            _toastFadeTimer = null;
-            _toastWaitTimer?.Stop();
-            _toastWaitTimer?.Dispose();
-            _toastWaitTimer = null;
-            _toastForm?.Dispose();
-            _toastForm = null;
-
-            var lbl = new Label
-            {
-                Text = message,
-                Font = new System.Drawing.Font("Malgun Gothic", 9.5f, System.Drawing.FontStyle.Regular),
-                ForeColor = System.Drawing.Color.White,
-                AutoSize = true,
-                Dock = DockStyle.Fill,
-                TextAlign = System.Drawing.ContentAlignment.MiddleCenter,
-            };
-
-            _toastForm = new Form
-            {
-                FormBorderStyle = FormBorderStyle.None,
-                StartPosition = FormStartPosition.Manual,
-                ShowInTaskbar = false,
-                TopMost = true,
-                BackColor = System.Drawing.Color.FromArgb(45, 45, 48),
-                Opacity = 0,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Padding = new Padding(18, 10, 18, 10),
-            };
-            _toastForm.Controls.Add(lbl);
-
-            _toastForm.Load += (s, e) =>
-            {
-                int x = this.Left + (this.Width - _toastForm.Width) / 2;
-                int y = this.Top + this.Height - _toastForm.Height - 80;
-                _toastForm.Location = new System.Drawing.Point(x, y);
-            };
-
-            _toastForm.Show(this);
-
-            FadeToast(targetOpacity: 1.0, onComplete: () =>
-            {
-                if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed) return;
-                _toastWaitTimer?.Stop();
-                _toastWaitTimer?.Dispose();
-                _toastWaitTimer = new System.Windows.Forms.Timer { Interval = durationMs };
-                _toastWaitTimer.Tick += (s, e) =>
-                {
-                    _toastWaitTimer?.Stop();
-                    _toastWaitTimer?.Dispose();
-                    _toastWaitTimer = null;
-                    if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed) return;
-
-                    FadeToast(targetOpacity: 0.0, onComplete: () =>
-                    {
-                        _toastForm?.Dispose();
-                        _toastForm = null;
-                    });
-                };
-                _toastWaitTimer.Start();
-            });
-        }
-
-        private void FadeToast(double targetOpacity, Action onComplete)
-        {
-            if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed) { onComplete?.Invoke(); return; }
-
-            const double STEP = 0.08;
-            const int INTERVAL = 20;
-
-            _toastFadeTimer?.Stop();
-            _toastFadeTimer?.Dispose();
-            _toastFadeTimer = new System.Windows.Forms.Timer { Interval = INTERVAL };
-            _toastFadeTimer.Tick += (s, e) =>
-            {
-                if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed)
-                {
-                    _toastFadeTimer?.Stop();
-                    _toastFadeTimer?.Dispose();
-                    _toastFadeTimer = null;
-                    return;
-                }
-
-                double current = _toastForm.Opacity;
-                double next = current < targetOpacity
-                    ? Math.Min(current + STEP, targetOpacity)
-                    : Math.Max(current - STEP, targetOpacity);
-
-                _toastForm.Opacity = next;
-
-                if (Math.Abs(next - targetOpacity) < 0.001)
-                {
-                    _toastFadeTimer.Stop();
-                    _toastFadeTimer.Dispose();
-                    _toastFadeTimer = null;
-                    onComplete?.Invoke();
-                }
-            };
-            _toastFadeTimer.Start();
+            _toast.Show(this, message, durationMs);
         }
 
         private void LogValidatorForm_FormClosing(object sender, FormClosingEventArgs e)
         {
             try
             {
-                // [LV-6] MaterialSkinManager 등록 해제 (방어적 정리)
                 _skinManager?.RemoveFormToManage(this);
 
-                // [Q1] 진행 중인 비동기 검증 취소 및 CTS 해제
                 _validationGeneration++;
                 try { _validationCts?.Cancel(); } catch { }
                 _validationCts?.Dispose();
                 _validationCts = null;
 
-                // 좀비 메모리 방지
                 ScenarioEventBroker.OnScenarioSaved -= OnRuntimeScenarioRefresh;
 
-                // [LV-7] 모든 타이머 및 토스트 리소스 일괄 정리
                 _navDelayTimer?.Stop();
                 _navDelayTimer?.Dispose();
                 _navDelayTimer = null;
@@ -2087,24 +1616,12 @@ namespace GateHelper.LogValidator
                 _flashTimer?.Dispose();
                 _flashTimer = null;
 
-                _sideAnimTimer?.Stop();
-                _sideAnimTimer?.Dispose();
-                _sideAnimTimer = null;
-
                 _filterDebounceTimer?.Stop();
                 _filterDebounceTimer?.Dispose();
                 _filterDebounceTimer = null;
 
-                _toastWaitTimer?.Stop();
-                _toastWaitTimer?.Dispose();
-                _toastWaitTimer = null;
-
-                _toastFadeTimer?.Stop();
-                _toastFadeTimer?.Dispose();
-                _toastFadeTimer = null;
-
-                _toastForm?.Dispose();
-                _toastForm = null;
+                _sideAnimator?.Dispose();
+                _toast.Dispose();
 
                 if (_btnUnitFilter != null)
                 {
