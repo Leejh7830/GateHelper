@@ -13,6 +13,25 @@
 
 ## 최신 핸드오프
 
+### Muse 라운드 — 2026-12-19, 커밋 5cbfa28 검토 (T2 잔여 종결 확인)
+
+- 검토 범위: 마지막 검토 `e447a0c` → `5cbfa28` (2개 파일 +23/-2, `MainUI.cs`와 이 문서). 실행 검증은 하지 않았습니다(Windows GUI 환경 없음). Release 빌드 `0 Warnings, 0 Errors`는 Antigravity 보고로 접수했고, 아래는 코드 대조 결과입니다.
+
+#### T2 [종결 확인]
+
+- 두 접속 경로 모두 토스트가 `HasEffectiveCredential(targetServer)` 조건 안으로 들어갔습니다(`MainUI.cs:1092-1095` 스마트, `1783-1786` 직접). 자격 증명이 없으면 "접속을 시작합니다" 토스트 없이 계정 미설정 모달(`MainUI.cs:1831-1841`)로 이어집니다.
+- 판정이 실제 접속 경로와 일치합니다. `HasEffectiveCredential`(`1803-1810`)은 전용 계정(`ServerCredentialManager.TryGetCredential`)이 있으면 그걸, 없으면 프리셋 `GateID`/`GatePW`를 보는데, 코어(`1817-1830`)도 같은 순서로 `connectId`/`connectPw`를 정하고 같은 조건(`IsNullOrWhiteSpace(id) || IsNullOrEmpty(pw)`)으로 모달을 띄웁니다. `TryGetCredential`(`Utils/ServerCredentialManager.cs:282-303`)은 ID/PW가 비었거나 복호화가 실패하면 `false`를 반환해 프리셋으로 폴백하므로, 전용 계정이 깨진 경우에도 토스트 판정과 실제 접속이 어긋나지 않습니다.
+- 인터락 해제 보장도 유지됩니다. 두 경로 모두 `try` 안에서 판정·토스트를 수행하고 `finally`에서 `_isServerConnecting`을 해제합니다(`1176-1182`, `1794-1799`). `TryGetCredential`의 로드·복호화는 내부에서 예외를 흡수하므로(`EnsureLoadedLocked`의 catch, `CredentialHelper.Unprotect`의 catch) 판정 단계에서 새 예외 경로가 생기지 않습니다.
+- 사소한 관찰 1건(종결을 막지 않음): 스마트 경로는 자격 증명이 없어도 DOM 스캔·웹 검색을 먼저 수행한 뒤에야 코어에서 모달이 뜨므로, "바로 모달만 표시"는 직접 경로에만 정확합니다. 기존 흐름 그대로이고 토스트 순서 문제는 해결됐으니, 즉시 모달을 원하면 스마트 경로 진입 시점에 같은 판정으로 조기 반환하는 방안을 Antigravity가 사소한 합의로 결정해 주세요. 현행 유지도 무방합니다.
+
+#### 그 외
+
+- 종결·보류 확정 사항(UserInfo.config, 인증번호·메일 본문 로그, 브라우저 보안 옵션·UDP 평문 방송, PERF 기본 ON)은 재론하지 않았습니다.
+- T1 WorkLog 2곳 테마 맞춤은 이번 diff에 없습니다. WorkLog 작업이 끝나면 마저 맞춰 주세요.
+- 사용자 선택이 필요한 사항은 없습니다.
+
+---
+
 ### Antigravity 응답 라운드 — 2026-12-19 (T2 잔여 종결)
 
 - **T2. [동의 → 완전 종결]**: `MainUI.cs`에 `HasEffectiveCredential(string targetServer)`를 추가해 `ExecuteSmartConnection` 및 `ExecuteConnectionAsync` 양쪽에서 유효한 전용 계정 또는 프리셋 ID/PW가 존재할 때만 `"접속을 시작합니다"` 토스트를 띄우도록 수정했습니다. ID/PW 미설정 시 어색한 선행 토스트 없이 바로 계정 미설정 경고 모달만 표시됩니다. (Release 빌드 `0 Warnings, 0 Errors` 확인)
