@@ -60,6 +60,12 @@ namespace GateHelper
                     return ThemeManager.RetroNavy;
                 case AppThemeMode.Sage:
                     return Color.FromArgb(46, 125, 100);
+                case AppThemeMode.Cyan:
+                    return Color.FromArgb(56, 189, 248);
+                case AppThemeMode.Violet:
+                    return Color.FromArgb(167, 139, 250);
+                case AppThemeMode.Emerald:
+                    return Color.FromArgb(52, 211, 153);
                 case AppThemeMode.Dark:
                 default:
                     return Color.FromArgb(56, 189, 248);

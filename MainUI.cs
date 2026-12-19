@@ -1083,15 +1083,14 @@ return [0, cells.length];";
 
             _isServerConnecting = true;
             _connectingServerName = targetServer;
-            OlvServerList.Cursor = Cursors.WaitCursor;
-            ToastNotification.Show($"'{targetServer}' 서버로 접속을 시작합니다.", "접속 중", ToastIcon.Info, 2000);
-            LogMessage($"[스마트 접속] '{targetServer}' 접속 시퀀스 시작", Level.Info);
-
             var perf = ConnectionProfiler.BeginConnect("Smart");
             string perfResult = "OK";
 
             try
             {
+                OlvServerList.Cursor = Cursors.WaitCursor;
+                ToastNotification.Show($"'{targetServer}' 서버로 접속을 시작합니다.", "접속 중", ToastIcon.Info, 2000);
+                LogMessage($"[스마트 접속] '{targetServer}' 접속 시퀀스 시작", Level.Info);
                 // 1. 현재 켜진 웹 화면(DOM)에 타겟 서버가 렌더링되어 있는지 비동기 팩트 체크 (UI 렉 방지)
                 // PERF 옵션 ON일 때만 개선된 JS 1회 탐색 적용, OFF일 때는 기존 안정화 로직 그대로 수행
                 long tScan = perf?.MarkStart() ?? 0;
@@ -1774,11 +1773,11 @@ return [0, cells.length];";
 
             _isServerConnecting = true;
             _connectingServerName = targetServer;
-            ToastNotification.Show($"'{targetServer}' 서버로 접속을 시작합니다.", "접속 중", ToastIcon.Info, 2000);
             var perf = ConnectionProfiler.BeginConnect("Direct");
             string perfResult = "OK";
             try
             {
+                ToastNotification.Show($"'{targetServer}' 서버로 접속을 시작합니다.", "접속 중", ToastIcon.Info, 2000);
                 bool ok = await ExecuteConnectionCoreAsync(targetServer);
                 if (!ok) perfResult = "FAIL:ConnectCore";
             }

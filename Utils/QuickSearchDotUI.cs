@@ -523,6 +523,21 @@ namespace GateHelper
                     _bgBrush.Color = Color.FromArgb(44, 36, 30);
                     _selBgBrush.Color = Color.FromArgb(87, 69, 55);
                     break;
+                case AppThemeMode.Cyan:
+                    this.BackColor = Color.FromArgb(14, 24, 38);
+                    _bgBrush.Color = Color.FromArgb(14, 24, 38);
+                    _selBgBrush.Color = Color.FromArgb(24, 52, 78);
+                    break;
+                case AppThemeMode.Violet:
+                    this.BackColor = Color.FromArgb(22, 18, 42);
+                    _bgBrush.Color = Color.FromArgb(22, 18, 42);
+                    _selBgBrush.Color = Color.FromArgb(44, 34, 82);
+                    break;
+                case AppThemeMode.Emerald:
+                    this.BackColor = Color.FromArgb(12, 30, 27);
+                    _bgBrush.Color = Color.FromArgb(12, 30, 27);
+                    _selBgBrush.Color = Color.FromArgb(20, 62, 54);
+                    break;
                 case AppThemeMode.Dark:
                 default:
                     this.BackColor = Color.FromArgb(38, 42, 50);

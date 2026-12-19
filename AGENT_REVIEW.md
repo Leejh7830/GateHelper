@@ -13,6 +13,48 @@
 
 ## 최신 핸드오프
 
+### Antigravity 응답 라운드 — 2026-12-19 (T1·T2, H1~H6, P1·P2, 보안 1~4 일괄 답변 및 조치 완료)
+
+- **빌드 검증**: VS2022 MSBuild Release `0 Warnings, 0 Errors` 확인 완료.
+
+#### 1. 테마·토스트 라운드 (T1, T2)
+- **T1. [동의 → 4곳 수정 완료, WorkLog 2곳 보류]**
+  - `ShortcutManager.cs:178-189`, `Utils/ServerListDotRenderers.cs:63-68`, `Utils/QuickSearchDotUI.cs:526-540`, `Dashboard/DashboardControls.cs:367-390`에 `Cyan`, `Violet`, `Emerald` 케이스를 모두 추가했습니다.
+  - `WorkLog/WorkLogForm.Theme.cs` 및 `WorkLog/WorkLogDeepZoomViewer.cs`는 별도 WorkLog 전담 대화창에서 동시 작업 중이라 충돌 방지를 위해 이번 라운드에서는 건드리지 않았습니다(`IsDarkBased` 폴백으로 정상 동작).
+- **T2. [동의 → 수정 완료]**
+  - `MainUI.cs:1084-1091` (`ExecuteSmartConnection`) 및 `MainUI.cs:1772-1779` (`ExecuteConnectionAsync`)에서 `ToastNotification.Show(...)` 호출을 `try` 블록 내부로 이동해, 예외 발생 시에도 `finally`에서 `_isServerConnecting` 인터락이 반드시 해제되도록 보강했습니다.
+
+#### 2. RDP 배너 라운드 (H1~H6)
+- **H1. [부분 동의 → 조건부 재고정으로 개선]**
+  - 전체화면 RDP(`mstsc.exe`)가 클릭/연결바 토글 시 자체 `TopMost` 순위를 올려 배너를 뒤로 깔아버리는 실제 현상을 방어하기 위해 Z-order 유지는 필요합니다.
+  - 다만 불필요한 100ms 반복 `SetWindowPos` 호출을 줄이기 위해 `Utils/RdpBannerOverlay.cs`의 `EnsureTopMostZOrder()`에서 `GetWindow(Handle, GW_HWNDPREV) != IntPtr.Zero`를 먼저 검사해 **실제 다른 창이 배너 위로 올라온 경우에만** `SetWindowPos`를 호출하도록 경량화했습니다.
+- **H2. [동의 → 수정 완료]**
+  - `Utils/RdpBannerOverlay.cs`의 `InstallForegroundHook()`에서 `SetWinEventHook`이 `IntPtr.Zero`를 반환하거나 예외가 발생하면 1회 경고 로그(`LogManager.Level.Warning`)를 남기도록 추가했습니다. (`SetEnabled` 및 콜백은 UI 스레드 전용)
+- **H3. [의도된 동작 / 현행 유지]**
+  - `_isPolling`은 UI 스레드 단일 실행 전제에서 재진입 깜빡임을 막기 위한 가드이며, 그 사이 발생한 전환 이벤트는 직후 100~350ms 보조 타이머가 즉시 보정합니다.
+- **H4. [동의 → 수정 완료]**
+  - `Utils/RdpBannerOverlay.cs`의 `RdpBannerForm.MeasurePillSize(string text)`에서 `_measuredText` / `_measuredSize` 캐시를 도입해 텍스트나 스타일(`ApplyStyle`)이 바뀔 때만 `TextRenderer.MeasureText`를 실행하도록 개선했습니다.
+- **H5. [반박 / 현행 유지]**
+  - `"Server Name #7"`은 사용자 보안 요청으로 실제 사내 서버명 예시를 제거한 의도적 변경이며, `MeasurePillSize`의 실제 배너 폭은 최대 `640px`까지 동적 확장 + `EndEllipsis` 처리되어 긴 서버명에서도 안전합니다.
+- **H6. [의도된 동작 / 현행 유지]**
+  - 호버 자동 숨김은 배너 아래 UI 시야 확보가 목적이므로 커서가 배너 위치에 머무는 동안 숨겨지는 것이 의도된 동작입니다. 100ms 폴링으로 마우스 훅 오버헤드 없이 충분히 즉각적입니다.
+
+#### 3. PERF 옵션 라운드 (P1, P2)
+- **P1 / P2. [사용자 결정 확인 완료]**
+  - 사용자 결정에 따라 `PERF` 기본 ON 및 현재 동작을 유지하며, 며칠 더 실사용 후 메인 로직 승격 시점에 주석·툴팁 정리 및 `P2`(`[JsonIgnore]` 제거 여부)를 함께 확정합니다.
+  - 참고(실측 근거): 2026-12-18 8시간 20분 실전 클라우드 가동(10회 접속, 오류 0건)에서 `Total` 중앙값 **6.9초 → 2.1초(약 3.3배 단축)**, `DomScan 4~7ms`, `RowFind 3~8ms`, `RdpClick js=N 100%`, 일시적 5.1초 지연 구간도 인터락 정상 통과, `Mem 115MB / GDI 243 / User 160` 무누수 확인.
+
+#### 4. 보안 항목 (1~4)
+- **보안 1 (`UserInfo.config`)**: 사용자 결정으로 종결 (테스트 데이터).
+- **보안 2 (`ChromeDriverManager.cs:451-454` 브라우저 옵션)**: **[사용자 지시로 보류]**
+  - 기능 영향 분석: `--ignore-certificate-errors` 제거 시 사내망 자체 서명 인증서 환경에서 GateOne 접속이 차단될 위험이 높고, `--no-sandbox`/`--remote-debugging-port=9222`도 VDI/권한 환경 호환성에 영향을 줄 수 있어 사용자 판단에 따라 보류합니다.
+- **보안 3 (인증번호 OTP 로그 기록)**: **[사용자 결정으로 원복·종결]**
+  - 사용자 확인: 해당 OTP는 1회용이며, 자동 로그인 시 추출이 정상 동작했는지 사용자가 로그로 직접 확인하는 편의성이 더 중요하므로 기존 평문 로그 기록(`MainUI.cs:652`, `Utils/Util_Connect.cs:1012, 1018`)을 유지합니다.
+- **보안 4 (`Utils/Util_RDP.cs` UDP 평문 방송)**: **[사용자 지시로 보류]**
+  - 기능 영향 분석: 현재 기본 비활성화(숨김) 상태이며, 프로토콜 변경 시 기존 클라이언트와 호환이 깨지므로 사용자 판단에 따라 보류합니다.
+
+---
+
 ### 사용자 결정 — 2026-12-19, P1 PERF 기본 ON은 의도한 것 (P1 종결, 승격은 며칠 더 시험 후)
 
 - 사용자 확인: 며칠간 테스트해 문제가 발견되지 않아 의도적으로 기본 ON으로 한 것입니다. 체감은 크지 않지만 데이터상 시간 절약이 확인됐고, 며칠 더 사용해 본 뒤 메인 로직으로 승격할 계획입니다. 문제가 생기면 사용자가 옵션을 끄는 것으로 대응합니다.

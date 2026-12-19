@@ -364,6 +364,18 @@ namespace GateHelper.Dashboard
             HourMuted = new SolidBrush(Color.FromArgb(104, 124, 116))
         };
 
+        private static readonly ThemePalette CyanPalette = CreateDarkVariant(
+            Color.FromArgb(18, 30, 48), Color.FromArgb(11, 18, 30), Color.FromArgb(14, 24, 38),
+            Color.FromArgb(30, 64, 92), Color.FromArgb(56, 189, 248), Color.FromArgb(125, 211, 252));
+
+        private static readonly ThemePalette VioletPalette = CreateDarkVariant(
+            Color.FromArgb(26, 21, 50), Color.FromArgb(16, 13, 32), Color.FromArgb(21, 17, 42),
+            Color.FromArgb(62, 48, 108), Color.FromArgb(167, 139, 250), Color.FromArgb(196, 181, 253));
+
+        private static readonly ThemePalette EmeraldPalette = CreateDarkVariant(
+            Color.FromArgb(15, 36, 32), Color.FromArgb(9, 22, 20), Color.FromArgb(12, 29, 26),
+            Color.FromArgb(28, 76, 66), Color.FromArgb(52, 211, 153), Color.FromArgb(110, 231, 183));
+
         public static ThemePalette Current
         {
             get
@@ -376,6 +388,9 @@ namespace GateHelper.Dashboard
                     case AppThemeMode.Forest: return ForestPalette;
                     case AppThemeMode.Amber: return AmberPalette;
                     case AppThemeMode.Sage: return SagePalette;
+                    case AppThemeMode.Cyan: return CyanPalette;
+                    case AppThemeMode.Violet: return VioletPalette;
+                    case AppThemeMode.Emerald: return EmeraldPalette;
                     default: return DarkPalette;
                 }
             }

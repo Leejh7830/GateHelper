@@ -175,6 +175,18 @@ namespace GateHelper
                     return exists
                         ? (Color.FromArgb(54, 44, 37), Color.FromArgb(245, 239, 230), Color.FromArgb(87, 69, 55))
                         : (Color.FromArgb(38, 31, 26), Color.FromArgb(165, 150, 136), Color.FromArgb(64, 52, 42));
+                case AppThemeMode.Cyan:
+                    return exists
+                        ? (Color.FromArgb(18, 34, 52), Color.FromArgb(224, 242, 254), Color.FromArgb(56, 189, 248))
+                        : (Color.FromArgb(12, 22, 36), Color.FromArgb(130, 165, 195), Color.FromArgb(30, 62, 88));
+                case AppThemeMode.Violet:
+                    return exists
+                        ? (Color.FromArgb(28, 22, 54), Color.FromArgb(237, 233, 254), Color.FromArgb(167, 139, 250))
+                        : (Color.FromArgb(18, 14, 36), Color.FromArgb(156, 144, 194), Color.FromArgb(52, 40, 94));
+                case AppThemeMode.Emerald:
+                    return exists
+                        ? (Color.FromArgb(15, 38, 34), Color.FromArgb(209, 250, 229), Color.FromArgb(52, 211, 153))
+                        : (Color.FromArgb(10, 24, 22), Color.FromArgb(124, 174, 158), Color.FromArgb(26, 68, 58));
                 case AppThemeMode.RetroPaper:
                     return exists
                         ? (Color.FromArgb(247, 246, 241), Color.FromArgb(31, 36, 48), Color.FromArgb(196, 190, 174))

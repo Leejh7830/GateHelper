@@ -28,6 +28,7 @@ namespace GateHelper
         private static bool _isPolling = false;
         private static Timer _pollTimer;
         private static RdpBannerForm _bannerForm;
+        private static bool _hookFailLogged = false;
         private static IntPtr _fgHook = IntPtr.Zero;
         private static WinEventDelegate _fgHookProc; // GC 수집 방지용 정적 참조 유지
         private static IntPtr _lastShownHwnd = IntPtr.Zero;
@@ -205,10 +206,21 @@ namespace GateHelper
                     0,
                     0,
                     WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+
+                if (_fgHook == IntPtr.Zero && !_hookFailLogged)
+                {
+                    _hookFailLogged = true;
+                    LogManager.LogMessage("[RDP 배너] SetWinEventHook 등록 실패 - 폴링 모드로 동작합니다.", LogManager.Level.Warning);
+                }
             }
-            catch
+            catch (Exception ex)
             {
                 _fgHook = IntPtr.Zero;
+                if (!_hookFailLogged)
+                {
+                    _hookFailLogged = true;
+                    LogManager.LogMessage($"[RDP 배너] SetWinEventHook 예외({ex.Message}) - 폴링 모드로 동작합니다.", LogManager.Level.Warning);
+                }
             }
         }
 
@@ -522,6 +534,11 @@ namespace GateHelper
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
 
+        private const uint GW_HWNDPREV = 3;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
         [DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 
@@ -566,6 +583,8 @@ namespace GateHelper
             private int _dotSize = 6;
 
             private string _serverText = string.Empty;
+            private string _measuredText = null;
+            private Size _measuredSize = Size.Empty;
 
             public RdpBannerForm()
             {
@@ -607,6 +626,7 @@ namespace GateHelper
 
                 _pillHeight = heightPx;
                 _dotSize = dotSizePx;
+                _measuredText = null;
                 this.Opacity = Math.Max(0.40, Math.Min(1.0, opacityPercent / 100.0));
                 this.Invalidate();
             }
@@ -625,14 +645,23 @@ namespace GateHelper
 
             public Size MeasurePillSize(string text)
             {
+                if (string.Equals(_measuredText, text, StringComparison.Ordinal) && !_measuredSize.IsEmpty)
+                {
+                    return _measuredSize;
+                }
                 Size sz = TextRenderer.MeasureText(text, _bannerFont, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
                 int w = Math.Max(140, Math.Min(640, sz.Width + 42 + _dotSize));
-                return new Size(w, _pillHeight);
+                _measuredText = text;
+                _measuredSize = new Size(w, _pillHeight);
+                return _measuredSize;
             }
 
             public void EnsureTopMostZOrder()
             {
-                if (!this.IsDisposed && this.IsHandleCreated && this.Visible)
+                if (this.IsDisposed || !this.IsHandleCreated || !this.Visible) return;
+                // 실제 다른 창이 배너 위(Z-order 앞)로 올라온 경우에만 SetWindowPos 호출 (불필요한 반복 호출 제거)
+                IntPtr prev = GetWindow(this.Handle, GW_HWNDPREV);
+                if (prev != IntPtr.Zero)
                 {
                     SetWindowPos(this.Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                 }
