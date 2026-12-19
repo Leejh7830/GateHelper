@@ -27,12 +27,19 @@ namespace GateHelper.LogValidator.Core
             if (rawLogs != null && rawLogs.Count > 0)
             {
                 int processed = 0;
+                DateTime lastValidLogTime = DateTime.MinValue;
+                RawLogModel lastLog = null;
+
                 foreach (var log in rawLogs)
                 {
                     if ((++processed & 0xFF) == 0)
                         cancellationToken.ThrowIfCancellationRequested();
 
                     if (log == null) continue;
+                    lastLog = log;
+                    if (log.LogTime != DateTime.MinValue && log.LogTime > lastValidLogTime)
+                        lastValidLogTime = log.LogTime;
+
                     string unitKey = NormalizeUnitKey(log.UnitID);
 
                     foreach (var state in runStates)
@@ -43,7 +50,8 @@ namespace GateHelper.LogValidator.Core
                 }
 
                 // EOF 시점에 진행 중인 모든 유닛 컨텍스트 정리
-                // 파일 끝 경계에서 끊긴 미완료 사이클은 실패(FAILED)가 아닌 INCOMPLETE로 별도 표시
+                // [U1] 파일 끝 시각 기준으로 이미 타임아웃을 초과한 사이클은 실제 실패(TIMEOUT)로,
+                //      타임아웃 이내(또는 타임아웃 미설정)로 잘린 경우만 경계 INCOMPLETE로 구분
                 foreach (var state in runStates)
                 {
                     foreach (var ctx in state.UnitContexts.Values)
@@ -53,6 +61,12 @@ namespace GateHelper.LogValidator.Core
                         if (ctx.ActiveGroupId == 0 && AreAllRemainingStepsOptional(state, ctx.CurrentStepIndex))
                         {
                             DumpSuccessCycle(state, ctx, ctx.LastMatchedLineNo, ctx.LastMatchedSourceFileName);
+                        }
+                        else if (TryGetEofTimeout(state, ctx, lastValidLogTime, out var timeoutRef, out double elapsed))
+                        {
+                            int endLine = lastLog != null ? lastLog.LineNo : ctx.LastMatchedLineNo;
+                            string endSrc = lastLog != null ? lastLog.SourceFileName : ctx.LastMatchedSourceFileName;
+                            DumpTimeoutCycle(state, ctx, endLine, endSrc, timeoutRef, elapsed);
                         }
                         else
                         {
@@ -292,6 +306,39 @@ namespace GateHelper.LogValidator.Core
             ctx.ActiveGroupLastIndex = -1;
             ctx.GroupEnteredTime = DateTime.MinValue;
             ctx.PendingGroupStepIndices.Clear();
+        }
+
+        private static bool TryGetEofTimeout(
+            EvaluatorRunState state,
+            ScenarioBuildContext ctx,
+            DateTime eofTime,
+            out ScenarioStepModel timeoutRef,
+            out double elapsedSeconds)
+        {
+            timeoutRef = null;
+            elapsedSeconds = 0;
+            if (eofTime == DateTime.MinValue) return false;
+
+            DateTime baseTime;
+            if (ctx.ActiveGroupId > 0)
+            {
+                timeoutRef = ctx.ActiveGroupStartIndex > 0
+                    ? state.Steps[ctx.ActiveGroupStartIndex - 1]
+                    : null;
+                baseTime = ctx.GroupEnteredTime != DateTime.MinValue ? ctx.GroupEnteredTime : ctx.LastMatchedTime;
+            }
+            else
+            {
+                int prevIdx = ctx.CurrentStepIndex - 1;
+                timeoutRef = (prevIdx >= 0 && prevIdx < state.StepCount) ? state.Steps[prevIdx] : null;
+                baseTime = ctx.LastMatchedTime;
+            }
+
+            if (timeoutRef == null || timeoutRef.TimeoutSeconds <= 0 || baseTime == DateTime.MinValue)
+                return false;
+
+            elapsedSeconds = (eofTime - baseTime).TotalSeconds;
+            return elapsedSeconds > timeoutRef.TimeoutSeconds;
         }
 
         private static bool CheckAndHandleTimeout(EvaluatorRunState state, ScenarioBuildContext ctx, RawLogModel log)

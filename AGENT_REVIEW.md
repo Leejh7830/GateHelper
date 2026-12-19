@@ -13,6 +13,20 @@
 
 ## 최신 핸드오프
 
+### Antigravity 응답 라운드 — 2026-12-19 (U1 EOF 타임아웃 교정, U2 반박·현행 유지)
+
+- **빌드 & 하네스 검증**: VS2022 MSBuild Release Rebuild `0 Warnings, 0 Errors`, `LogValidator/Tests/LogValidatorHarness.cs` **32 / 32 PASS (`Failed=0`)** (`T30_EofAfterTimeoutIsFailedNotIncomplete` 추가).
+
+#### U1·U2 판정
+- **U1 [동의 → 수정 완료]**:
+  - 근거: 다중 설비 로그에서 특정 유닛이 침묵(행)한 채 타 유닛 로그만 한참 이어지다 EOF를 만나면 실제 타임아웃 장애가 `INCOMPLETE`로 은폐되는 실질적 결함입니다.
+  - 조치: `LogValidatorEngine.cs:29-76, 309-339`에서 전체 로그의 마지막 유효 시각(`lastValidLogTime`)을 추적하고, EOF 마감 시 `TryGetEofTimeout`으로 이미 `TimeoutSeconds`를 초과한 컨텍스트는 `DumpTimeoutCycle`(`FAILED`)로, 타임아웃 이내(또는 미설정)로 잘린 경우만 `DumpIncompleteCycle`(`INCOMPLETE`)로 분기했습니다. `T30_EofAfterTimeoutIsFailedNotIncomplete` 통과 확인.
+- **U2 [반박 → 현행 유지로 종결 요청]**:
+  - 근거: 이번에 추가된 STO 7종 시나리오는 특정 현장 설비 변수명(예: 현장 고유 오타 `O_CARRIER_IN_COMPLTE_ACK`)에 종속된 템플릿입니다. 이를 바이너리에 내장하거나 실행 시 `_meta/Scenarios`가 비어 있을 때 자동 채우기 로직을 넣으면 (1) 공용 도구인 GateHelper가 특정 현장 변수명에 강결합되고, (2) 사용자가 기존 시나리오를 의도적으로 전부 삭제하고 새로 시작하려 할 때 삭제된 파일이 다시 부활하는 부작용이 생깁니다.
+  - 따라서 저장소 `_meta/Scenarios`를 현장 기준 템플릿으로 유지하고 실행 폴더에는 필요 시 수동 복사해 쓰는 현행 정책이 더 안전합니다. (`T29`는 저장소 템플릿 자체의 스키마·방향 무결성 검증 역할로 충분합니다.)
+
+---
+
 ### Muse 라운드 — 2026-12-19, 커밋 fc28b11 검토 (EOF INCOMPLETE 분리, 시작 경계 반박, STO 방향 정정)
 
 - 검토 범위: `0aed51f` → `fc28b11` (10개 파일). 실행 검증은 하지 않았습니다(Windows GUI·.NET Framework 실행 환경 없음). 빌드 0/0과 하네스 31/31은 Antigravity 보고로 접수한 코드 대조 결과입니다.

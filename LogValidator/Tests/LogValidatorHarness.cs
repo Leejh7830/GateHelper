@@ -8,7 +8,7 @@
 //   & bin\Release\__lv_harness.exe
 //   Remove-Item bin\Release\__lv_harness.exe, bin\Release\__lv_harness.exe.config -Force
 //
-// 기대 결과: SUMMARY: Passed=31, Failed=0 (ExitCode 0)
+// 기대 결과: SUMMARY: Passed=32, Failed=0 (ExitCode 0)
 // =============================================================================
 
 using System;
@@ -583,6 +583,29 @@ class LogValidatorHarness
                     }
                 }
                 Assert(allOk, "T29_StoScenariosLoadAndDirectionCheck", $"FileCount={stoFiles.Length}");
+            }
+
+            // T30 [U1]: Unit A hangs past timeout while Unit B keeps logging until EOF -> Unit A must be FAILED(TIMEOUT), NOT INCOMPLETE
+            {
+                var steps30 = new List<ScenarioStepModel>
+                {
+                    Step(1, "S1", "EVT_S1 *", timeout: 10),
+                    Step(2, "S2", "EVT_S2 *"),
+                };
+                var logs30 = new List<RawLogModel>
+                {
+                    Log(1, "EVT_S1 A", "J1ESTO101", secOffset: 0),
+                    Log(2, "EVT_S1 B", "J1ESTO102", secOffset: 5),
+                    Log(3, "EVT_S2 B", "J1ESTO102", secOffset: 6),
+                    Log(4, "OTHER_NOISE B", "J1ESTO102", secOffset: 60), // EOF at +60s (> 10s timeout for Unit A)
+                };
+                var r30 = Run(logs30, steps30);
+                Assert(r30.Status == EvaluationResultStatus.FAILED &&
+                       r30.Progress == "1 / 2 PASSED" &&
+                       r30.StepReports.Count == 2 &&
+                       r30.StepReports[1].StepStatus == ValidatorConstants.STATUS_FAILED &&
+                       r30.StepReports[1].StepMessage.Contains("[TIMEOUT]"),
+                    "T30_EofAfterTimeoutIsFailedNotIncomplete", $"Status={r30.Status}, Progress={r30.Progress}, Msg={r30.StepReports.LastOrDefault()?.StepMessage}");
             }
         }
         finally
