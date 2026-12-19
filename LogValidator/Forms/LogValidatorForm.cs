@@ -58,6 +58,10 @@ namespace GateHelper.LogValidator
         private int _validationGeneration = 0;
         private bool _isValidating = false;
 
+        // 💡 [Zero-Resource] 검색 하이라이트 렌더러용 정적 캐시 브러시/펜 (매 페인트 GC 할당 0)
+        private static readonly System.Drawing.SolidBrush _searchHighlightBrush = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(255, 232, 118));
+        private static readonly System.Drawing.Pen _searchHighlightPen = new System.Drawing.Pen(System.Drawing.Color.FromArgb(217, 140, 0), 1f);
+
         // 💡 사이클 하이라이팅 색상 - 사용자가 팔레트로 변경 가능
         private System.Drawing.Color _highlightColor = System.Drawing.Color.FromArgb(255, 243, 205); // 기본: 연노랑
 
@@ -172,6 +176,12 @@ namespace GateHelper.LogValidator
             olvValidatorRawLog.FullRowSelect = true;
             olvValidatorRawLog.GridLines = true;
             olvValidatorRawLog.ShowItemToolTips = false;
+            // 선택 행(기본 진파랑+흰 글씨)과 검색 노란 하이라이트가 겹쳐 글자가 안 보이는 현상 차단
+            olvValidatorRawLog.UseCustomSelectionColors = true;
+            olvValidatorRawLog.SelectedBackColor = System.Drawing.Color.FromArgb(204, 228, 255);
+            olvValidatorRawLog.SelectedForeColor = System.Drawing.Color.Black;
+            olvValidatorRawLog.UnfocusedSelectedBackColor = System.Drawing.Color.FromArgb(224, 238, 252);
+            olvValidatorRawLog.UnfocusedSelectedForeColor = System.Drawing.Color.Black;
 
             // 💡 Time Jump UI: Designer에서 만든 컨트롤에 이벤트 연결
             InitializeTimeJumpUI();
@@ -476,6 +486,13 @@ namespace GateHelper.LogValidator
 
             olvValidationResult.UseCellFormatEvents = true;
             olvValidationResult.OwnerDraw = true;
+            // [Pitfall #14] 비포커스 선택 행이 Windows 기본 회색으로 덮여 SUCCESS/FAILED 색상이 가려지는 현상 차단
+            olvValidationResult.HideSelection = true;
+            olvValidationResult.UseExplorerTheme = false;
+            olvValidationResult.UseTranslucentSelection = false;
+            olvValidationResult.UseCustomSelectionColors = true;
+            olvValidationResult.SelectedBackColor = System.Drawing.Color.FromArgb(198, 226, 255);
+            olvValidationResult.SelectedForeColor = System.Drawing.Color.Black;
 
             // [통합 스타일 엔진: 행 배경색 + 텍스트 강조]
             olvValidationResult.FormatCell += (s, e) =>
@@ -1191,6 +1208,7 @@ namespace GateHelper.LogValidator
                 if (!this.IsDisposed && !olvValidationResult.IsDisposed && myGeneration == _validationGeneration && !token.IsCancellationRequested)
                 {
                     olvValidationResult.SetObjects(reports);
+                    olvValidationResult.SelectedObject = null;
                 }
             }
             catch (OperationCanceledException)
@@ -1338,6 +1356,11 @@ namespace GateHelper.LogValidator
                 BackColor = olvValidatorRawLog.BackColor,
                 ForeColor = olvValidatorRawLog.ForeColor,
                 HeaderUsesThemes = olvValidatorRawLog.HeaderUsesThemes,
+                UseCustomSelectionColors = true,
+                SelectedBackColor = System.Drawing.Color.FromArgb(204, 228, 255),
+                SelectedForeColor = System.Drawing.Color.Black,
+                UnfocusedSelectedBackColor = System.Drawing.Color.FromArgb(224, 238, 252),
+                UnfocusedSelectedForeColor = System.Drawing.Color.Black,
             };
 
             // 메인 그리드와 동일한 컬럼 구조 이식
@@ -1552,7 +1575,12 @@ namespace GateHelper.LogValidator
                     // ObjectListView 공식 TextMatchFilter.Regex 조합 복원
                     var filter = TextMatchFilter.Regex(activeGrid, keyword);
                     activeGrid.ModelFilter = filter;
-                    activeGrid.DefaultRenderer = new HighlightTextRenderer(filter);
+                    activeGrid.DefaultRenderer = new HighlightTextRenderer(filter)
+                    {
+                        FillBrush = _searchHighlightBrush,
+                        FramePen = _searchHighlightPen,
+                        UseRoundedRectangle = true
+                    };
 
                     float brightness = _highlightColor.GetBrightness();
                     System.Drawing.Color textColor = brightness < 0.5f
