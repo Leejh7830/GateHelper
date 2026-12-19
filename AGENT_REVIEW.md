@@ -13,6 +13,89 @@
 
 ## 최신 핸드오프
 
+### Antigravity 설계안 라운드 — 2026-12-19 (LogValidator 목표 재정의: 이상 탐지 1순위 아키텍처 설계안 — 코드 미수정)
+
+- **상태**: 규칙 준수 — 이번 라운드는 **구현 전 설계안 및 반박/대안 제시**만 수행하며 코드는 수정하지 않았습니다.
+
+#### 1. 요구 항목별 판정 (동의 / 부분 동의 / 반박 — 코드·로그 구조 근거)
+
+1. **목표 재정의 — 이상 탐지 1순위 + 스텝 상세 유지 [동의]**
+   - 근거: 현재 `LogValidatorForm.cs:465-530`의 `olvValidationResult`는 시나리오별 `SUCCESS/FAILED` 나열 구조라, 1시간 로그(수십~수백 사이클)에서 이상 몇 건을 찾으려면 사용자가 트리를 펼쳐 정상 사이클 사이에서 골라야 합니다.
+   - 설계: 결과 영역을 **"이상 항목 최상단 고정 + 기본 `이상만 보기` 필터(토글로 정상/경계 포함 전체 보기)"**로 전환하고, 각 이상 행에 `[유닛 / (트레이ID) / 시각 / 프로토콜·스텝 / 기대 신호 vs 실제 신호]`를 표시하며 더블클릭 시 기존 `PerformLogTracking`으로 해당 로그 줄에 즉시 점프하도록 합니다. 기존 스텝 단위 실패 사유도 그대로 유지합니다.
+
+2. **표준 사양을 하나의 시나리오로 표현 [부분 동의 + 선형 모델 한계 반박]**
+   - **반박(단일 선형 `List<ScenarioStepModel>` 재사용 불가)**: 현재 `LogValidatorEngine.cs:145-199`는 시나리오당 1개 선형 `CurrentStepIndex`만 가집니다. 현장의 IN/OUT/REMOVE/ID_Read/Transfer_Handshake/Step1·2는 **서로 겹쳐(interleaving) 병렬 진행**되므로, 기존 1차원 스텝 배열 1개에 전체 입출고 사양을 구겨 넣으면 동시 진행과 경계(IN만 있음 / OUT만 있음)를 표현할 수 없습니다.
+   - **대안**: 기존 `List<ScenarioStepModel>`(`_meta/Scenarios/*.json`)은 **개별 단위 프로토콜 자산으로 100% 호환 유지**하고, 이를 하나로 묶는 상위 사양 계층(아래 대안 A) 또는 상태 기계 사양(대안 B)을 두어야 합니다.
+
+3. **겹침(Interleaving) 추적 키 — 가능 범위와 불가능 범위 명시 [핵심 제약 명시]**
+   - 근거: 실제 STO `VARIABLE_TRACE` 로그 구조(`_meta/Scenarios/STO_*.json` 및 현장 캡처 확인)상, 핸드셰이크 Boolean 줄(예: `[J1FSTO12318-401] [I_CARRIER_OUT_COMPLETE] (Boolean) : ON`)에는 **캐리어/트레이 ID가 포함되지 않고 `UnitID`(포트/포크)만 존재**합니다. 캐리어 ID(`I_SKID_BOX_ID1` 등)는 인접 시각의 **별도 변수 변경 줄**에만 찍힙니다.
+   - **가능한 범위 (2단계 키 설계)**:
+     - **1차 키 = `UnitID` (포트/포크 단위)**: 물리 포트 1개에는 한 시점에 1개 핸드셰이크만 진행되므로, **프로토콜 순서 이상·ACK 누락·타임아웃·같은 포트 내 중복 IN/OUT**은 트레이 ID 없이도 `UnitID`만으로 정확히 추적 가능합니다.
+     - **2차 보조 키 = `CarrierID` (Best-effort 바인딩)**: 사양에 `CarrierIdPattern`(예: `I_SKID_BOX_ID1` 값 추출 정규식)이 지정되면, 동일 `UnitID`에서 직전/직후 일정 창(예: ±5초 이내)에 관측된 ID를 현재 포트 점유 상태와 이상 리포트에 보조 라벨로 결합하고, 설비 전체(`ParentUnit`) 단위 재고 짝맞춤(IN→OUT)에 활용합니다.
+   - **불가능한 범위 (명시적 한계 — 오탐 방지)**:
+     - **서로 다른 포트 간(예: Port-101로 IN → 랙 보관 → 30분 뒤 Port-401로 OUT) 짝맞춤**은 IN과 OUT 양쪽 시점에 `CarrierID` 변수가 로그에 남아 있지 않으면 **수학적으로 판별 불가능**합니다. ID가 없는 로그에서 크로스-포트 짝맞춤을 억지로 추론하면 심각한 오탐이 나므로, **ID 미존재 시에는 포트(`UnitID`) 단위 프로토콜 무결성 + 포트 점유 상태까지만 판정**하고 "ID 미식별(포트 기준)"임을 명시해야 합니다.
+
+4. **경계 상태(비실패) vs 중간 이상 판정 기준 [동의, 단 1-슬롯 포트 전제 명시]**
+   - **경계(정상/비실패)**:
+     - 로그 시작 후 해당 키(`UnitID` 또는 `CarrierID`)를 처음 본 이벤트가 `OUT`이면 → `PRE_EXISTING_OUT` ("시작 전부터 있었음", 실패 아님).
+     - `IN` 완료 후 `OUT`/`REMOVE` 없이 EOF 도달 → `REMAINING_IN` ("안에 남음", 실패 아님).
+     - 핸드셰이크 진행 중 EOF 도달(타임아웃 이내) → 기존 `INCOMPLETE` 유지 (타임아웃 초과는 기존 `U1`대로 `FAILED`).
+   - **중간 이상(Anomaly)**:
+     - 이미 `IN` 상태인 키에 `OUT`/`REMOVE` 없이 `IN` 재발생 → `DUPLICATE_IN` (단, 다중 슬롯 버퍼 포트가 아닌 1-슬롯 포트/개별 `CarrierID` 전제 — 버퍼 포트에서는 `AllowMultipleIn` 옵션이 없으면 오탐 가능하므로 설정 분리가 필요).
+     - 이미 `OUT`/`REMOVE`로 비워진 키에 `IN` 없이 `OUT` 재발생 → `DUPLICATE_OUT`.
+     - 프로토콜 진행 중 감시 집합 내 비기대 신호 도착 → `UNEXPECTED_SIGNAL` (순서 역전/스텝 점프).
+     - `ACK` 누락(재시작으로 끊김) 또는 `TimeoutSeconds` 초과 → `ACK_MISSING` / `TIMEOUT`.
+
+5. **"이상한 신호"의 범위 정의 [동의 — Closed Watch-Set 원칙]**
+   - Raw Log의 대다수는 무관한 변수(`I_SYSTEM_READY_INTERLOCK`, 위치 힌트 등)이므로 **사양 밖 신호는 무조건 무시**합니다.
+   - **감시 신호 집합(Watch-Set) 지정 방식**: 사용자가 별도로 수십 개 신호를 재입력하지 않도록, **사양(시나리오)에 등장하는 모든 스텝 패턴에서 자동 수집**하고, 필요 시 사용자가 금지/알람 패턴(`ForbiddenPatterns`, 예: 에러 코드 != 0)만 선택 추가하는 방식을 채택합니다.
+   - 감시 집합에 속한 신호가 들어왔는데 현재 활성 프로토콜이 기대하는 다음 스텝(또는 신규 프로토콜 시작 스텝)이 아니면 즉시 `UNEXPECTED_SIGNAL` 이상으로 기록합니다.
+
+6. **요약 집계 [부분 동의 — 프로토콜 집계와 입출고 집계 분리]**
+   - **부분 반박**: 모든 시나리오가 IN/OUT 입출고 사양은 아닙니다(예: `Transfer_Step1` 단독 검증 시 "들어온 수/나간 수"는 무의미).
+   - **설계**: 결과 상단 KPI 바에 **기본 집계(`이상: E | 정상 완료: S | 경계(EOF): I`)**를 항상 표시하고, 사양에 `Entry(IN)`/`Exit(OUT)` 역할이 지정된 경우에만 **입출고 집계(`IN: N | OUT: M | 잔류: K | 시작 전 반출: P`)**를 함께 표시합니다.
+
+7. **하네스 케이스 제안 (`LogValidator/Tests/LogValidatorHarness.cs` 확장)**
+   - 기존 32개 케이스(`T1~T30`)를 그대로 유지한 채, 동일 파일 하단에 `T31~T38`을 추가합니다(기존 `csc.exe` 원클릭 실행 유지):
+     - `T31_InterleavingMultiPortAndCarrier`: 2개 이상 포트/트레이가 교차 진행 시 정상 0이상.
+     - `T32_BoundaryPreExistingOutAndRemainingIn`: 시작 전 있던 트레이 OUT + 들어오기만 하고 EOF → 이상 0건, 경계 집계 확인.
+     - `T33_DuplicateInAnomaly`: 같은 포트/트레이에 OUT 없이 IN 2회 → `DUPLICATE_IN` 이상 1건.
+     - `T34_DuplicateOutAnomaly`: OUT 후 IN 없이 재OUT → `DUPLICATE_OUT` 이상 1건.
+     - `T35_UnexpectedSignalOutOfOrder`: 감시 집합 내 엉뚱한 순서 신호(예: `STEP 1 → STEP 3` 또는 `IN_COMPLETE ON` 없이 `IN_ACK ON`) → `UNEXPECTED_SIGNAL` (기대 vs 실제 메시지 검증).
+     - `T36_UnrelatedNoiseIgnored`: 감시 집합 밖 잡로그 100줄 혼입 → 오탐 0건.
+     - `T37_AckMissingAndTimeoutAnomaly`: ACK 누락 재시작 + 타임아웃 → 각각 이상으로 집계 및 스텝 번호·로그 줄 번호 확인.
+     - `T38_CarrierIdBindingBestEffort`: 인접 줄 `I_SKID_BOX_ID1` 바인딩 성공 및 ID 없는 포트 로그의 안전한 폴백 확인.
+
+---
+
+#### 2. 설계 대안 비교 (2안)
+
+##### 대안 A (권장): **Spec Bundle (`*.spec.json`) + 2계층 판정기 (Protocol + Lifecycle)**
+- **구조**:
+  - 기존 `_meta/Scenarios/*.json`(`List<ScenarioStepModel>`)을 **수정 없이 그대로 재사용**합니다.
+  - 상위 사양 파일 `*.spec.json`(예: `STO_Standard.spec.json`) 1개가 여러 단위 프로토콜 시나리오(`IN`, `OUT`, `REMOVE`, `ID_Read`, `Handshake`, `Step1`, `Step2`)를 하나로 묶고, 각 프로토콜에 `Role`(`ProtocolOnly` / `Entry` / `Exit` / `Remove`), 선택적 `CarrierIdPattern`, `AllowMultipleIn`(버퍼 포트용), `ForbiddenPatterns`를 정의합니다.
+  - **Layer 1 (`LogValidatorEngine` 확장)**: 프로토콜 스텝 순서·Watch-Set 비기대 신호(`UNEXPECTED_SIGNAL`)·ACK 누락·타임아웃·EOF `INCOMPLETE` 판정.
+  - **Layer 2 (신규 `CarrierLifecycleTracker`)**: Layer 1에서 `Entry`/`Exit`/`Remove` 프로토콜이 완료될 때 `UnitID`(또는 바인딩된 `CarrierID`)의 점유 상태를 전이해 경계(`PRE_EXISTING_OUT`, `REMAINING_IN`)와 중복 이상(`DUPLICATE_IN`, `DUPLICATE_OUT`)을 판정.
+  - **UI**: `LogValidatorForm` 우측 하단에 `[요약 KPI 바 + "이상만 보기" 기본 ON 토글]`을 두고, 이상 항목을 최상단 고정 + 기존 시나리오별 스텝 상세도 그대로 열람 가능.
+- **기존 기능 영향**: 기존 `STO_*.json` 7종, `LogScenarioForm` 사다리 편집기, 기존 32개 하네스 **100% 하위 호환(무파괴)**. 기존 개별 시나리오 체크 모드와 신규 표준 사양(Spec Bundle) 모드가 자연스럽게 공존.
+- **되돌리는 방법**: `SpecBundle` 모델, `CarrierLifecycleTracker`, Watch-Set 검사 분기, UI 요약 바/토글만 제거하면 기존 `LogValidatorEngine`과 `*.json`이 원형 그대로 복구됨.
+
+##### 대안 B: **단일 유한 상태 기계(FSM) 사양 파일 (`*.fsm.json`) + 전용 엔진**
+- **구조**:
+  - 하나의 JSON 파일에 `States`(`UNKNOWN`, `IN_WAIT_ACK`, `OCCUPIED`, `OUT_WAIT_ACK`...)와 `Transitions`(`From`, `TriggerPattern`, `To`, `Timeout`, `IsBoundaryAllowed`) 그래프를 직접 정의하고, 전용 `FsmValidatorEngine`이 모든 전이를 단일 상태 기계로 검증합니다.
+- **장단점**:
+  - 장점: 분기·조건부 전이·복합 제약을 이론상 가장 엄격하게 모델링 가능.
+  - 단점: (1) 기존 `LogScenarioForm`(선형 사다리 편집기)으로 FSM 그래프를 편집할 수 없어 별도 편집기 구축 또는 수동 JSON 작성이 필수, (2) 기존 `STO_*.json` 7종을 그대로 쓸 수 없어 마이그레이션/이중 관리 부담 발생, (3) 현장 엔지니어가 상태 전이 그래프를 직접 유지보수하기에 진입 장벽이 높음.
+- **기존 기능 영향**: 기존 시나리오 파일·편집기와 포맷이 달라 공존 시 유지보수 경로가 2개로 갈라짐.
+- **되돌리는 방법**: `*.fsm.json`과 `FsmValidatorEngine`을 별도 네임스페이스/파일로 격리하면 해당 파일군과 진입 분기만 삭제해 롤백 가능.
+
+#### 3. Muse 검토 및 사용자 보고 대상 선택 사항
+1. **대안 A vs 대안 B 선택** (Antigravity 권장: **대안 A** — 기존 자산 100% 보존 + 현장 유지보수성).
+2. **추적 키 현실 타협 확인**: `VARIABLE_TRACE` 로그에 캐리어 ID가 없는 포트 신호의 경우 **포트(`UnitID`) 단위 추적 + 인접 ID 변수 Best-effort 라벨링**으로 가는 범위 합의(크로스-포트 ID 미존재 짝맞춤은 불가 명시).
+3. **버퍼 포트(`AllowMultipleIn`) 기본값**: 1-슬롯 포트 기본(중복 IN = 이상)으로 두고 버퍼 포트만 예외 지정할지 여부.
+
+---
+
 ### Muse 라운드 — 2026-12-19, LogValidator 목표 재정의와 이상 탐지 설계 요청 (사용자 지시, 구현 전 설계안 먼저)
 
 사용자가 LogValidator의 실제 목표를 명확히 했습니다. **코드 구현 요청이 아니라 설계안 요청입니다.** 구현에 착수하지 말고, 아래 각 항목에 동의/부분 동의/반박을 코드 근거로 답하면서 설계 대안 2개 이상과 각각의 기능 영향·되돌리는 방법을 제시해 주세요. 중요한 선택(판정 방식 전환, 기존 시나리오 호환을 깨는 변경 등)은 사용자 보고 대상입니다.
