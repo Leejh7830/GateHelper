@@ -513,9 +513,14 @@ namespace GateHelper.LogValidator
                     }
                     else if (e.Model is StepValidationReport child)
                     {
-                        if (child.StepStatus == "FAILED")
+                        if (child.StepStatus == ValidatorConstants.STATUS_FAILED)
                         {
                             e.SubItem.ForeColor = System.Drawing.Color.FromArgb(176, 42, 55);
+                            e.SubItem.Font = _boldResultFont;
+                        }
+                        else if (child.StepStatus == ValidatorConstants.STATUS_INCOMPLETE)
+                        {
+                            e.SubItem.ForeColor = System.Drawing.Color.SlateGray;
                             e.SubItem.Font = _boldResultFont;
                         }
                     }

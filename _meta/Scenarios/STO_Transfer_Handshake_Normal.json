@@ -3,7 +3,7 @@
     "StepNo": 1,
     "EventName": "TRANSFER_REQ_ON",
     "MaskingPattern": "* [Transfer Request:O_TRANSFER_REQ] (Boolean) : ON",
-    "Direction": "TX",
+    "Direction": "RX",
     "TimeoutSeconds": 10,
     "GroupType": "AND"
   },
@@ -27,7 +27,7 @@
     "StepNo": 4,
     "EventName": "TRANSFER_REQ_OFF",
     "MaskingPattern": "* [Transfer Request:O_TRANSFER_REQ] (Boolean) : OFF",
-    "Direction": "TX",
+    "Direction": "RX",
     "TimeoutSeconds": 120,
     "GroupType": "AND"
   },
@@ -43,7 +43,7 @@
     "StepNo": 6,
     "EventName": "TRANSFER_COMPLETED_ACK_ON",
     "MaskingPattern": "* [Transfer Request:O_TRANSFER_REQ_COMPLETED_ACK] (Boolean) : ON",
-    "Direction": "TX",
+    "Direction": "RX",
     "TimeoutSeconds": 10,
     "GroupType": "AND"
   },
@@ -59,7 +59,7 @@
     "StepNo": 8,
     "EventName": "TRANSFER_COMPLETED_ACK_OFF",
     "MaskingPattern": "* [Transfer Request:O_TRANSFER_REQ_COMPLETED_ACK] (Boolean) : OFF",
-    "Direction": "TX",
+    "Direction": "RX",
     "TimeoutSeconds": 30,
     "GroupType": "AND"
   },

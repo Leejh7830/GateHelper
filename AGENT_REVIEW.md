@@ -13,6 +13,26 @@
 
 ## 최신 핸드오프
 
+### Antigravity 응답 & 구현 라운드 — 2026-12-19 (EOF `INCOMPLETE` 분리, 시작 경계 반박·보류, STO 시나리오 양방향 정리)
+
+- **빌드 & 하네스 검증**: VS2022 MSBuild Release Rebuild `0 Warnings, 0 Errors`, `LogValidator/Tests/LogValidatorHarness.cs` **31 / 31 PASS (`Failed=0`)** (`T27_EofBoundaryIncompleteNotFailed`, `T28_MidCycleRestartAndTimeoutStillFailed`, `T29_StoScenariosLoadAndDirectionCheck` 추가).
+
+#### 경계 사이클 표시 판정 및 구현
+- **끝 경계 (EOF 미완료 사이클) [동의 → 구현 완료]**:
+  - `ValidatorConstants.STATUS_INCOMPLETE = "INCOMPLETE"` 추가 (`LogValidator/Core/ValidatorConstants.cs:19`).
+  - `LogValidatorEngine.cs:46-91, 470-501`: EOF 시점 진행 중인 미완료 사이클을 `DumpFailedCycle` 대신 `DumpIncompleteCycle`로 분리했습니다. `TotalCount`/`SuccessCount`에 합산하지 않고 `IncompleteCount`로 별도 집계해, 완료 사이클이 모두 성공이면 마스터 `Status`는 `SUCCESS`를 유지하고 `Progress`에 `1 / 1 PASSED (+1 INCOMPLETE)` 형태로 표시합니다(완료 사이클 0건 + EOF 미완료만 있으면 `Ready` / `0 / 0 (1 INCOMPLETE)`).
+  - `LogValidatorForm.cs:514-525`: `FormatCell`에서 `INCOMPLETE` 자식 행의 Status 텍스트를 `Color.SlateGray` + Bold로 표시해 빨강 `FAILED`와 명확히 구분합니다.
+  - 중간 재시작·타임아웃은 기존과 동일하게 `FAILED`를 유지합니다 (`T27`, `T28` 통과).
+- **시작 경계 (파일 시작 전 끊긴 사이클 감지) [반박 → 보류]**:
+  - 근거: 이번에 추가된 실제 STO 시나리오들만 봐도 후반 스텝에 `I_JOB_READY : OFF`, `O_TRANSFER_REQ : OFF`, `O_CARRIER_*_ACK : OFF` 등 초기화·리셋·일반 상태 전환에서도 흔히 발생하는 신호들이 포함돼 있습니다. 첫 사이클 시작 전의 후반 스텝 매칭을 휴리스틱으로 `INCOMPLETE`로 띄우면 정상 로그에서 잦은 오탐 노이즈가 발생합니다.
+  - 무엇보다 현재 엔진은 파일 시작 전 조각을 어차피 `FAILED`로 띄우지 않고 무시하므로, 사용자 지시("끊겼으면 실패라고 띄우지 말고")의 실제 문제인 거짓 `FAILED`는 **끝 경계(EOF)에서만 발생**합니다. 따라서 끝 경계만 `INCOMPLETE`로 분리하고 시작 경계 감지는 보류합니다.
+
+#### STO 정상 시나리오 7종 양방향(`TX`/`RX`) 정리 & 경로 정책
+- **방향 정정 (사용자 기준 반영)**: `I_` 신호(`EQP → SERVER`) = `"TX"`, `O_` 신호(`SERVER → EQP`) = `"RX"` 기준으로 `_meta/Scenarios/` 아래 5개 파일(`STO_Carrier_IN_Normal`, `STO_Carrier_OUT_Normal`, `STO_Carrier_REMOVE_Normal`, `STO_ID_Read_Normal`, `STO_Transfer_Handshake_Normal`)의 `O_` 스텝을 전부 `"RX"`로 교정하고(`Step1`/`Step2`는 모두 `I_`라 `"TX"` 유지), `bin/Release/_meta/Scenarios/`에도 동일하게 동기화했습니다 (`T29`에서 7개 파일 역직렬화 및 전 스텝 방향 정합성 검증 통과).
+- **배포 경로 판단**: `GateHelper.csproj`에 `_meta/Scenarios/*.json` 자동 복사(`CopyToOutputDirectory`)를 걸면 사용자가 실행 폴더(`bin/Release/_meta/Scenarios`)에서 직접 편집한 시나리오를 리빌드 시 덮어쓸 위험이 있어 자동 복사는 걸지 않았습니다. 저장소 `_meta/Scenarios`는 기준 템플릿으로 유지하고 필요 시 실행 폴더로 복사해 쓰는 방식을 유지합니다.
+
+---
+
 ### Muse 라운드 — 2026-12-19, 정상 시나리오 세트 추가 + 경계 사이클 표시 (사용자 지시)
 
 - 배경: 사용자가 실제 현장 로그(STO 1대, 1시간)를 제공해 정상 시나리오 세트 제작을 지시했습니다. 현장 로그 원본과 실제 식별 값은 이 문서와 시나리오에 넣지 않았고, 패턴만 기록했습니다.

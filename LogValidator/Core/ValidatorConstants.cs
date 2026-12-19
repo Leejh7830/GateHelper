@@ -16,6 +16,7 @@
         // 평가 결과 상태
         public const string STATUS_SUCCESS = "SUCCESS";
         public const string STATUS_FAILED = "FAILED";
+        public const string STATUS_INCOMPLETE = "INCOMPLETE";
         public const string STATUS_READY = "Ready";
     }
 }

@@ -8,7 +8,7 @@
 //   & bin\Release\__lv_harness.exe
 //   Remove-Item bin\Release\__lv_harness.exe, bin\Release\__lv_harness.exe.config -Force
 //
-// 기대 결과: SUMMARY: Passed=28, Failed=0 (ExitCode 0)
+// 기대 결과: SUMMARY: Passed=31, Failed=0 (ExitCode 0)
 // =============================================================================
 
 using System;
@@ -204,7 +204,7 @@ class LogValidatorHarness
                 "T6b_TrailingOptionalSuccessAtEOF", $"Status={rB.Status}, Matched={rB.StepReports[0].MatchedLineNumbers.Count}");
         }
 
-        // T7: Unit isolation - interleaved A Step1 + B Step2 -> NO false SUCCESS
+        // T7: Unit isolation - interleaved A Step1 + B Step2 -> NO false SUCCESS (A cut off at EOF -> INCOMPLETE)
         {
             var steps = new List<ScenarioStepModel>
             {
@@ -217,7 +217,8 @@ class LogValidatorHarness
                 Log(2, "CMD_DONE B", "J1ESTO102", secOffset: 1),
             };
             var r = Run(logs, steps);
-            Assert(r.Status == EvaluationResultStatus.FAILED && r.Progress == "0 / 1 PASSED",
+            Assert(r.Status == EvaluationResultStatus.Ready && r.Progress == "0 / 0 (1 INCOMPLETE)" &&
+                   r.StepReports.Count == 1 && r.StepReports[0].StepStatus == ValidatorConstants.STATUS_INCOMPLETE,
                 "T7_UnitIsolation_NoFalseSuccess", $"Status={r.Status}, Progress={r.Progress}");
         }
 
@@ -414,7 +415,7 @@ class LogValidatorHarness
             Assert(asyncRes.Count == 1 && asyncRes[0].Status == EvaluationResultStatus.SUCCESS,
                 "T20_ServiceRunValidationAsync", $"Status={asyncRes.FirstOrDefault()?.Status}");
 
-            // T21 [Q2 / R2]: SYS_INIT -> UNIT_RUN -> SYS_INIT (restart) must produce exactly 2 FAILED reports (NOT 3 zombie reports)
+            // T21 [Q2 / R2]: SYS_INIT -> UNIT_RUN -> SYS_INIT (restart) must produce exactly 2 reports (1 FAILED restart + 1 INCOMPLETE EOF, NOT 3 zombie reports)
             {
                 var steps21 = new List<ScenarioStepModel>
                 {
@@ -429,7 +430,9 @@ class LogValidatorHarness
                     Log(3, "SYS_INIT", "SYSTEM", secOffset: 2),
                 };
                 var r21 = Run(logs21, steps21);
-                Assert(r21.Status == EvaluationResultStatus.FAILED && r21.StepReports.Count == 2,
+                Assert(r21.Status == EvaluationResultStatus.FAILED && r21.StepReports.Count == 2 &&
+                       r21.StepReports[0].StepStatus == ValidatorConstants.STATUS_FAILED &&
+                       r21.StepReports[1].StepStatus == ValidatorConstants.STATUS_INCOMPLETE,
                     "T21_SystemAdoptNoZombieDuplicate", $"Status={r21.Status}, Reports={r21.StepReports.Count}");
             }
 
@@ -511,6 +514,75 @@ class LogValidatorHarness
                 bool validOk = ScenarioLadderOps.IsValidScenarioName("MyScenario_1") && !ScenarioLadderOps.IsValidScenarioName("../evil");
                 Assert(splits && jumpUp == 1 && ladder[1].GroupId == 0 && validOk,
                     "T26_ScenarioLadderOpsExtracted", $"splits={splits}, jumpUp={jumpUp}, orphanGroup={ladder[1].GroupId}, validOk={validOk}");
+            }
+
+            // T27 [EOF 경계 표시]: 1개 정상 완료 + 1개 EOF 끊김 -> 마스터 SUCCESS 유지 + Progress에 (+1 INCOMPLETE) 표시
+            {
+                var steps27 = new List<ScenarioStepModel>
+                {
+                    Step(1, "S1", "EVT_S1 *"),
+                    Step(2, "S2", "EVT_S2 *"),
+                };
+                var logs27 = new List<RawLogModel>
+                {
+                    Log(1, "EVT_S1 1", "J1ESTO101", secOffset: 0),
+                    Log(2, "EVT_S2 1", "J1ESTO101", secOffset: 1),
+                    Log(3, "EVT_S1 2", "J1ESTO101", secOffset: 2),
+                };
+                var r27 = Run(logs27, steps27);
+                Assert(r27.Status == EvaluationResultStatus.SUCCESS &&
+                       r27.Progress == "1 / 1 PASSED (+1 INCOMPLETE)" &&
+                       r27.StepReports.Count == 2 &&
+                       r27.StepReports[0].StepStatus == ValidatorConstants.STATUS_SUCCESS &&
+                       r27.StepReports[1].StepStatus == ValidatorConstants.STATUS_INCOMPLETE,
+                    "T27_EofBoundaryIncompleteNotFailed", $"Status={r27.Status}, Progress={r27.Progress}");
+            }
+
+            // T28 [중간 끊김 유지]: 중간 재시작 및 타임아웃은 여전히 FAILED로 판정
+            {
+                var steps28 = new List<ScenarioStepModel>
+                {
+                    Step(1, "S1", "EVT_S1 *", timeout: 5),
+                    Step(2, "S2", "EVT_S2 *"),
+                };
+                var logsRestart = new List<RawLogModel>
+                {
+                    Log(1, "EVT_S1 1", "J1ESTO101", secOffset: 0),
+                    Log(2, "EVT_S1 2", "J1ESTO101", secOffset: 1),
+                    Log(3, "EVT_S2 2", "J1ESTO101", secOffset: 2),
+                };
+                var rRestart = Run(logsRestart, steps28);
+                var logsTimeout = new List<RawLogModel>
+                {
+                    Log(1, "EVT_S1 1", "J1ESTO101", secOffset: 0),
+                    Log(2, "EVT_S2 1", "J1ESTO101", secOffset: 10),
+                };
+                var rTimeout = Run(logsTimeout, steps28);
+                Assert(rRestart.Status == EvaluationResultStatus.FAILED && rRestart.StepReports[0].StepStatus == ValidatorConstants.STATUS_FAILED &&
+                       rTimeout.Status == EvaluationResultStatus.FAILED && rTimeout.StepReports[0].StepStatus == ValidatorConstants.STATUS_FAILED,
+                    "T28_MidCycleRestartAndTimeoutStillFailed", $"Restart={rRestart.Status}, Timeout={rTimeout.Status}");
+            }
+
+            // T29 [STO 시나리오 7종 로드 및 I_=TX / O_=RX 방향 정합성 검증]
+            {
+                string repoScenDir = Path.GetFullPath(Path.Combine("_meta", "Scenarios"));
+                var stoFiles = Directory.Exists(repoScenDir)
+                    ? Directory.GetFiles(repoScenDir, "STO_*.json")
+                    : new string[0];
+                bool allOk = stoFiles.Length == 7;
+                foreach (var sf in stoFiles)
+                {
+                    var stList = ScenarioRepository.LoadSteps(sf);
+                    if (stList == null || stList.Count == 0) { allOk = false; break; }
+                    foreach (var st in stList)
+                    {
+                        bool isInput = st.MaskingPattern.Contains(":I_") || st.MaskingPattern.Contains("[I_");
+                        bool isOutput = st.MaskingPattern.Contains(":O_") || st.MaskingPattern.Contains("[O_");
+                        if (isInput && st.Direction != "TX") allOk = false;
+                        if (isOutput && st.Direction != "RX") allOk = false;
+                    }
+                }
+                Assert(allOk, "T29_StoScenariosLoadAndDirectionCheck", $"FileCount={stoFiles.Length}");
             }
         }
         finally

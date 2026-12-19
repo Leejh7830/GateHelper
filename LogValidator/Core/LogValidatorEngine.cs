@@ -43,6 +43,7 @@ namespace GateHelper.LogValidator.Core
                 }
 
                 // EOF 시점에 진행 중인 모든 유닛 컨텍스트 정리
+                // 파일 끝 경계에서 끊긴 미완료 사이클은 실패(FAILED)가 아닌 INCOMPLETE로 별도 표시
                 foreach (var state in runStates)
                 {
                     foreach (var ctx in state.UnitContexts.Values)
@@ -55,7 +56,7 @@ namespace GateHelper.LogValidator.Core
                         }
                         else
                         {
-                            DumpFailedCycle(state, ctx, ctx.LastMatchedLineNo, ctx.LastMatchedSourceFileName);
+                            DumpIncompleteCycle(state, ctx, ctx.LastMatchedLineNo, ctx.LastMatchedSourceFileName);
                         }
                     }
                 }
@@ -63,7 +64,7 @@ namespace GateHelper.LogValidator.Core
 
             foreach (var state in runStates)
             {
-                if (state.TotalCount == 0)
+                if (state.TotalCount == 0 && state.IncompleteCount == 0)
                 {
                     state.Master.Status = EvaluationResultStatus.Ready;
                     state.Master.Progress = "0 / 0";
@@ -71,13 +72,23 @@ namespace GateHelper.LogValidator.Core
                         ? "Scenario has no steps."
                         : "No matching cycle found in log.";
                 }
+                else if (state.TotalCount == 0 && state.IncompleteCount > 0)
+                {
+                    state.Master.Status = EvaluationResultStatus.Ready;
+                    state.Master.Progress = $"0 / 0 ({state.IncompleteCount} INCOMPLETE)";
+                    state.Master.Message = $"0 completed cycle(s), {state.IncompleteCount} cut off at EOF.";
+                }
                 else
                 {
                     state.Master.Status = (state.SuccessCount == state.TotalCount)
                         ? EvaluationResultStatus.SUCCESS
                         : EvaluationResultStatus.FAILED;
-                    state.Master.Progress = $"{state.SuccessCount} / {state.TotalCount} PASSED";
-                    state.Master.Message = $"Total {state.TotalCount} cycle(s) detected in log.";
+                    state.Master.Progress = state.IncompleteCount > 0
+                        ? $"{state.SuccessCount} / {state.TotalCount} PASSED (+{state.IncompleteCount} INCOMPLETE)"
+                        : $"{state.SuccessCount} / {state.TotalCount} PASSED";
+                    state.Master.Message = state.IncompleteCount > 0
+                        ? $"Total {state.TotalCount} cycle(s) completed, {state.IncompleteCount} cut off at EOF."
+                        : $"Total {state.TotalCount} cycle(s) detected in log.";
                 }
 
                 state.Master.CurrentStepIndex = 0;
@@ -578,6 +589,39 @@ namespace GateHelper.LogValidator.Core
             ctx.Reset();
         }
 
+        private static void DumpIncompleteCycle(EvaluatorRunState state, ScenarioBuildContext ctx, int endLineNo, string endSource)
+        {
+            state.IncompleteCount++;
+
+            string waitingTarget;
+            int completedSteps;
+            if (ctx.ActiveGroupId > 0 && ctx.PendingGroupStepIndices.Count > 0)
+            {
+                waitingTarget = string.Join(", ", ctx.PendingGroupStepIndices.Select(idx => state.Steps[idx].EventName));
+                int groupSize = ctx.ActiveGroupLastIndex - ctx.ActiveGroupStartIndex + 1;
+                completedSteps = Math.Max(0, ctx.ActiveGroupStartIndex + (groupSize - ctx.PendingGroupStepIndices.Count));
+            }
+            else
+            {
+                int safeIdx = Math.Min(ctx.CurrentStepIndex, state.StepCount - 1);
+                waitingTarget = $"Step {safeIdx + 1} ({state.Steps[safeIdx].EventName})";
+                completedSteps = ctx.CurrentStepIndex;
+            }
+
+            state.Master.StepReports.Add(new StepValidationReport
+            {
+                StepDisplayHeader = $"[EOF] Incomplete{FormatUnitTag(ctx.UnitKey)} (Line {ctx.CurrentCycleStartLine} ~ {endLineNo})",
+                StepStatus = ValidatorConstants.STATUS_INCOMPLETE,
+                StepProgress = $"{completedSteps} / {state.StepCount}",
+                StepMessage = $"[EOF BOUNDARY] Log ended while waiting for {waitingTarget}.",
+                StartLineNo = ctx.CurrentCycleStartLine,
+                StartSourceFileName = ctx.CurrentCycleStartSource,
+                MatchedLineNumbers = new List<(int, string)>(ctx.ActiveMatchedLines)
+            });
+
+            ctx.Reset();
+        }
+
         private static void DumpFailedCycle(EvaluatorRunState state, ScenarioBuildContext ctx, int endLineNo, string endSource)
         {
             state.TotalCount++;
@@ -663,6 +707,7 @@ namespace GateHelper.LogValidator.Core
             public Regex[] CompiledRegexes { get; }
             public int TotalCount { get; set; }
             public int SuccessCount { get; set; }
+            public int IncompleteCount { get; set; }
             public Dictionary<string, ScenarioBuildContext> UnitContexts { get; }
                 = new Dictionary<string, ScenarioBuildContext>(StringComparer.OrdinalIgnoreCase);
 

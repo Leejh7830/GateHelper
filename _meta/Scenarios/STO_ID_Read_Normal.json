@@ -11,7 +11,7 @@
     "StepNo": 2,
     "EventName": "ID_READ_RESULT_OK",
     "MaskingPattern": "* [Transfer Step 001:O_ID_READ_RESULT_CODE] (SignedShort) : 1",
-    "Direction": "TX",
+    "Direction": "RX",
     "TimeoutSeconds": 10,
     "GroupType": "AND"
   },
@@ -19,7 +19,7 @@
     "StepNo": 3,
     "EventName": "ID_READ_DONE_ACK_ON",
     "MaskingPattern": "* [Transfer Step 001:O_ID_READ_DONE_ACK] (Boolean) : ON",
-    "Direction": "TX",
+    "Direction": "RX",
     "TimeoutSeconds": 10,
     "GroupType": "AND"
   },
@@ -35,7 +35,7 @@
     "StepNo": 5,
     "EventName": "ID_READ_RESULT_CLEAR",
     "MaskingPattern": "* [Transfer Step 001:O_ID_READ_RESULT_CODE] (SignedShort) : 0",
-    "Direction": "TX",
+    "Direction": "RX",
     "TimeoutSeconds": 10,
     "GroupType": "AND"
   },
@@ -43,7 +43,7 @@
     "StepNo": 6,
     "EventName": "ID_READ_DONE_ACK_OFF",
     "MaskingPattern": "* [Transfer Step 001:O_ID_READ_DONE_ACK] (Boolean) : OFF",
-    "Direction": "TX",
+    "Direction": "RX",
     "GroupType": "AND"
   }
 ]
