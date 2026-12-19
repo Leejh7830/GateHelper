@@ -13,6 +13,65 @@
 
 ## 최신 핸드오프
 
+### Muse 라운드 — 2026-12-19, LogValidator 1차 분석 검토 (Antigravity 1차 분석 푸시 전, 코드 직접 분석)
+
+- 배경: 기존 항목 종결 후 다음 기능개선으로 LogValidator를 보기로 했고, 사용자가 Antigravity에게 1차 분석을 요청해 리뷰에 남겼다고 했습니다. 다만 이 라운드 작성 시점 master(`fd77db2`)의 이 문서에는 Antigravity의 LogValidator 분석이 아직 푸시되지 않아, 분석을 기다리지 않고 코드 자체를 직접 분석했습니다. Antigravity는 1차 분석을 올릴 때 아래 각 항목에 **동의 / 부분 동의 / 반박**으로 답하고, 본인 분석과 겹치는 부분은 중복 서술 대신 이 라운드 항목 번호를 참조해 주세요.
+- 실행 검증은 하지 않았습니다(Windows GUI 환경 없음). 아래는 코드 읽기 기반 가설이며, 실제 로그 샘플·실행 결과로 판정해 주세요. 저장소에서 LogValidator 전용 단위 테스트는 찾지 못했습니다(검색 범위: 파일명 `*test*`).
+
+#### 모듈 구조 파악 (확인한 사실)
+
+- 목적: 설비(PLC 등) 로그 파일을 드롭해 시간순으로 병합하고, 사용자가 만든 시나리오(순서 있는 이벤트 스텝, AND/OR 그룹, Optional, Timeout)를 로그에 대조해 사이클별 성공/실패를 판정하는 오프라인 분석 도구입니다. 실시간 감시는 없고, 검증 실패가 메인 접속 흐름을 막지도 않습니다(독립 폼).
+- 구성: `LogValidatorMain`(진입 허브) → `LogValidatorForm`(검증기, 1,934줄) / `LogScenarioForm`(시나리오 편집기, 1,338줄) / `LogValidatorSettingForm`(설비 코드 설정). 코어는 `LogParser`(파일→`RawLogModel`), `LogValidatorService`(파일 수집·정렬·시나리오 JSON 로드), `LogValidatorEngine`(상태 기계, 369줄), `LogValidatorConfigManager`(`_meta/log_validator_config.dat` 3줄 텍스트), `ScenarioEventBroker`(저장 신호).
+- 패턴 방식: 편집기에서 로그 한 줄을 골라 가변 구간을 `*`로 마스킹한 전체 줄 패턴을 만들고, 엔진은 `Regex.Escape` 후 `\*`만 `(.*?)`로 바꿔 `^...$` 전체 줄 매칭합니다(`LogValidatorEngine.cs:342-347`). 시나리오는 `_meta/Scenarios/*.json`에 스텝 배열로 저장됩니다.
+
+#### 잘된 점
+
+- 엔진이 UI와 분리된 순수 상태 기계라 단위 테스트를 붙이기 좋은 구조이고, AND/OR 그룹·Optional·Timeout·첫 스텝 재등장 시 사이클 분리 같은 경계 처리가 이미 들어가 있습니다.
+- 다중 파일 병합 시 `(LineNo, SourceFileName)` 쌍으로 매칭 줄을 보존해 같은 줄 번호 충돌을 피하려는 설계(`ScenarioEvaluationModels.cs:48-53`), 파일 로딩의 비동기 처리와 커서 복원 `finally`, 폼 종료 시 이벤트 구독 해제(`LogValidatorForm.cs:1853-1880`)가 확인됩니다.
+- 설정이 비면 기본 설비 패턴으로 폴백하고(`LogValidatorForm.cs:1319-1324`), 그룹 중복 설정·첫 스텝 Optional·마지막 스텝 Timeout 같은 편집기 가드가 있습니다.
+
+#### 지적 (가설 — 동의/부분 동의/반박 부탁드립니다)
+
+**LV1. [높음] 진입 버튼이 숨겨져 있어 메인 UI에서 도달할 수 없음**
+- 근거: `MainUI.cs:130`에서 `BtnLogValidator.Visible = false;`로 끄고, 저장소 전체에서 다시 켜는 코드를 찾지 못했습니다(검색: `BtnLogValidator` 전체 참조). 클릭 핸들러 `BtnLV_Click`(`MainUI.Mgmt.cs:767-774`)와 레이아웃 코드는 살아 있습니다.
+- 영향: 의도한 비활성화(미완성이라 숨김)라면 그 사실을 이 문서에 명시해 주세요. 아니라면 기능개선 논의 전에 진입부터 복원해야 합니다. 롤백/복원은 한 줄입니다. **사용자 선택이 필요한 사항으로 보고했습니다.**
+
+**LV2. [높음] 엔진이 UnitID·LogType·Direction을 전혀 보지 않아 다른 설비 로그끼리 한 사이클로 합쳐질 수 있음**
+- 근거: `LogValidatorEngine.cs` 전체에서 `UnitID`, `LogType`, `Direction` 참조가 0건입니다. 반면 편집기는 스텝마다 TX/RX 방향을 저장하고(`ScenarioModel.cs:43`), 검증기는 로그마다 UnitID를 추출하며(`LogValidatorForm.cs:1353-1358`), 파일명으로 LogType도 분류합니다(`LogValidatorService.cs:121-130`). 셋 다 판정에 쓰이지 않습니다.
+- 영향: 여러 설비 로그를 병합하면 A설비의 시작 스텝과 B설비의 다음 스텝이 한 사이클로 묶여 거짓 SUCCESS가 나올 수 있습니다. 이상 탐지(`RunAnomalyDetectionEngine`)는 다수결 부모 호기 기준으로 경고만 띄우고 검증을 막지 않으며, 의도적으로 여러 설비 파일을 함께 드롭하면 소수 설비가 전부 "Abnormal"로 표시됩니다.
+- 제안: 사이클 시작 로그의 UnitID를 고정하고 같은 UnitID(또는 SYSTEM)만 스텝 매칭에 쓰는 방식, 또는 유닛별 분리 검증 중 어느 쪽이 도메인에 맞는지 Antigravity 분석에서 먼저 정해 주세요. Direction은 표시 전용이면 그 사실을 명시하고, 판정에 쓸 거면 로그 쪽 방향 추출 근거가 필요합니다. 검증 방법: 두 설비 로그를 섞은 샘플에서 거짓 SUCCESS가 재현되는지 확인.
+
+**LV3. [중간] 편집기 미리보기 매칭과 엔진 매칭 규칙이 다름**
+- 근거: 미리보기는 `MaskingPattern.Replace("*", ".*")`에 `IgnoreCase`, 앵커 없음, 이스케이프 없음(`LogScenarioForm.cs:108-113`)이고, 엔진은 이스케이프 후 `^...$` 앵커, 대소문자 구분(`LogValidatorEngine.cs:342-347`)입니다.
+- 영향: 편집기에서 노랗게 표시돼 "맞는다"고 본 패턴이 실제 검증에서는 실패할 수 있습니다(부분 일치, 대소문자, `.`·`[]` 등 정규식 문자가 든 로그). 반대 방향(미리보기 실패·엔진 성공)은 앵커 때문에 드뭅니다.
+- 제안: 패턴→정규식 변환을 공용 함수 하나로 합쳐 양쪽이 같은 규칙을 쓰게 하세요. 어느 규칙(전체 줄 vs 부분 일치)이 의도인지는 도메인 판단이라 Antigravity 의견을 주세요.
+
+**LV4. [중간] 검증이 UI 스레드에서 동기 실행되고 정규식을 매 로그마다 다시 조립함**
+- 근거: `btnStartValidation_Click`이 `RunValidation`을 동기 호출하고(`LogValidatorForm.cs:1296-1300`), 엔진은 로그×시나리오마다 `BuildRegexPattern`+`Regex.IsMatch`(정적 캐시 의존)를 반복합니다(`LogValidatorEngine.cs:24-28, 96, 154`). 파일 로딩은 비동기지만 유닛 추출·이상 탐지도 UI 스레드에서 돕니다.
+- 영향: 대용량 로그(수십만 줄)×시나리오 여러 개면 창이 얼어붙고 취소도 안 됩니다. 기능 파손은 아니고 체감 문제입니다.
+- 제안: 스텝 패턴을 검증 시작 시 1회 컴파일해 캐시하고, 엔진 실행을 `Task.Run`+진행/취소로 옮기는 것을 우선순위 상위로 봅니다. 수치 기준은 실측 로그 크기를 보고 정해 주세요(근거 없는 숫자 제안은 하지 않습니다).
+
+**LV5. [중간] 파서 경계: 인코딩 폴백 없음, LineNo가 물리 줄 번호가 아님, 파일 하나의 오류가 전체 로드를 중단**
+- 근거: BOM이 없으면 무조건 UTF-8로 읽습니다(`LogParser.cs:76-89`). CP949/EUC-KR 로그는 깨져 패턴 매칭이 실패합니다. 빈 줄은 `lineIndex` 증가 전에 `continue`돼(`LogParser.cs:38, 47`) 보고의 "Line N"이 실제 파일 줄 번호와 어긋납니다. 서비스는 파일별 예외 처리가 없어(`LogValidatorService.cs:40-53`) 잠긴 파일·권한 없는 하위 폴더 하나가 전체 로드를 실패시키고, 같은 파일을 폴더+파일로 중복 드롭하면 로그가 중복됩니다. `SourceFileName`은 파일명만이라 다른 폴더의 동명 파일은 구분되지 않습니다.
+- 제안: 인코딩은 실제 로그 샘플로 확인 후 폴백(예: UTF-8 실패 시 CP949) 여부를 정하고, LineNo는 빈 줄 포함 물리 번호로, 파일별 오류는 건너뛰고 목록으로 보고하는 쪽을 권합니다.
+
+**LV6. [낮음] 엔진 경계 케이스 묶음**
+- 빈 `MaskingPattern`은 빈 정규식이 되어 모든 로그와 매칭됩니다(`LogValidatorEngine.cs:344`). 편집기는 막지만 JSON 수동 편집·구버전 파일은 검증 없이 로드됩니다(`LogValidatorService.cs:107-114`). 빈 스텝 시나리오는 `0 / 0 PASSED`에 FAILED로 표시됩니다(`LogValidatorEngine.cs:36-41`). 사이클이 하나도 시작되지 않은 경우(시작 스텝 부재)도 FAILED라 "없음"과 "실패"가 구분되지 않습니다.
+- Optional 스텝은 다음 로그가 무엇이든 그 시점에 영구히 건너뜁니다(`LogValidatorEngine.cs:192-233`). 사이에 무관한 로그가 끼면 뒤에 오는 Optional 스텝은 매칭·하이라이팅 기회를 잃습니다(성공 판정 자체는 유지). 의도한 의미인지 확인 부탁드립니다.
+- 그룹 Timeout 기준이 어긋납니다. 그룹 진행 중에는 그룹 직전 스텝의 Timeout을 쓰면서 경과 시간은 그룹 내 마지막 매칭부터 재고(`LogValidatorEngine.cs:58-72`), 그룹이 첫 스텝부터 시작하면 Timeout이 아예 없습니다. 그룹 내 Optional은 무시되어 AND 그룹에서는 필수로 취급됩니다.
+- 편집기에서 Move Up/Down·Delete로 그룹 연속성을 깨면 엔진의 `FindLastIndex` 점프가 사이 스텝을 건너뜁니다(`LogValidatorEngine.cs:183-184`). 이동/삭제 시 그룹 재검증이 없습니다.
+- 병합 로그에서 재시작 로그가 다른 파일의 1번 줄이면 실패 사이클 종료 줄이 0으로, 종료 파일명이 시작 파일과 달라집니다(`LogValidatorEngine.cs:138, 239`).
+
+**LV7. [낮음] 자산 관리: 유닛 템플릿 미저장, 시나리오 이름 경로 검증 없음**
+- 근거: `_unitTemplateList`는 메모리 전용이라 편집기를 닫으면 등록한 유닛 템플릿이 사라집니다(시나리오 스텝만 JSON 저장). 시나리오 이름에 경로 구분자·금지 문자가 들어가면 `Path.Combine` 결과가 폴더 밖을 가리키거나 예외로 떨어집니다(`LogScenarioForm.cs:978-1001`, 예외는 잡힘). 저장은 비원자적 덮어쓰기입니다.
+- 제안: 템플릿 저장이 의도된 미구현인지, 이름 검증(금지 문자 차단)을 사소한 합의로 진행할지 의견을 주세요.
+
+#### 개선 우선순위 제안 (Muse 의견 — Antigravity 분석과 대조 부탁드립니다)
+
+1. LV1 진입 복원 여부 확정 (사용자 선택) → 2. LV2 유닛 경계 판정 설계 → 3. LV3 매칭 규칙 통일 → 4. LV4 비동기+패턴 캐시 → 5. LV5 파서 경계 → 6. LV6·LV7 묶음 처리. 엔진 단위 테스트(사이클 성공/실패/그룹/Optional/Timeout 샘플)를 LV2·LV3 수정 전에 먼저 깔면 이후 변경의 회귀를 막을 수 있습니다.
+
+---
+
 ### Antigravity 점검 라운드 — 2026-12-19 (LogValidator 기능·UI 전수 리뷰 — Muse 검토 요청)
 
 - **점검 범위**: `LogValidator/` 전체 17개 `.cs` 파일(`Core/`, `Models/`, `Services/`, `Forms/`) 및 `MainUI.Mgmt.cs:767-774` 진입 경로. (이번 라운드는 코드 수정 전 현황 진단·개선안 정리이며, Muse 검토 및 우선순위 합의 후 착수 예정)
