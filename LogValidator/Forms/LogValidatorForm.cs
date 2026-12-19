@@ -1540,8 +1540,11 @@ namespace GateHelper.LogValidator
             {
                 try
                 {
+                    // [T2] 잘못된 정규식 타이핑 중간에 지연 컴파일 필터가 그리드에 장착되지 않도록 먼저 정규식 검증
+                    var compiledFilterRegex = new Regex(keyword, RegexOptions.IgnoreCase | RegexOptions.Compiled, TimeSpan.FromMilliseconds(200));
+
                     // [S1 / R3 원복] 전체 컬럼(Line/Time/Log Message/Source File) 검색 및 HighlightTextRenderer 일치를 위해
-                    // ObjectListView 공식 TextMatchFilter.Regex 조합 복원 (로컬 오프라인 툴에서 사용자 직접 입력 패턴에 ReDoS 방어보다 검색 범위 유지가 우선)
+                    // ObjectListView 공식 TextMatchFilter.Regex 조합 복원
                     var filter = TextMatchFilter.Regex(activeGrid, keyword);
                     activeGrid.ModelFilter = filter;
                     activeGrid.DefaultRenderer = new HighlightTextRenderer(filter);
@@ -1550,8 +1553,6 @@ namespace GateHelper.LogValidator
                     System.Drawing.Color textColor = brightness < 0.5f
                         ? System.Drawing.Color.White
                         : System.Drawing.Color.Black;
-
-                    var compiledFilterRegex = new Regex(keyword, RegexOptions.IgnoreCase | RegexOptions.Compiled, TimeSpan.FromMilliseconds(200));
 
                     activeGrid.RowFormatter = row =>
                     {
