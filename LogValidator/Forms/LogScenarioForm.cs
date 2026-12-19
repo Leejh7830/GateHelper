@@ -40,6 +40,8 @@ namespace GateHelper.LogValidator
         private ScenarioStepModel _selectedLadderStepForEdit;
         private string _currentScenarioDirectory; // [LV-4] 하위 폴더 시나리오 편집 시 원본 저장 경로 유지
         private string _savedSnapshot = string.Empty; // [UX-8(d)] 스냅샷 기반 미저장 변경 감지
+        private TextBox _txtRawLogFind; // [UX-8(a)] 원시 로그 최소 찾기 입력창
+        private int _rawFindIndex = -1;
 
         // 💡 [성능 최적화] 마스킹 패턴을 정규식으로 변환할 때마다 새로 생성하지 않고 캐싱하여 재사용
         private Dictionary<string, Regex> _previewRegexCache = new Dictionary<string, Regex>();
@@ -95,6 +97,106 @@ namespace GateHelper.LogValidator
             btnLoadScenario.Text = "↗ Load";
             btnSaveScenario.Text = "★ Save";
             btnClose.Text = "✕ Close";
+
+            // [UX-8(a)] 편집기 좌측 원시 로그 최소 찾기(Find) 바 추가
+            InitializeRawLogFindBar();
+        }
+
+        private void InitializeRawLogFindBar()
+        {
+            var pnlFind = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 30,
+                Padding = new Padding(4, 3, 4, 3)
+            };
+
+            var lblFind = new Label
+            {
+                Text = "Find:",
+                AutoSize = false,
+                Width = 36,
+                Dock = DockStyle.Left,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Font = new Font("Malgun Gothic", 8.5f, FontStyle.Bold)
+            };
+
+            _txtRawLogFind = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Font = new Font("Malgun Gothic", 9f)
+            };
+            _txtRawLogFind.TextChanged += (s, e) => _rawFindIndex = -1;
+            _txtRawLogFind.KeyDown += (s, ke) =>
+            {
+                if (ke.KeyCode == Keys.Enter)
+                {
+                    ke.Handled = true;
+                    ke.SuppressKeyPress = true;
+                    FindInRawLog(ke.Shift ? -1 : 1);
+                }
+            };
+
+            var btnPrev = new Button
+            {
+                Text = "◀",
+                Width = 28,
+                Dock = DockStyle.Right,
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                Font = new Font("Malgun Gothic", 8f, FontStyle.Bold)
+            };
+            btnPrev.FlatAppearance.BorderSize = 1;
+            btnPrev.Click += (s, e) => FindInRawLog(-1);
+
+            var btnNext = new Button
+            {
+                Text = "▶",
+                Width = 28,
+                Dock = DockStyle.Right,
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                Font = new Font("Malgun Gothic", 8f, FontStyle.Bold)
+            };
+            btnNext.FlatAppearance.BorderSize = 1;
+            btnNext.Click += (s, e) => FindInRawLog(1);
+
+            pnlFind.Controls.Add(_txtRawLogFind);
+            pnlFind.Controls.Add(lblFind);
+            pnlFind.Controls.Add(btnPrev);
+            pnlFind.Controls.Add(btnNext);
+
+            splitContainer1.Panel1.Controls.Add(pnlFind);
+            pnlFind.SendToBack();
+            olvScenarioRawLog.BringToFront();
+            pnlDropZone.BringToFront();
+        }
+
+        private void FindInRawLog(int direction)
+        {
+            if (_rawLogList == null || _rawLogList.Count == 0 || _txtRawLogFind == null) return;
+            string keyword = _txtRawLogFind.Text;
+            if (string.IsNullOrWhiteSpace(keyword)) return;
+
+            int count = _rawLogList.Count;
+            int start = _rawFindIndex < 0 ? (direction >= 0 ? 0 : count - 1) : _rawFindIndex + direction;
+
+            for (int step = 0; step < count; step++)
+            {
+                int idx = ((start + step * direction) % count + count) % count;
+                var log = _rawLogList[idx];
+                if (log?.LogMessage != null && log.LogMessage.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    _rawFindIndex = idx;
+                    olvScenarioRawLog.SelectedObject = log;
+                    int visibleRows = olvScenarioRawLog.Height / Math.Max(1, olvScenarioRawLog.RowHeightEffective);
+                    olvScenarioRawLog.TopItemIndex = Math.Max(0, idx - visibleRows / 2);
+                    olvScenarioRawLog.EnsureModelVisible(log);
+                    return;
+                }
+            }
+
+            ShowToast($"'{keyword}' 일치 항목이 없습니다.", 2000);
         }
 
         // 💡 [신규 UX 고도화 인터락] 검증기에서 우클릭 소환 시 파일 경로를 직접 물고 열리는 생성자
@@ -279,18 +381,22 @@ namespace GateHelper.LogValidator
             {
                 var step = e.Data.GetData(typeof(ScenarioStepModel)) as ScenarioStepModel;
                 if (step == null) return;
-
-                // 이름과 패턴을 패널에 로드
-                txtEventName.Text = step.EventName;
-                _originalLogBackup = step.MaskingPattern ?? "";
-                _selectedLadderStepForEdit = step;
-                _selectedTemplateForEdit = null;
-                RenderHighlightLog(rtbMaskedPreview, step.MaskingPattern ?? "");
+                LoadStepIntoBuilder(step);
             };
 
             olvScenarioLadder.DoubleClick += olvScenarioLadder_DoubleClick;
 
             InitializeScenarioLadderContextMenu();
+        }
+
+        private void LoadStepIntoBuilder(ScenarioStepModel step)
+        {
+            if (step == null) return;
+            txtEventName.Text = step.EventName;
+            _originalLogBackup = step.MaskingPattern ?? "";
+            _selectedLadderStepForEdit = step;
+            _selectedTemplateForEdit = null;
+            RenderHighlightLog(rtbMaskedPreview, step.MaskingPattern ?? "");
         }
 
         /// <summary>
@@ -347,6 +453,7 @@ namespace GateHelper.LogValidator
                 string logType = "PREVIEW"; // 시나리오 편집기에서는 로그 타입 검증이 무의미하므로 더미값 주입
 
                 _rawLogList = _logParser.ParseLogFile(filePath, logType, sourceFileName);
+                _rawFindIndex = -1;
 
                 pnlDropZone.Visible = false;
                 olvScenarioRawLog.Visible = true;
@@ -648,6 +755,14 @@ namespace GateHelper.LogValidator
                 return selected;
             };
 
+            // 0. [UX-8(b)] 스텝 수정 (Edit Step — 기존 드래그 편집 로직 재사용)
+            var menuEditStep = new ToolStripMenuItem("스텝 수정 (Edit Step)", null, (s, e) =>
+            {
+                var selected = olvScenarioLadder.SelectedObject as ScenarioStepModel;
+                if (selected == null) return;
+                LoadStepIntoBuilder(selected);
+            });
+
             // 1. AND 그룹 설정
             var menuGroupAnd = new ToolStripMenuItem("AND 그룹 설정", null, (s, e) =>
             {
@@ -885,6 +1000,7 @@ namespace GateHelper.LogValidator
                 bool isSingleSelection = (selectionCount == 1);
                 bool isConsecutive = (GetSelectedConsecutiveSteps() != null);
 
+                menuEditStep.Enabled = isSingleSelection;
                 menuGroupAnd.Enabled = isConsecutive;
                 menuGroupOr.Enabled = isConsecutive;
                 menuUnGroup.Enabled = hasSelection;
@@ -899,6 +1015,8 @@ namespace GateHelper.LogValidator
             };
 
             // 메뉴판 조합 생성
+            cms.Items.Add(menuEditStep);
+            cms.Items.Add(new ToolStripSeparator());
             cms.Items.Add(menuGroupAnd);
             cms.Items.Add(menuGroupOr);
             cms.Items.Add(menuUnGroup);

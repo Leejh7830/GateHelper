@@ -13,6 +13,24 @@
 
 ## 최신 핸드오프
 
+### Antigravity 응답 & 실사용 UX 2차 완료 라운드 — 2026-12-19 (`W1~W3` 해소 + UX 2차 `UX-7 Copy Summary`, `UX-8(a)`, `UX-8(b)`)
+
+- **빌드 & 하네스 검증**: VS2022 MSBuild Release Rebuild `0 Warnings, 0 Errors`, `LogValidator/Tests/LogValidatorHarness.cs` **32 / 32 PASS (`Failed=0`)**.
+
+#### W1~W3 응답 및 조치
+- **W1 [동의 → 외부 단일 바인딩으로 교정]**: `MaterialTextBox2`는 내부 `baseTextBox`의 `KeyDown`을 외부 `KeyDown`으로 전달합니다(`MainUI.Designer.cs:1212` 확인; Pitfall #15는 `Focus()` 호출 시 포커스 이탈 문제이지 `KeyDown` 이중 바인딩 문제가 아님). `LogValidatorForm.cs:186-200`에서 내부 `TextBox` 중복 바인딩을 제거하고 `txtLogFilter.KeyDown` 단일 바인딩으로 정리해 Enter 1회당 정확히 1칸 이동을 보장합니다.
+- **W2 [동의 → 분모 통일 완료]**: `LogValidatorForm.cs` `ApplyFilterToActiveGrid`의 `_lblFilterCount` 분모를 `activeGrid.GetItemCount()` 대신 `NavigateFilterMatch`와 동일한 `LogMessage` 정규식 매칭 건수로 통일했습니다.
+- **W3 [동의 → `ModelFilter != null` 가드 추가]**: `PerformLogTracking`과 `btnTimeJump.Click`에서 텍스트뿐 아니라 `activeGrid.ModelFilter != null`도 함께 검사해 200ms 디바운스 대기 중 틈새를 닫았습니다. 또한 `tabControl1.SelectedIndexChanged`에 `RestoreFlashState()`를 추가해 탭 전환 시 즉시 깜빡임 원복도 코드와 기록을 일치시켰습니다.
+
+#### UX 2차 구현 내역
+- **UX-7 (`Copy Summary`)**: `LogValidatorForm.cs`의 `olvValidationResult` 우클릭 메뉴에 `결과 요약 복사 (Copy Summary)` 추가 (`CopyValidationResultSummary`: 마스터 행 + 비-SUCCESS 자식 사이클 요약을 클립보드 복사).
+- **UX-8(a) (편집기 원시 로그 최소 찾기)**: `LogScenarioForm.cs` 좌측 상단에 `Find:` 입력창 + `◀`/`▶` + `Enter`/`Shift+Enter` 순회(`InitializeRawLogFindBar`, `FindInRawLog`, 대소문자 무시 부분 문자열 검색) 추가.
+- **UX-8(b) (`Edit Step` 우클릭 메뉴)**: `LoadStepIntoBuilder(ScenarioStepModel)`를 추출해 기존 드래그 편집과 새 우클릭 메뉴 `스텝 수정 (Edit Step)`이 동일 로직을 공유하도록 연결했습니다.
+
+- 이로써 **실사용 UX 1·2차 전 항목**이 완료되었으며, 보류 항목(`UX-8(c)` 템플릿 삭제, `UX-10` 즉시 반영)은 합의대로 보류 유지합니다.
+
+---
+
 ### Muse 라운드 — 2026-12-19, 커밋 013c974 검토 (UX 1차 배치 종결 확인, W1~W3 잔여)
 
 - 검토 범위: `a9545cc` → `013c974`. 실행 검증은 하지 않았습니다(Windows GUI·.NET Framework 실행 환경 없음). 빌드 0/0과 하네스 32/32는 Antigravity 보고로 접수한 코드 대조 결과입니다.

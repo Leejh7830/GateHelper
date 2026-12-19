@@ -182,8 +182,8 @@ namespace GateHelper.LogValidator
             tabControl1.BringToFront();
             layoutFilterBar();
 
-            // [UX-1 / Pitfall #15] MaterialTextBox2 내부 TextBox 자식에 Enter/Shift+Enter 바인딩
-            KeyEventHandler filterKeyDown = (s, ke) =>
+            // [UX-1 / W1] MaterialTextBox2.KeyDown이 내부 TextBox 키 이벤트를 전달하므로 외부 단일 바인딩으로 이중 발화 방지
+            txtLogFilter.KeyDown += (s, ke) =>
             {
                 if (ke.KeyCode == Keys.Enter)
                 {
@@ -197,9 +197,6 @@ namespace GateHelper.LogValidator
                     NavigateFilterMatch(ke.Shift ? -1 : 1);
                 }
             };
-            txtLogFilter.KeyDown += filterKeyDown;
-            var innerFilterTb = txtLogFilter.Controls.OfType<TextBox>().FirstOrDefault();
-            if (innerFilterTb != null) innerFilterTb.KeyDown += filterKeyDown;
 
             // 2) 빈 로그 그리드 드래그 안내 문구
             olvValidatorRawLog.EmptyListMsg = "여기에 로그 파일(.log, .txt) 또는 폴더를 드래그 앤 드롭하세요.";
@@ -308,9 +305,9 @@ namespace GateHelper.LogValidator
                     return;
                 }
 
-                // [V1] 필터 적용 중이면 activeGrid.IndexOf로 가시 인덱스를 확인하고, 필터에 가려졌으면 필터 해제 후 점프
+                // [V1 / W3] 필터 적용 중(디바운스 대기 중 포함)이면 activeGrid.IndexOf로 가시 인덱스를 확인하고, 가려졌으면 필터 해제 후 점프
                 int idx = activeGrid.IndexOf(closest);
-                if (idx < 0 && !string.IsNullOrWhiteSpace(txtLogFilter.Text))
+                if (idx < 0 && (!string.IsNullOrWhiteSpace(txtLogFilter.Text) || activeGrid.ModelFilter != null))
                 {
                     ClearFilterSilently();
                     idx = activeGrid.IndexOf(closest);
@@ -597,6 +594,8 @@ namespace GateHelper.LogValidator
             var resultCms = new ContextMenuStrip();
             resultCms.Items.Add(new ToolStripMenuItem("모두 펼치기 (Expand All)", null, (s, e) => olvValidationResult.ExpandAll()));
             resultCms.Items.Add(new ToolStripMenuItem("모두 접기 (Collapse All)", null, (s, e) => olvValidationResult.CollapseAll()));
+            resultCms.Items.Add(new ToolStripSeparator());
+            resultCms.Items.Add(new ToolStripMenuItem("결과 요약 복사 (Copy Summary)", null, (s, e) => CopyValidationResultSummary()));
             olvValidationResult.ContextMenuStrip = resultCms;
 
             // 💡 FormatCell에서 재사용할 Bold 폰트를 여기서 1회만 생성
@@ -753,14 +752,37 @@ namespace GateHelper.LogValidator
             return _validatorRawLogList;
         }
 
+        private void CopyValidationResultSummary()
+        {
+            var roots = olvValidationResult.Roots?.Cast<ScenarioEvaluator>().ToList();
+            if (roots == null || roots.Count == 0) return;
+
+            var sb = new StringBuilder();
+            foreach (var ev in roots)
+            {
+                sb.AppendLine($"{ev.ScenarioName}\t{ev.Status}\t{ev.Progress}\t{ev.Message}");
+                foreach (var rep in ev.StepReports)
+                {
+                    if (rep.StepStatus != ValidatorConstants.STATUS_SUCCESS)
+                    {
+                        sb.AppendLine($"  - {rep.StepDisplayHeader}\t{rep.StepStatus}\t{rep.StepProgress}\t{rep.StepMessage}");
+                    }
+                }
+            }
+
+            Clipboard.SetText(sb.ToString());
+            ShowToast("✓ 검증 결과 요약이 클립보드에 복사되었습니다.", 2000);
+        }
+
         private void PerformLogTracking(StepValidationReport childReport)
         {
             if (childReport == null || childReport.StartLineNo <= 0) return;
 
             RestoreFlashState();
 
-            // [UX-2] 필터가 켜져 있으면 인덱스 불일치 및 사이클 줄 숨김을 방지하기 위해 동기적으로 필터 해제
-            if (!string.IsNullOrWhiteSpace(txtLogFilter.Text))
+            // [UX-2 / W3] 필터가 켜져 있거나 디바운스 대기 중 ModelFilter가 살아 있으면 동기적으로 해제
+            var currentGrid = GetActiveGrid();
+            if (!string.IsNullOrWhiteSpace(txtLogFilter.Text) || (currentGrid != null && currentGrid.ModelFilter != null))
             {
                 ClearFilterSilently();
                 ShowToast("필터가 해제되고 해당 사이클로 이동했습니다.", 2000);
@@ -1653,9 +1675,10 @@ namespace GateHelper.LogValidator
                 _filterDebounceTimer.Start();
             };
 
-            // 💡 탭 전환 시 이전 탭 그리드 필터 초기화 후 새 탭에 재적용
+            // 💡 탭 전환 시 이전 탭 그리드 필터 초기화 및 깜빡임 원복 후 새 탭에 재적용
             tabControl1.SelectedIndexChanged += (s, e) =>
             {
+                RestoreFlashState();
                 _filterMatchIndex = -1; // 탭 전환 시 순회 초기화
                 foreach (TabPage tp in tabControl1.TabPages)
                 {
@@ -1828,8 +1851,21 @@ namespace GateHelper.LogValidator
                     activeGrid.BuildList(true);
                     if (_lblFilterCount != null)
                     {
-                        int count = activeGrid.GetItemCount();
-                        _lblFilterCount.Text = count > 0 ? $"0 / {count}" : "0 / 0";
+                        // [W2] 순회 대상(NavigateFilterMatch)과 동일한 LogMessage 매칭 수로 분모 통일
+                        int msgMatchCount = 0;
+                        foreach (var obj in activeGrid.FilteredObjects)
+                        {
+                            if (obj is RawLogModel log && log.LogMessage != null)
+                            {
+                                try
+                                {
+                                    if (compiledFilterRegex.IsMatch(log.LogMessage))
+                                        msgMatchCount++;
+                                }
+                                catch (RegexMatchTimeoutException) { }
+                            }
+                        }
+                        _lblFilterCount.Text = msgMatchCount > 0 ? $"0 / {msgMatchCount}" : "0 / 0";
                     }
                 }
                 catch (Exception)
