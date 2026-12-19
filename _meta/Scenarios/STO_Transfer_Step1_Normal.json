@@ -1,0 +1,65 @@
+[
+  {
+    "StepNo": 1,
+    "EventName": "TRANSFER_STEP1_1",
+    "MaskingPattern": "* [Transfer:I_TRANSFER_STEP1] (SignedShort) : 1",
+    "Direction": "TX",
+    "TimeoutSeconds": 60,
+    "GroupType": "AND"
+  },
+  {
+    "StepNo": 2,
+    "EventName": "TRANSFER_STEP1_2",
+    "MaskingPattern": "* [Transfer:I_TRANSFER_STEP1] (SignedShort) : 2",
+    "Direction": "TX",
+    "TimeoutSeconds": 60,
+    "GroupType": "AND"
+  },
+  {
+    "StepNo": 3,
+    "EventName": "TRANSFER_STEP1_3",
+    "MaskingPattern": "* [Transfer:I_TRANSFER_STEP1] (SignedShort) : 3",
+    "Direction": "TX",
+    "TimeoutSeconds": 60,
+    "GroupType": "AND"
+  },
+  {
+    "StepNo": 4,
+    "EventName": "TRANSFER_STEP1_4",
+    "MaskingPattern": "* [Transfer:I_TRANSFER_STEP1] (SignedShort) : 4",
+    "Direction": "TX",
+    "TimeoutSeconds": 60,
+    "GroupType": "AND"
+  },
+  {
+    "StepNo": 5,
+    "EventName": "TRANSFER_STEP1_5",
+    "MaskingPattern": "* [Transfer:I_TRANSFER_STEP1] (SignedShort) : 5",
+    "Direction": "TX",
+    "TimeoutSeconds": 60,
+    "GroupType": "AND"
+  },
+  {
+    "StepNo": 6,
+    "EventName": "TRANSFER_STEP1_6",
+    "MaskingPattern": "* [Transfer:I_TRANSFER_STEP1] (SignedShort) : 6",
+    "Direction": "TX",
+    "TimeoutSeconds": 60,
+    "GroupType": "AND"
+  },
+  {
+    "StepNo": 7,
+    "EventName": "TRANSFER_STEP1_8",
+    "MaskingPattern": "* [Transfer:I_TRANSFER_STEP1] (SignedShort) : 8",
+    "Direction": "TX",
+    "TimeoutSeconds": 60,
+    "GroupType": "AND"
+  },
+  {
+    "StepNo": 8,
+    "EventName": "TRANSFER_STEP1_0",
+    "MaskingPattern": "* [Transfer:I_TRANSFER_STEP1] (SignedShort) : 0",
+    "Direction": "TX",
+    "GroupType": "AND"
+  }
+]

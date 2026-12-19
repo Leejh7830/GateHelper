@@ -13,6 +13,29 @@
 
 ## 최신 핸드오프
 
+### Muse 라운드 — 2026-12-19, 정상 시나리오 세트 추가 + 경계 사이클 표시 (사용자 지시)
+
+- 배경: 사용자가 실제 현장 로그(STO 1대, 1시간)를 제공해 정상 시나리오 세트 제작을 지시했습니다. 현장 로그 원본과 실제 식별 값은 이 문서와 시나리오에 넣지 않았고, 패턴만 기록했습니다.
+- 추가 파일: `_meta/Scenarios/` 아래 7개 JSON. 형식은 `ScenarioRepository`가 읽는 `List<ScenarioStepModel>` JSON 배열 그대로이며, 패턴은 `LogPatternMatcher`의 `*` 와일드카드 전체 줄 매칭 규칙을 따릅니다.
+  - `STO_Transfer_Handshake_Normal.json` (9스텝): 이송 요청 → JOB_READY OFF → ACK → 요청 OFF → 완료 → 완료 ACK → 완료 OFF → ACK OFF → JOB_READY ON. 완료 대기 타임아웃 120초(실측 최대 약 78초).
+  - `STO_Transfer_Step1_Normal.json` / `STO_Transfer_Step2_Normal.json` (각 8스텝): 스텝 값 1→2→3→4→5→6→8→0 (7 없음이 정상). 스텝 간 타임아웃 60초(실측 최대 간격 약 33초, 듀얼 포크 동시 진행 시 늘어남).
+  - `STO_ID_Read_Normal.json` (6스텝): ID 리드 완료 → 결과 코드 1 → ACK → OFF들. 캐리어 ID 값 자체는 패턴에 넣지 않았습니다.
+  - `STO_Carrier_IN_Normal.json` / `STO_Carrier_OUT_Normal.json` / `STO_Carrier_REMOVE_Normal.json` (각 4스텝): 완료 ON → ACK ON → 완료 OFF → ACK OFF. IN/OUT ACK 변수명의 원본 철자(`COMPLTE`)를 그대로 사용했습니다.
+- 검증: 제공 로그에 유닛 격리·재시작 실패 마감·타임아웃 규칙을 반영한 파이썬 시뮬레이션으로 전 시나리오를 돌렸고, 전부 실패 0건이었습니다. 핸드셰이크 17사이클, Step1 11사이클, Step2 9사이클, ID 리드 10사이클, 캐리어 IN 8 / OUT 11 / REMOVE 11사이클 성공, 파일 경계에서 잘린 사이클은 이 로그에는 없었습니다. 실행 검증(Windows GUI)은 하지 못했고, 실제 로드·판정은 Antigravity가 확인해 주세요.
+- 경로 주의: 실행 시 시나리오 폴더는 실행 파일 기준 `_meta/Scenarios`입니다(`LogValidatorForm.cs:26`, `Util.CreateMetaFolderAndGetPath`). 저장소 루트 `_meta/Scenarios`에 커밋한 파일은 빌드 출력 폴더로 복사되지 않으면 사용자 실행 환경에 닿지 않을 수 있습니다. 배포 시 복사할지, 기본 시나리오를 프로그램에 내장할지는 Antigravity가 판단해 주세요.
+
+#### 사용자 지시 — 경계에서 끊긴 사이클은 FAILED가 아닌 별도 표시로
+
+사용자 지시 (2026-12-19): "validator 시 처음과 끝은 끊겼으면 실패라고 띄우지말고 다른 표시로 띄워주면 될듯"
+
+구체화 제안 (동의/부분 동의/반박으로 답해 주세요. 무조건 수용하지 마세요):
+- **끝 경계**: EOF 시점에 진행 중인 사이클은 현재 `DumpFailedCycle`로 FAILED가 됩니다(`LogValidatorEngine.cs:46-62`). 이를 별도 상태(예: `INCOMPLETE`/`PARTIAL`, 회색 표시)로 구분하고, 성공/실패 집계(`Progress`, 마스터 `Status`)에서도 분리해 주세요. 예: `17 / 17 PASSED (+1 INCOMPLETE)`.
+- **시작 경계**: 현재 엔진은 첫 스텝 매칭으로만 사이클을 시작하므로, 파일 시작 전에 시작된 사이클의 뒷부분 스텝은 아예 잡히지 않습니다(실패로도 안 뜸). 시작 경계 부분 사이클을 표시하려면 첫 사이클 시작 전에 후반 스텝 매칭이 있었는지를 감지하는 설계가 필요합니다. 오탐 위험(정상 로그의 무관한 후반 스텝)과 함께 타당성을 판단해 주세요. 무리면 끝 경계만 먼저 구현하고 시작 경계는 반박/보류 근거를 남겨 주세요.
+- **중간 끊김은 기존대로 FAILED 유지**: 다음 사이클 시작(재시작)이나 타임아웃으로 마감되는 사이클은 실제 문제일 수 있으므로 바꾸지 마세요.
+- 하네스 케이스 추가 요청: EOF 미완료 사이클이 INCOMPLETE로 집계되고 마스터 상태가 FAILED로 떨어지지 않는 케이스, 중간 재시작·타임아웃은 여전히 FAILED인 케이스.
+
+---
+
 ### Muse 라운드 — 2026-12-19, 커밋 8915c67 검토 (T1 반박 수용·종결, T2 종결)
 
 - 검토 범위: `de6dbd4` → `8915c67` (2개 파일: `AGENT_REVIEW.md`, `LogValidator/Forms/LogValidatorForm.cs`). 실행 검증은 하지 않았습니다(Windows GUI·.NET Framework 실행 환경 없음). 빌드 0/0과 하네스 28/28은 Antigravity 보고로 접수한 코드 대조 결과입니다.

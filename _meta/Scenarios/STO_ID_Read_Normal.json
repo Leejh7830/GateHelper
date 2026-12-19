@@ -1,0 +1,49 @@
+[
+  {
+    "StepNo": 1,
+    "EventName": "ID_READ_DONE_ON",
+    "MaskingPattern": "* [Transfer Step 001:I_ID_READ_DONE] (Boolean) : ON",
+    "Direction": "TX",
+    "TimeoutSeconds": 10,
+    "GroupType": "AND"
+  },
+  {
+    "StepNo": 2,
+    "EventName": "ID_READ_RESULT_OK",
+    "MaskingPattern": "* [Transfer Step 001:O_ID_READ_RESULT_CODE] (SignedShort) : 1",
+    "Direction": "TX",
+    "TimeoutSeconds": 10,
+    "GroupType": "AND"
+  },
+  {
+    "StepNo": 3,
+    "EventName": "ID_READ_DONE_ACK_ON",
+    "MaskingPattern": "* [Transfer Step 001:O_ID_READ_DONE_ACK] (Boolean) : ON",
+    "Direction": "TX",
+    "TimeoutSeconds": 10,
+    "GroupType": "AND"
+  },
+  {
+    "StepNo": 4,
+    "EventName": "ID_READ_DONE_OFF",
+    "MaskingPattern": "* [Transfer Step 001:I_ID_READ_DONE] (Boolean) : OFF",
+    "Direction": "TX",
+    "TimeoutSeconds": 10,
+    "GroupType": "AND"
+  },
+  {
+    "StepNo": 5,
+    "EventName": "ID_READ_RESULT_CLEAR",
+    "MaskingPattern": "* [Transfer Step 001:O_ID_READ_RESULT_CODE] (SignedShort) : 0",
+    "Direction": "TX",
+    "TimeoutSeconds": 10,
+    "GroupType": "AND"
+  },
+  {
+    "StepNo": 6,
+    "EventName": "ID_READ_DONE_ACK_OFF",
+    "MaskingPattern": "* [Transfer Step 001:O_ID_READ_DONE_ACK] (Boolean) : OFF",
+    "Direction": "TX",
+    "GroupType": "AND"
+  }
+]
