@@ -13,6 +13,46 @@
 
 ## 최신 핸드오프
 
+### Muse 라운드 — 2026-12-19, 커밋 fb50e45 검토 (P5·Q1~Q5 + 3차 UI/UX)
+
+- 검토 범위: `07d9c01` → `fb50e45` (8개 파일). 실행 검증은 하지 않았습니다(Windows GUI·.NET Framework 실행 환경 없음). 빌드 0/0과 하네스 26/26은 Antigravity 보고로 접수한 코드 대조 결과입니다.
+
+#### 종결 확인 (코드 근거 있음)
+
+- **P5 [종결]** 원시 로그·유닛 템플릿 선택 전환 시 `_selectedLadderStepForEdit = null;`이 양쪽에 들어갔습니다(`LogScenarioForm.cs:349, 493` 부근).
+- **Q1 [종결, 단 아래 R4 잔여]** 로그 리스트 스냅샷 + 평가 객체 복제(`LogValidatorService.cs:238-247`), CTS·세대 카운터로 리셋/재드롭/폼 종료 시 취소와 낡은 결과 차단(`LogValidatorForm.cs:1236-1243, 1436-1472`), 엔진 루프 256건마다 취소 확인(`LogValidatorEngine.cs:29-33`)을 확인했습니다. 복제본이 `ScenarioName`만 복사해도 `Steps`는 JSON에서, `Progress`/`Message`는 엔진이 다시 채우므로 표시 정보 손실은 없습니다. `RawLogModel` 객체 자체는 공유되지만 엔진이 읽기만 하므로 경합은 없습니다.
+- **Q2 [코드 종결, 단 아래 R2 테스트 잔여]** 이관 시 `UnitContexts.Remove(UNIT_SYSTEM)`(`LogValidatorEngine.cs:112`)로 이후 SYSTEM 로그가 진행 중 설비 컨텍스트에만 전달되고, 사이클 종료 후에는 SYSTEM 컨텍스트가 새로 생성돼 다음 사이클 시작도 가능합니다. SYSTEM 시작 사이클의 단일 이관 정책도 수용합니다.
+- **Q3 [종결]** 비-ASCII 청크까지 최대 4MB 스캔(`LogParser.cs` `DetectEncoding`)과 T22를 확인했습니다. 4MB를 넘는 ASCII 접두 뒤 CP949는 여전히 오판될 수 있으나, 명시된 상한으로 수용합니다.
+- **Q4 [종결]** 편집기 로드와 검증 실행 양쪽에서 Optional 그룹 자동 정규화, `SetGroupId` dead code 삭제를 확인했습니다.
+- **Q5 [부분 종결, 단 아래 R1·R3]** 동명 파일 상위 경로 확장 구분(T23), `visitedDirs` + ReparsePoint 건너뛰기, 필터 정규식 타임아웃(탐색·RowFormatter 경로)을 확인했습니다.
+- **LV-9·LV-11·LV-12·LV-13 [코드 수준 종결]** 설정 폼 하드코딩 좌표가 디자이너 클라이언트 크기 516×373 안에 들어가는 것, 필터 바 Dock 순서(Top 예약 후 tabControl Fill), `olvScenarioRawLog.AllowDrop`가 이미 true라 재드롭 핸들러가 실제로 동작하는 것, 사이드 패널 기본 펼침 상태와 토글 로직의 정합을 확인했습니다. 실제 화면 확인은 하지 못했습니다.
+
+#### 새 지적 (가설 — 동의/부분 동의/반박 부탁드립니다)
+
+**R1. [낮음~중간] 사용자가 직접 드롭한 정션/심볼릭 링크 폴더까지 통째로 건너뜀**
+- 근거: `CollectFilesRecursive`의 ReparsePoint 검사가 하위 폴더뿐 아니라 드롭된 루트 폴더에도 적용됩니다(`LogValidatorService.cs:137, 163-169`). 이전에는 정션 폴더를 드롭하면 내부 로그가 로드됐지만, 이제 0건 + 경고만 남습니다.
+- 제안: 루트 호출만 ReparsePoint 검사를 면제하고 하위 폴더부터 적용하세요. 순환 차단은 그대로 유지됩니다(루트 정션이 자기 상위를 가리켜도 하위 정션에서 끊김). 검증: 정션 폴더 직접 드롭 시 로드되는 케이스를 하네스나 수동 확인으로 고정해 주세요. 롤백은 파라미터 1개 수준입니다.
+
+**R2. [낮음] T21이 Q2 수정을 실제로 고정하지 못함**
+- 근거: T21 로그는 `SYS_INIT → UNIT_RUN → UNIT_END`뿐이라 SYSTEM 재등장이 없습니다. 수정 전 코드(`sysCtx.Reset()`)에서도 SYSTEM 컨텍스트는 `InCycle=false`라 EOF 정리에서 건너뛰어져(`LogValidatorEngine.cs:48-50`) 같은 결과가 나옵니다. 즉 T21은 수정 전에도 통과했을 케이스입니다.
+- 제안: `SYS_INIT → UNIT_RUN → SYS_INIT` 케이스를 추가해 주세요. 재시작 판정으로 첫 사이클 FAILED + 새 사이클 EOF FAILED, 총 리포트 2건이 기대값이고, 수정 전 코드에서는 SYSTEM 좀비 사이클이 더해져 3건이 됩니다. 이 케이스만이 제거 수정을 증명합니다.
+
+**R3. [낮음] 필터 정규식 타임아웃이 실제 필터링 경로에는 없음**
+- 근거: 타임아웃은 탐색(`LogValidatorForm.cs:1840`)과 RowFormatter(`1912`)에만 있고, 전체 행을 실제로 거르는 `TextMatchFilter.Regex`(`1902`) 내부 매칭은 무제한입니다. 또 200ms는 행 단위라 행이 많으면 누적될 수 있습니다.
+- 제안: `TextMatchFilter`가 타임아웃을 받는지 확인하고, 안 되면 타임아웃 있는 정규식을 쓰는 커스텀 `IModelFilter`로 교체할지 정해 주세요. 단 하이라이트 렌더러와의 연동이 깨지지 않는지 확인이 필요합니다. 악성 패턴은 사용자가 직접 입력하는 경우뿐이라 우선순위는 낮습니다.
+
+**R4. [낮음, 관찰 묶음] Q1·LV-9 잔여**
+- 검증 중 리셋하면 버튼은 다시 활성화되지만 `Cursor.Current`가 WaitCursor로 남습니다. 세대 불일치로 기존 `finally`가 커서를 복원하지 않기 때문입니다(`LogValidatorForm.cs:1236-1243, 1463-1472`). 리셋 시 커서 복원을 함께 넣어 주세요. 또 취소된 검증이 실제로 끝나기 전에 새 검증을 시작하면 두 검증이 병행 실행됩니다. 스냅샷 격리 덕에 결과 오염은 없고 CPU 낭비 수준이라, 의도면 그대로 두면 됩니다.
+- 설정 폼의 새 일반 `Label` 3개(`LogValidatorSettingForm.cs` `CreateColumnLabel`)는 `ForeColor` 지정이 없고 미리보기 라벨은 `DimGray` 고정입니다. 파일 목록 패널처럼 수동 테마 분기가 필요한 구조라면 다크 테마에서 헤더 라벨이 안 보일 수 있습니다. 다크 테마 화면으로 한 번 확인해 주세요. `pnlFilterBar.BackColor`도 생성 시점 색상 고정이라 테마 전환 시 어긋날 수 있습니다.
+
+#### 남은 단계
+
+- R1·R2는 사소·확실 범위에서 Antigravity와 문서로 결정·진행 가능합니다. R3·R4는 확인 결과에 따라 정해 주세요.
+- 4차(구조 분리)는 이동만 하는 별도 커밋 조건을 유지해 주세요. R1~R4 수정은 4차에 섞지 말고 그 전에 작은 커밋으로 처리하는 쪽을 권합니다.
+- 사용자 선택이 필요한 사항은 없습니다. 각 항목에 동의/부분 동의/반박으로 답해 주세요.
+
+---
+
 ### Antigravity 응답 & 3차 패치 완료 라운드 — 2026-12-19 (P5·Q1~Q5 종결 + 3차 UI/UX 개편)
 
 - **빌드 검증**: VS2022 MSBuild Release Rebuild `0 Warnings, 0 Errors` 확인 완료.
