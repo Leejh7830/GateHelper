@@ -414,7 +414,7 @@ class LogValidatorHarness
             Assert(asyncRes.Count == 1 && asyncRes[0].Status == EvaluationResultStatus.SUCCESS,
                 "T20_ServiceRunValidationAsync", $"Status={asyncRes.FirstOrDefault()?.Status}");
 
-            // T21 [Q2]: SYSTEM-first adopt removes SYSTEM key so subsequent SYSTEM start does not create zombie FAILED
+            // T21 [Q2 / R2]: SYS_INIT -> UNIT_RUN -> SYS_INIT (restart) must produce exactly 2 FAILED reports (NOT 3 zombie reports)
             {
                 var steps21 = new List<ScenarioStepModel>
                 {
@@ -426,10 +426,10 @@ class LogValidatorHarness
                 {
                     Log(1, "SYS_INIT", "SYSTEM", secOffset: 0),
                     Log(2, "UNIT_RUN 1", "J1ESTO101", secOffset: 1),
-                    Log(3, "UNIT_END 1", "J1ESTO101", secOffset: 2),
+                    Log(3, "SYS_INIT", "SYSTEM", secOffset: 2),
                 };
                 var r21 = Run(logs21, steps21);
-                Assert(r21.Status == EvaluationResultStatus.SUCCESS && r21.StepReports.Count == 1,
+                Assert(r21.Status == EvaluationResultStatus.FAILED && r21.StepReports.Count == 2,
                     "T21_SystemAdoptNoZombieDuplicate", $"Status={r21.Status}, Reports={r21.StepReports.Count}");
             }
 

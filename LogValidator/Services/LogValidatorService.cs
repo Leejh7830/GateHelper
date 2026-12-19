@@ -134,7 +134,7 @@ namespace GateHelper.LogValidator.Services
 
                 if (Directory.Exists(path))
                 {
-                    CollectFilesRecursive(path, supportedExtensions, seenFullPaths, visitedDirs, result, warnings);
+                    CollectFilesRecursive(path, supportedExtensions, seenFullPaths, visitedDirs, result, warnings, isRoot: true);
                 }
                 else if (File.Exists(path) && supportedExtensions.Contains(Path.GetExtension(path)))
                 {
@@ -153,19 +153,23 @@ namespace GateHelper.LogValidator.Services
             HashSet<string> seenFullPaths,
             HashSet<string> visitedDirs,
             List<string> result,
-            List<string> warnings)
+            List<string> warnings,
+            bool isRoot = false)
         {
             try
             {
                 string fullDir = Path.GetFullPath(directory);
                 if (!visitedDirs.Add(fullDir)) return;
 
-                // [Q5] 심볼릭 링크/정션(ReparsePoint) 순환에 의한 무한 재귀 차단
-                var attr = File.GetAttributes(fullDir);
-                if ((attr & FileAttributes.ReparsePoint) != 0)
+                // [Q5 / R1] 사용자가 직접 드롭한 루트 정션/심볼릭 링크는 허용하고, 하위 폴더부터만 ReparsePoint 순환 차단
+                if (!isRoot)
                 {
-                    warnings.Add($"{directory}: 심볼릭 링크/정션 폴더는 순환 방지를 위해 건너뜁니다.");
-                    return;
+                    var attr = File.GetAttributes(fullDir);
+                    if ((attr & FileAttributes.ReparsePoint) != 0)
+                    {
+                        warnings.Add($"{directory}: 심볼릭 링크/정션 폴더는 순환 방지를 위해 건너뜁니다.");
+                        return;
+                    }
                 }
 
                 foreach (string file in Directory.GetFiles(fullDir))
@@ -178,7 +182,7 @@ namespace GateHelper.LogValidator.Services
 
                 foreach (string subDir in Directory.GetDirectories(fullDir))
                 {
-                    CollectFilesRecursive(subDir, supportedExtensions, seenFullPaths, visitedDirs, result, warnings);
+                    CollectFilesRecursive(subDir, supportedExtensions, seenFullPaths, visitedDirs, result, warnings, isRoot: false);
                 }
             }
             catch (Exception ex)

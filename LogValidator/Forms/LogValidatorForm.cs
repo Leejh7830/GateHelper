@@ -111,7 +111,7 @@ namespace GateHelper.LogValidator
                 Dock = DockStyle.Top,
                 Height = 52,
                 Padding = new Padding(4, 2, 4, 2),
-                BackColor = this.BackColor
+                BackColor = System.Drawing.Color.Transparent
             };
 
             txtLogFilter.Hint = "Regex Filter (Enter / ▶)";
@@ -1239,6 +1239,7 @@ namespace GateHelper.LogValidator
             _validationCts?.Dispose();
             _validationCts = null;
             _isValidating = false;
+            Cursor.Current = Cursors.Default;
             if (!this.IsDisposed && materialButton1 != null && !materialButton1.IsDisposed)
                 materialButton1.Enabled = true;
 
@@ -1899,17 +1900,22 @@ namespace GateHelper.LogValidator
             {
                 try
                 {
-                    var filter = TextMatchFilter.Regex(activeGrid, keyword);
-                    activeGrid.ModelFilter = filter;
-                    activeGrid.DefaultRenderer = new HighlightTextRenderer(filter);
+                    // [R3] 전체 행 필터링 경로에도 50ms 타임아웃 정규식(ModelFilter)을 적용해 악성 패턴 프리징 차단
+                    var compiledFilterRegex = new Regex(keyword, RegexOptions.IgnoreCase | RegexOptions.Compiled, TimeSpan.FromMilliseconds(50));
+                    var highlightFilter = TextMatchFilter.Regex(activeGrid, keyword);
+
+                    activeGrid.ModelFilter = new ModelFilter(model =>
+                    {
+                        if (!(model is RawLogModel log)) return false;
+                        try { return compiledFilterRegex.IsMatch(log.LogMessage ?? ""); }
+                        catch (RegexMatchTimeoutException) { return false; }
+                    });
+                    activeGrid.DefaultRenderer = new HighlightTextRenderer(highlightFilter);
 
                     float brightness = _highlightColor.GetBrightness();
                     System.Drawing.Color textColor = brightness < 0.5f
                         ? System.Drawing.Color.White
                         : System.Drawing.Color.Black;
-
-                    // 💡 [LV-8 / Q5] RowFormatter 바깥에서 1회만 컴파일 + 200ms 타임아웃 가드
-                    var compiledFilterRegex = new Regex(keyword, RegexOptions.IgnoreCase | RegexOptions.Compiled, TimeSpan.FromMilliseconds(200));
 
                     activeGrid.RowFormatter = row =>
                     {

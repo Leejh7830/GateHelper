@@ -39,9 +39,13 @@ namespace GateHelper.LogValidator
             const int boxY = 98;
             const int boxH = 148;
 
-            var lblFactory = CreateColumnLabel("Factory Prefix (공장)", startX, labelY, boxW);
-            var lblZone = CreateColumnLabel("Line Zone (구역)", startX + (boxW + gap), labelY, boxW);
-            var lblEquip = CreateColumnLabel("Equipment Type (설비)", startX + (boxW + gap) * 2, labelY, boxW);
+            bool isDark = _skinManager.Theme == MaterialSkinManager.Themes.DARK;
+            var headerFore = isDark ? Color.FromArgb(230, 235, 240) : Color.FromArgb(35, 35, 35);
+            var previewFore = isDark ? Color.FromArgb(170, 178, 188) : Color.DimGray;
+
+            var lblFactory = CreateColumnLabel("Factory Prefix (공장)", startX, labelY, boxW, headerFore);
+            var lblZone = CreateColumnLabel("Line Zone (구역)", startX + (boxW + gap), labelY, boxW, headerFore);
+            var lblEquip = CreateColumnLabel("Equipment Type (설비)", startX + (boxW + gap) * 2, labelY, boxW, headerFore);
             this.Controls.AddRange(new Control[] { lblFactory, lblZone, lblEquip });
 
             ConfigureBox(txtFactoryPrefixes, startX, boxY, boxW, boxH);
@@ -53,7 +57,7 @@ namespace GateHelper.LogValidator
                 Location = new Point(startX, boxY + boxH + 10),
                 Size = new Size(boxW * 3 + gap * 2, 42),
                 Font = new Font("Malgun Gothic", 8.5f),
-                ForeColor = Color.DimGray,
+                ForeColor = previewFore,
                 AutoEllipsis = true
             };
             this.Controls.Add(_lblPreview);
@@ -71,7 +75,7 @@ namespace GateHelper.LogValidator
             txtEquipmentTypes.TextChanged += (s, e) => UpdatePreview();
         }
 
-        private static Label CreateColumnLabel(string text, int x, int y, int width)
+        private static Label CreateColumnLabel(string text, int x, int y, int width, Color foreColor)
         {
             return new Label
             {
@@ -79,6 +83,7 @@ namespace GateHelper.LogValidator
                 Location = new Point(x, y),
                 Size = new Size(width, 20),
                 Font = new Font("Malgun Gothic", 9f, FontStyle.Bold),
+                ForeColor = foreColor,
                 AutoSize = false
             };
         }
