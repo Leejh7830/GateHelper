@@ -3,15 +3,20 @@ using System.Windows.Forms;
 using System.Collections.Generic;
 using GateHelper.LogValidator.Core;
 using GateHelper.LogValidator.Models;
+using MaterialSkin;
 using MaterialSkin.Controls;
 
 namespace GateHelper.LogValidator
 {
-    public partial class LogValidatorSettingForm : MaterialForm // 💡 만약 MaterialForm이면 MaterialForm으로 유지
+    public partial class LogValidatorSettingForm : MaterialForm
     {
+        private readonly MaterialSkinManager _skinManager = MaterialSkinManager.Instance;
+
         public LogValidatorSettingForm()
         {
             InitializeComponent();
+            _skinManager.AddFormToManage(this);
+            this.FormClosing += (s, e) => _skinManager?.RemoveFormToManage(this);
         }
 
         // 💡 [폼 로드 락인] 창이 열릴 때 현재 저장된 설정을 텍스트박스에 줄바꿈 상태로 바인딩

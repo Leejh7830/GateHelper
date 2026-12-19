@@ -620,6 +620,15 @@ namespace GateHelper.LogValidator
                     return;
                 }
 
+                // 💡 [P3] Optional 스텝은 그룹에 포함될 수 없음 (엔진 정책과 일관성 유지)
+                var optionalConflict = steps.FirstOrDefault(st => st.IsOptional);
+                if (optionalConflict != null)
+                {
+                    MessageBox.Show($"[Step {optionalConflict.StepNo}] '{optionalConflict.EventName}' 스텝은 Optional로 설정되어 있어 그룹으로 묶을 수 없습니다.\n먼저 Optional을 해제해 주세요.",
+                        "그룹 설정 제한", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
                 int newGroupId = _scenarioLadderList.Select(st => st.GroupId).DefaultIfEmpty(0).Max() + 1;
                 foreach (var step in steps) { step.GroupId = newGroupId; step.GroupType = "AND"; }
 
@@ -641,6 +650,15 @@ namespace GateHelper.LogValidator
                     var firstConflict = alreadyGrouped.First();
                     MessageBox.Show($"[Step {firstConflict.StepNo}] '{firstConflict.EventName}' 스텝은 이미 다른 그룹에 포함되어 있습니다.\n\n기존 그룹을 먼저 [그룹 해제]한 후 다시 시도해 주세요.",
                         "그룹 중복 설정 제한", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                // 💡 [P3] Optional 스텝은 그룹에 포함될 수 없음
+                var optionalConflict = steps.FirstOrDefault(st => st.IsOptional);
+                if (optionalConflict != null)
+                {
+                    MessageBox.Show($"[Step {optionalConflict.StepNo}] '{optionalConflict.EventName}' 스텝은 Optional로 설정되어 있어 그룹으로 묶을 수 없습니다.\n먼저 Optional을 해제해 주세요.",
+                        "그룹 설정 제한", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
 
@@ -727,6 +745,13 @@ namespace GateHelper.LogValidator
                 if (index == 0)
                 {
                     MessageBox.Show("The first step cannot be optional.\nIt is the cycle start point.", "Optional N/A", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                if (!selected.IsOptional && selected.GroupId > 0)
+                {
+                    MessageBox.Show($"[Step {selected.StepNo}] 스텝은 그룹({selected.GroupType} {selected.GroupId})에 포함되어 있어 Optional로 설정할 수 없습니다.\n먼저 [그룹 해제]를 진행해 주세요.",
+                        "Optional N/A", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
 
@@ -1183,7 +1208,13 @@ namespace GateHelper.LogValidator
                 if (loadedSteps != null)
                 {
                     _scenarioLadderList = loadedSteps;
-                    _currentScenarioDirectory = Path.GetDirectoryName(filePath);
+                    // [P4] _meta/Scenarios 하위 폴더에서 연 경우에만 원본 경로를 유지하고, 외부 파일은 기본 Scenarios 폴더에 저장
+                    string loadedDir = Path.GetDirectoryName(filePath);
+                    string scenariosRoot = Path.GetFullPath(GetScenarioDirectoryPath()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    string fullLoadedDir = string.IsNullOrEmpty(loadedDir) ? string.Empty : Path.GetFullPath(loadedDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    bool isInsideScenarios = fullLoadedDir.Equals(scenariosRoot, StringComparison.OrdinalIgnoreCase) ||
+                                             fullLoadedDir.StartsWith(scenariosRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+                    _currentScenarioDirectory = isInsideScenarios ? loadedDir : null;
                     _selectedLadderStepForEdit = null;
                     _previewRegexCache.Clear();
 
@@ -1209,15 +1240,25 @@ namespace GateHelper.LogValidator
         {
             try
             {
-                // 💡 토스트 관련 리소스 정리
+                // [LV-6] MaterialSkinManager 방어적 해제
+                _skinManager?.RemoveFormToManage(this);
+
+                // [LV-7] 토스트 및 슬라이드 애니메이션 타이머 일괄 정리
+                _sideAnimTimer?.Stop();
+                _sideAnimTimer?.Dispose();
+                _sideAnimTimer = null;
+
+                _toastWaitTimer?.Stop();
+                _toastWaitTimer?.Dispose();
+                _toastWaitTimer = null;
+
                 _toastFadeTimer?.Stop();
                 _toastFadeTimer?.Dispose();
-                _toastForm?.Dispose();
+                _toastFadeTimer = null;
 
-                // 💡 OLV 수동 Dispose() 제거 - LogValidatorForm과 동일한 이유
-                // 수동 Dispose() 호출이 WinForms 자동 정리와 타이밍 충돌 시
-                // ToolTipControl 폰트 핸들 참조 중 TrueType 예외 발생 가능
-                // ContextMenuStrip 해제만 남겨서 메모리 누수 방지는 유지
+                _toastForm?.Dispose();
+                _toastForm = null;
+
                 if (olvScenarioLadder != null)
                     olvScenarioLadder.ContextMenuStrip = null;
             }
@@ -1268,6 +1309,8 @@ namespace GateHelper.LogValidator
         // ─────────────────────────────────────────────
         private Form _toastForm;
         private System.Windows.Forms.Timer _toastFadeTimer;
+        private System.Windows.Forms.Timer _toastWaitTimer;
+        private System.Windows.Forms.Timer _sideAnimTimer;
 
         /// <summary>
         /// 페이드인 → 대기 → 페이드아웃 방식의 토스트 알림.
@@ -1280,7 +1323,12 @@ namespace GateHelper.LogValidator
             // 💡 이전 토스트가 떠 있으면 정리 후 새로 생성 (중복 방지)
             _toastFadeTimer?.Stop();
             _toastFadeTimer?.Dispose();
+            _toastFadeTimer = null;
+            _toastWaitTimer?.Stop();
+            _toastWaitTimer?.Dispose();
+            _toastWaitTimer = null;
             _toastForm?.Dispose();
+            _toastForm = null;
 
             var lbl = new Label
             {
@@ -1319,11 +1367,16 @@ namespace GateHelper.LogValidator
             // 💡 페이드인 (Opacity 0 → 1)
             FadeToast(targetOpacity: 1.0, onComplete: () =>
             {
-                var waitTimer = new System.Windows.Forms.Timer { Interval = durationMs };
-                waitTimer.Tick += (s, e) =>
+                if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed) return;
+                _toastWaitTimer?.Stop();
+                _toastWaitTimer?.Dispose();
+                _toastWaitTimer = new System.Windows.Forms.Timer { Interval = durationMs };
+                _toastWaitTimer.Tick += (s, e) =>
                 {
-                    waitTimer.Stop();
-                    waitTimer.Dispose();
+                    _toastWaitTimer?.Stop();
+                    _toastWaitTimer?.Dispose();
+                    _toastWaitTimer = null;
+                    if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed) return;
 
                     // 💡 페이드아웃 (Opacity 1 → 0) 후 폼 제거
                     FadeToast(targetOpacity: 0.0, onComplete: () =>
@@ -1332,7 +1385,7 @@ namespace GateHelper.LogValidator
                         _toastForm = null;
                     });
                 };
-                waitTimer.Start();
+                _toastWaitTimer.Start();
             });
         }
 
@@ -1341,18 +1394,21 @@ namespace GateHelper.LogValidator
         /// </summary>
         private void FadeToast(double targetOpacity, Action onComplete)
         {
-            if (_toastForm == null) { onComplete?.Invoke(); return; }
+            if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed) { onComplete?.Invoke(); return; }
 
             const double STEP = 0.08;
             const int INTERVAL = 20;
 
+            _toastFadeTimer?.Stop();
+            _toastFadeTimer?.Dispose();
             _toastFadeTimer = new System.Windows.Forms.Timer { Interval = INTERVAL };
             _toastFadeTimer.Tick += (s, e) =>
             {
-                if (_toastForm == null)
+                if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed)
                 {
-                    _toastFadeTimer.Stop();
-                    _toastFadeTimer.Dispose();
+                    _toastFadeTimer?.Stop();
+                    _toastFadeTimer?.Dispose();
+                    _toastFadeTimer = null;
                     return;
                 }
 
@@ -1367,6 +1423,7 @@ namespace GateHelper.LogValidator
                 {
                     _toastFadeTimer.Stop();
                     _toastFadeTimer.Dispose();
+                    _toastFadeTimer = null;
                     onComplete?.Invoke();
                 }
             };
@@ -1429,17 +1486,29 @@ namespace GateHelper.LogValidator
             const int STEP = 15;
             const int INTERVAL = 10;
 
-            var timer = new System.Windows.Forms.Timer { Interval = INTERVAL };
-            timer.Tick += (s, e) =>
+            _sideAnimTimer?.Stop();
+            _sideAnimTimer?.Dispose();
+            _sideAnimTimer = new System.Windows.Forms.Timer { Interval = INTERVAL };
+            _sideAnimTimer.Tick += (s, e) =>
             {
+                if (this.IsDisposed || pnlControlButtons.IsDisposed)
+                {
+                    _sideAnimTimer?.Stop();
+                    _sideAnimTimer?.Dispose();
+                    _sideAnimTimer = null;
+                    _isSideAnimating = false;
+                    return;
+                }
+
                 if (opening)
                 {
                     int next = pnlControlButtons.Width + STEP;
                     if (next >= SIDE_PANEL_WIDTH)
                     {
                         pnlControlButtons.Width = SIDE_PANEL_WIDTH;
-                        timer.Stop();
-                        timer.Dispose();
+                        _sideAnimTimer.Stop();
+                        _sideAnimTimer.Dispose();
+                        _sideAnimTimer = null;
                         _isSideAnimating = false;
                     }
                     else
@@ -1454,8 +1523,9 @@ namespace GateHelper.LogValidator
                     {
                         pnlControlButtons.Width = 0;
                         pnlControlButtons.Visible = false;
-                        timer.Stop();
-                        timer.Dispose();
+                        _sideAnimTimer.Stop();
+                        _sideAnimTimer.Dispose();
+                        _sideAnimTimer = null;
                         _isSideAnimating = false;
                     }
                     else
@@ -1464,7 +1534,7 @@ namespace GateHelper.LogValidator
                     }
                 }
             };
-            timer.Start();
+            _sideAnimTimer.Start();
         }
     }
 }

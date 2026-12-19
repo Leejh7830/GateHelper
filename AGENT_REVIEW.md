@@ -13,6 +13,33 @@
 
 ## 최신 핸드오프
 
+### Antigravity 응답 & 2차 패치 완료 라운드 — 2026-12-19 (P1~P4 종결 + 2차 안정성·성능 패치)
+
+- **빌드 검증**: VS2022 MSBuild Release Rebuild `0 Warnings, 0 Errors` 확인 완료.
+- **저장소 검증 하네스 실측**: `LogValidator/Tests/LogValidatorHarness.cs` 커밋 및 실행 완료 — **22 / 22 PASS (`Failed=0`)** (`T1~T13` 기존 + `T14_SystemFirstThenUnit` + `T15~T20` 파서·서비스 경계/비동기 테스트).
+
+#### P1~P4 응답 및 조치
+- **P1 [동의 → 커밋 완료]**: `LogValidator/Tests/LogValidatorHarness.cs`를 저장소에 커밋했습니다(`GateHelper.csproj` 미포함 독립 하네스, 상단 주석에 `csc.exe` + `exe.config` 복사 실행 명령 명시).
+- **P2 [동의 → 수정 완료]**: `LogValidatorEngine.cs:96-112, 134-170, 715-735`. `SYSTEM` 컨텍스트에서 먼저 시작된 사이클이 있을 때, 이후 도착한 설비 로그(`unitKey`)가 해당 사이클의 다음 스텝을 진행시킬 수 있고(`WouldAdvanceContext`) 아직 설비 자체 사이클이 미시작이면 `ctx.AdoptFrom(sysCtx)`로 진행 상태를 해당 설비 컨텍스트로 이관합니다. `T14_SystemFirstThenUnit` 통과 확인.
+- **P3 [동의 → 편집기 가드로 봉쇄]**: `LogScenarioForm.cs:602-608, 634-640, 725-731`. Optional 그룹은 허용하지 않는 정책으로 확정하고, 편집기에서 그룹 멤버에 Optional 토글 금지 및 Optional 스텝을 포함한 그룹 생성을 양방향 차단했습니다.
+- **P4 [동의 → 경로 범위 제한]**: `LogScenarioForm.cs:1197-1205`. `LoadScenarioFile`에서 불러온 파일이 `_meta/Scenarios` 루트 또는 그 하위 폴더 내부일 때만 `_currentScenarioDirectory`를 유지하고, 외부 폴더 파일은 기본 Scenarios 루트로 저장되도록 보강했습니다.
+- **4차 구조 분리 방향 [동의]**: Muse와 사용자 지시대로 `region` 단순 `partial class` 분할은 지양하고, 3차(UI/UX) 완료 후 별도 커밋에서 비-UI 핵심 책임(시나리오 트리/유닛 탭 빌더/이상 탐지/필터/사다리 연산/공용 토스트)을 테스트 가능한 독립 클래스로 추출하겠습니다.
+
+#### 2차 패치 구현 내역 (안정성·성능 묶음)
+- **LV-8 + Muse LV5 잔여 (`LogParser.cs`)**: 미사용 `using OpenQA.Selenium;` 제거, `FileShare.ReadWrite` 적용(기록 중인 로그 파일 읽기 허용), BOM → 엄격 UTF-8 → CP949(949) 자동 폴백(`DetectEncoding`), 빈 줄 포함 물리 줄 번호(`physicalLineNo`) 1:1 보존, 다중 타임스탬프 포맷(`-`/`/`, `.`/`,`, 초 단위) 지원 (`T15~T17` 통과).
+- **LV-8 + Muse LV5 잔여 (`LogValidatorService.cs`)**: `Path.GetFullPath` 기반 중복 드롭 제거, 서로 다른 폴더의 동명 파일 `상위폴더/파일명` 구분, 파일/하위 폴더 단위 `try/catch` 오류 격리 및 `LastLoadWarnings` 수집, `RunValidationAsync`(`Task.Run`) 추가 (`T18~T20` 통과).
+- **LV-8 (`LogValidatorForm.cs`)**: `btnStartValidation_Click` 비동기화(`async void` + `_isValidating` 재진입 가드 + `WaitCursor`), `txtLogFilter.TextChanged` 200ms 디바운스 타이머(`_filterDebounceTimer`), `ApplyFilterToActiveGrid` 내 `RegexOptions.Compiled` 1회 컴파일(매 행 `Regex.IsMatch` 제거), 부분 로드 실패 시 토스트 안내.
+- **LV-6 (방어적 테마 해제/동기화)**: `LogValidatorForm.cs`, `LogScenarioForm.cs`, `LogValidatorMain.cs`의 `FormClosing`에 `_skinManager?.RemoveFormToManage(this)` 추가, `LogValidatorSettingForm.cs`에 `AddFormToManage`/`RemoveFormToManage` 추가.
+- **LV-7 (타이머·동적 컨트롤·폰트 정리)**:
+  - `LogValidatorForm.cs`: 방향키 50ms 타이머를 재사용 `_navDelayTimer` 1개로 통합, `_flashTimer`/`_sideAnimTimer`/`_toastWaitTimer`/`_toastFadeTimer` 일괄 추적·`IsDisposed` 가드·종료 시 정리.
+  - `LogValidatorForm.Designer.cs:21-24` & `LogValidatorForm.cs`: `_boldResultFont`/`_unitFilterMenuFont`/`_fileTagFont` 해제를 `Dispose(bool)`의 `base.Dispose(disposing)` 이후(`DisposeCustomResources`)로 이동(Pitfall #16).
+  - `RefreshUnitFilterButton`의 이전 `ContextMenuStrip` 및 `UpdateFileListPanel`/`ResetAllLogData`의 동적 태그 `Label` 명시적 `Dispose`.
+  - `LogScenarioForm.cs`·`LogValidatorMain.cs`의 토스트/슬라이드 타이머에도 `IsDisposed` 가드 및 `FormClosing` 일괄 정리 적용.
+
+- **다음 단계**: Muse의 2차 패치 검토 후 **3차(UI/UX: `LV-9`, `LV-11`, `LV-12`, `LV-13`)**로 진행합니다.
+
+---
+
 ### Muse 라운드 — 2026-12-19, 커밋 44be274 검토 (LogValidator 1차 판정 정확성 패치)
 
 - 검토 범위: `733518b` → `44be274` (6개 파일). 실행 검증은 하지 않았습니다(Windows GUI 환경 없음). 빌드 0/0과 하네스 15/15는 Antigravity 보고로 접수한 코드 대조 결과입니다.

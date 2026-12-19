@@ -92,6 +92,18 @@ namespace GateHelper.LogValidator.Core
             if (!string.Equals(unitKey, ValidatorConstants.UNIT_SYSTEM, StringComparison.OrdinalIgnoreCase))
             {
                 var ctx = state.GetOrCreateContext(unitKey);
+
+                // [P2] SYSTEM 로그로 사이클이 먼저 시작된 뒤 첫 설비 로그가 도착한 경우,
+                // 아직 사이클 미시작인 해당 설비 컨텍스트로 진행 상태를 이관(Adopt)해 거짓 FAILED 방지
+                if (!ctx.InCycle &&
+                    state.UnitContexts.TryGetValue(ValidatorConstants.UNIT_SYSTEM, out var sysCtx) &&
+                    sysCtx.InCycle &&
+                    WouldAdvanceContext(state, sysCtx, log))
+                {
+                    ctx.AdoptFrom(sysCtx);
+                    sysCtx.Reset();
+                }
+
                 ProcessLog(state, ctx, log);
                 return;
             }
@@ -114,6 +126,47 @@ namespace GateHelper.LogValidator.Core
                 var sysCtx = state.GetOrCreateContext(ValidatorConstants.UNIT_SYSTEM);
                 ProcessLog(state, sysCtx, log);
             }
+        }
+
+        private static bool WouldAdvanceContext(EvaluatorRunState state, ScenarioBuildContext ctx, RawLogModel log)
+        {
+            if (!ctx.InCycle || state.StepCount == 0) return false;
+
+            if (ctx.ActiveGroupId > 0)
+            {
+                for (int i = 0; i < ctx.PendingGroupStepIndices.Count; i++)
+                {
+                    if (state.IsStepMatch(ctx.PendingGroupStepIndices[i], log.LogMessage))
+                        return true;
+                }
+                return false;
+            }
+
+            int scanIdx = ctx.CurrentStepIndex;
+            while (scanIdx < state.StepCount && state.Steps[scanIdx].IsOptional && state.Steps[scanIdx].GroupId <= 0)
+            {
+                if (state.IsStepMatch(scanIdx, log.LogMessage))
+                    return true;
+                scanIdx++;
+            }
+
+            if (scanIdx < state.StepCount)
+            {
+                var req = state.Steps[scanIdx];
+                if (req.GroupId > 0)
+                {
+                    int groupEndIdx = GetContiguousGroupEndIndex(state.Steps, scanIdx);
+                    for (int i = scanIdx; i <= groupEndIdx; i++)
+                    {
+                        if (state.IsStepMatch(i, log.LogMessage))
+                            return true;
+                    }
+                    return false;
+                }
+                return state.IsStepMatch(scanIdx, log.LogMessage);
+            }
+
+            return false;
         }
 
         private static void ProcessLog(EvaluatorRunState state, ScenarioBuildContext ctx, RawLogModel log)
@@ -658,6 +711,26 @@ namespace GateHelper.LogValidator.Core
             public ScenarioBuildContext(string unitKey)
             {
                 UnitKey = unitKey;
+            }
+
+            public void AdoptFrom(ScenarioBuildContext source)
+            {
+                InCycle = source.InCycle;
+                CurrentStepIndex = source.CurrentStepIndex;
+                CurrentCycleStartLine = source.CurrentCycleStartLine;
+                CurrentCycleStartSource = source.CurrentCycleStartSource;
+                LastMatchedLineNo = source.LastMatchedLineNo;
+                LastMatchedSourceFileName = source.LastMatchedSourceFileName;
+                LastMatchedTime = source.LastMatchedTime;
+                ActiveGroupId = source.ActiveGroupId;
+                ActiveGroupType = source.ActiveGroupType;
+                ActiveGroupStartIndex = source.ActiveGroupStartIndex;
+                ActiveGroupLastIndex = source.ActiveGroupLastIndex;
+                GroupEnteredTime = source.GroupEnteredTime;
+                PendingGroupStepIndices.Clear();
+                PendingGroupStepIndices.AddRange(source.PendingGroupStepIndices);
+                ActiveMatchedLines.Clear();
+                ActiveMatchedLines.AddRange(source.ActiveMatchedLines);
             }
 
             public void Reset()

@@ -10,16 +10,14 @@ using GateHelper.LogValidator.Models;
 namespace GateHelper.LogValidator.Services
 {
     /// <summary>
-    /// ✅ [신규] LogValidatorForm에서 비즈니스 로직을 분리한 서비스 클래스.
-    /// Form은 UI 표시와 사용자 입력만 담당하고, 실제 데이터 처리는 여기서 수행합니다.
-    /// 덕분에 Form 코드가 절반 이하로 줄고, 이 클래스만 따로 테스트할 수 있습니다.
+    /// LogValidatorForm에서 비즈니스 로직을 분리한 서비스 클래스.
+    /// 파일 로딩/분류/정렬 및 시나리오 검증 실행을 담당합니다.
     /// </summary>
     public class LogValidatorService
     {
         private readonly LogParser _logParser = new LogParser();
         private readonly LogValidatorEngine _engine = new LogValidatorEngine();
 
-        // ✅ 파일명 → LogType 매핑 테이블: Form 내부 if/else 체인을 데이터로 교체
         private static readonly Dictionary<string, string> _logTypeMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             { "VARIABLE_TRACE", "PLC" },
@@ -29,30 +27,48 @@ namespace GateHelper.LogValidator.Services
         };
 
         /// <summary>
+        /// 직전 LoadLogFilesAsync 호출 중 읽기 실패·권한 오류로 건너뛴 파일/폴더 경고 목록.
+        /// </summary>
+        public List<string> LastLoadWarnings { get; private set; } = new List<string>();
+
+        /// <summary>
         /// 드롭된 경로들(파일 or 폴더 혼합 가능)을 파싱하고 시간순 정렬된 통합 로그 리스트를 반환합니다.
-        /// 폴더가 포함된 경우 내부 로그 파일(.log, .txt)을 재귀적으로 수집합니다.
+        /// 중복 경로 제거, 동명 파일 구분, 개별 파일 오류 격리를 보장합니다.
         /// </summary>
         public async Task<List<RawLogModel>> LoadLogFilesAsync(IEnumerable<string> droppedPaths)
         {
             var allLogs = new List<RawLogModel>();
-            var filePaths = ResolveFilePaths(droppedPaths);
+            var warnings = new List<string>();
+            var filePaths = ResolveFilePaths(droppedPaths, warnings);
+
+            // 동명 파일이 서로 다른 폴더에서 들어온 경우 상위 폴더명을 붙여 구분
+            var nameCounts = filePaths
+                .GroupBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
 
             foreach (string filePath in filePaths)
             {
                 if (!File.Exists(filePath)) continue;
 
-                // 1. 파싱 전에 메타데이터(LogType, SourceFileName)를 미리 추출합니다.
-                string logType = ResolveLogType(Path.GetFileName(filePath));
-                string sourceFileName = Path.GetFileName(filePath);
+                try
+                {
+                    string fileName = Path.GetFileName(filePath);
+                    string logType = ResolveLogType(fileName);
+                    string sourceFileName = (nameCounts.TryGetValue(fileName, out int count) && count > 1)
+                        ? BuildDisambiguatedName(filePath)
+                        : fileName;
 
-                // 2. 파서(Parser)를 호출할 때 메타데이터를 함께 넘겨줍니다. 
-                // 💡 foreach 루프로 억지로 값을 넣던 코드는 삭제됩니다.
-                var parsed = await _logParser.ParseLogFileAsync(filePath, logType, sourceFileName);
-
-                allLogs.AddRange(parsed);
+                    var parsed = await _logParser.ParseLogFileAsync(filePath, logType, sourceFileName);
+                    allLogs.AddRange(parsed);
+                }
+                catch (Exception ex)
+                {
+                    warnings.Add($"{Path.GetFileName(filePath)}: {ex.Message}");
+                }
             }
 
-            // 시간순 정렬 + 보조 기준 추가
+            LastLoadWarnings = warnings;
+
             return allLogs
                 .OrderBy(l => l.LogTime)
                 .ThenBy(l => l.SourceFileName)
@@ -60,35 +76,71 @@ namespace GateHelper.LogValidator.Services
                 .ToList();
         }
 
-        /// <summary>
-        /// 드롭된 경로 목록에서 실제 파일 경로만 추출합니다.
-        /// 폴더이면 내부 .log/.txt 파일을 재귀 수집하고, 파일이면 그대로 사용합니다.
-        /// </summary>
-        private static IEnumerable<string> ResolveFilePaths(IEnumerable<string> droppedPaths)
+        private static string BuildDisambiguatedName(string filePath)
+        {
+            string fileName = Path.GetFileName(filePath);
+            string dir = Path.GetDirectoryName(filePath);
+            string parentName = string.IsNullOrEmpty(dir) ? string.Empty : Path.GetFileName(dir);
+            return string.IsNullOrEmpty(parentName) ? fileName : $"{parentName}/{fileName}";
+        }
+
+        private static List<string> ResolveFilePaths(IEnumerable<string> droppedPaths, List<string> warnings)
         {
             var result = new List<string>();
+            if (droppedPaths == null) return result;
+
+            var seenFullPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var supportedExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".log", ".txt" };
 
             foreach (string path in droppedPaths)
             {
+                if (string.IsNullOrWhiteSpace(path)) continue;
+
                 if (Directory.Exists(path))
                 {
-                    // 폴더: 하위 파일 재귀 수집 (SearchOption.AllDirectories로 하위 폴더까지)
-                    var files = Directory.GetFiles(path, "*.*", SearchOption.AllDirectories)
-                        .Where(f => supportedExtensions.Contains(Path.GetExtension(f)));
-                    result.AddRange(files);
+                    CollectFilesRecursive(path, supportedExtensions, seenFullPaths, result, warnings);
                 }
                 else if (File.Exists(path) && supportedExtensions.Contains(Path.GetExtension(path)))
                 {
-                    result.Add(path);
+                    string full = Path.GetFullPath(path);
+                    if (seenFullPaths.Add(full))
+                        result.Add(full);
                 }
             }
 
             return result;
         }
 
+        private static void CollectFilesRecursive(
+            string directory,
+            HashSet<string> supportedExtensions,
+            HashSet<string> seenFullPaths,
+            List<string> result,
+            List<string> warnings)
+        {
+            try
+            {
+                foreach (string file in Directory.GetFiles(directory))
+                {
+                    if (!supportedExtensions.Contains(Path.GetExtension(file))) continue;
+                    string full = Path.GetFullPath(file);
+                    if (seenFullPaths.Add(full))
+                        result.Add(full);
+                }
+
+                foreach (string subDir in Directory.GetDirectories(directory))
+                {
+                    CollectFilesRecursive(subDir, supportedExtensions, seenFullPaths, result, warnings);
+                }
+            }
+            catch (Exception ex)
+            {
+                warnings.Add($"{directory}: {ex.Message}");
+            }
+        }
+
         /// <summary>
-        /// 체크된 시나리오들을 JSON에서 로드하고 검증을 실행합니다.
+        /// 체크된 시나리오들을 JSON에서 로드하고 검증을 동기 실행합니다.
         /// </summary>
         public List<ScenarioEvaluator> RunValidation(
             List<RawLogModel> rawLogs,
@@ -96,7 +148,6 @@ namespace GateHelper.LogValidator.Services
             string scenarioDirectory)
         {
             var targetEvaluators = new List<ScenarioEvaluator>();
-
             var jsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
 
             foreach (var eval in checkedEvaluators)
@@ -117,10 +168,21 @@ namespace GateHelper.LogValidator.Services
             return _engine.Validate(rawLogs, targetEvaluators);
         }
 
-        // ✅ 파일명 → LogType 변환: 테이블 기반으로 if/else 체인 제거
+        /// <summary>
+        /// [LV-8] UI 스레드 프리징 방지를 위한 비동기 검증 실행 메서드.
+        /// </summary>
+        public Task<List<ScenarioEvaluator>> RunValidationAsync(
+            List<RawLogModel> rawLogs,
+            IEnumerable<ScenarioEvaluator> checkedEvaluators,
+            string scenarioDirectory)
+        {
+            var evaluatorSnapshot = checkedEvaluators?.ToList() ?? new List<ScenarioEvaluator>();
+            return Task.Run(() => RunValidation(rawLogs, evaluatorSnapshot, scenarioDirectory));
+        }
+
         private static string ResolveLogType(string fileName)
         {
-            string upper = fileName.ToUpper();
+            string upper = fileName.ToUpperInvariant();
             foreach (var entry in _logTypeMap)
             {
                 if (upper.Contains(entry.Key))

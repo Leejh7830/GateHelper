@@ -1,0 +1,425 @@
+// =============================================================================
+// LogValidator Standalone Verification Harness (Not compiled into GateHelper.csproj)
+//
+// 실행 방법 (VS2022 Roslyn csc.exe, Release 빌드 후 실행):
+//   $csc = "C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\Roslyn\csc.exe"
+//   & $csc /nologo /platform:x86 /r:bin\Release\GateHelper.exe /r:System.dll /r:System.Core.dll /out:bin\Release\__lv_harness.exe LogValidator\Tests\LogValidatorHarness.cs
+//   Copy-Item bin\Release\GateHelper.exe.config bin\Release\__lv_harness.exe.config -Force
+//   & bin\Release\__lv_harness.exe
+//   Remove-Item bin\Release\__lv_harness.exe, bin\Release\__lv_harness.exe.config -Force
+//
+// 기대 결과: SUMMARY: Passed=22, Failed=0 (ExitCode 0)
+// =============================================================================
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using GateHelper.LogValidator.Core;
+using GateHelper.LogValidator.Models;
+using GateHelper.LogValidator.Services;
+
+class LogValidatorHarness
+{
+    static int _passed = 0;
+    static int _failed = 0;
+
+    static void Assert(bool cond, string name, string detail = "")
+    {
+        if (cond)
+        {
+            _passed++;
+            Console.WriteLine($"[PASS] {name}");
+        }
+        else
+        {
+            _failed++;
+            Console.WriteLine($"[FAIL] {name} :: {detail}");
+        }
+    }
+
+    static RawLogModel Log(int line, string msg, string unit = "SYSTEM", string file = "a.log", int secOffset = 0)
+    {
+        return new RawLogModel(line, msg, "PLC", file)
+        {
+            UnitID = unit,
+            LogTime = new DateTime(2026, 12, 19, 10, 0, 0).AddSeconds(secOffset)
+        };
+    }
+
+    static ScenarioStepModel Step(int no, string name, string pat, bool opt = false, double timeout = 0, int groupId = 0, string groupType = "AND")
+    {
+        return new ScenarioStepModel
+        {
+            StepNo = no,
+            EventName = name,
+            MaskingPattern = pat,
+            Direction = "TX",
+            IsOptional = opt,
+            TimeoutSeconds = timeout,
+            GroupId = groupId,
+            GroupType = groupType
+        };
+    }
+
+    static ScenarioEvaluator Run(List<RawLogModel> logs, List<ScenarioStepModel> steps)
+    {
+        var eval = new ScenarioEvaluator { ScenarioName = "Test", Steps = steps };
+        new LogValidatorEngine().Validate(logs, new List<ScenarioEvaluator> { eval });
+        return eval;
+    }
+
+    static void Main()
+    {
+        // T1: Last 2 steps are AND group (reverse order) -> SUCCESS
+        {
+            var steps = new List<ScenarioStepModel>
+            {
+                Step(1, "START", "EVT_START *"),
+                Step(2, "END_A", "EVT_END_A *", groupId: 1, groupType: "AND"),
+                Step(3, "END_B", "EVT_END_B *", groupId: 1, groupType: "AND"),
+            };
+            var logs = new List<RawLogModel>
+            {
+                Log(1, "EVT_START 1", "J1ESTO101", secOffset: 0),
+                Log(2, "EVT_END_B 1", "J1ESTO101", secOffset: 1),
+                Log(3, "EVT_END_A 1", "J1ESTO101", secOffset: 2),
+            };
+            var r = Run(logs, steps);
+            Assert(r.Status == EvaluationResultStatus.SUCCESS && r.Progress == "1 / 1 PASSED" && r.StepReports.Count == 1 && r.StepReports[0].MatchedLineNumbers.Count == 3,
+                "T1_LastStepAndGroup", $"Status={r.Status}, Progress={r.Progress}");
+        }
+
+        // T2: Last 2 steps are OR group -> SUCCESS on 1 match
+        {
+            var steps = new List<ScenarioStepModel>
+            {
+                Step(1, "START", "EVT_START *"),
+                Step(2, "END_A", "EVT_END_A *", groupId: 1, groupType: "OR"),
+                Step(3, "END_B", "EVT_END_B *", groupId: 1, groupType: "OR"),
+            };
+            var logs = new List<RawLogModel>
+            {
+                Log(1, "EVT_START 1", "J1ESTO101", secOffset: 0),
+                Log(2, "EVT_END_B 1", "J1ESTO101", secOffset: 1),
+            };
+            var r = Run(logs, steps);
+            Assert(r.Status == EvaluationResultStatus.SUCCESS && r.Progress == "1 / 1 PASSED",
+                "T2_LastStepOrGroup", $"Status={r.Status}, Progress={r.Progress}");
+        }
+
+        // T3: First 2 steps are AND group (starts with 2nd member) -> SUCCESS
+        {
+            var steps = new List<ScenarioStepModel>
+            {
+                Step(1, "INIT_A", "INIT_A *", groupId: 1, groupType: "AND"),
+                Step(2, "INIT_B", "INIT_B *", groupId: 1, groupType: "AND"),
+                Step(3, "DONE", "DONE *"),
+            };
+            var logs = new List<RawLogModel>
+            {
+                Log(1, "INIT_B 1", "J1ESTO101", secOffset: 0),
+                Log(2, "INIT_A 1", "J1ESTO101", secOffset: 1),
+                Log(3, "DONE 1", "J1ESTO101", secOffset: 2),
+            };
+            var r = Run(logs, steps);
+            Assert(r.Status == EvaluationResultStatus.SUCCESS && r.Progress == "1 / 1 PASSED",
+                "T3_FirstStepAndGroup", $"Status={r.Status}, Progress={r.Progress}");
+        }
+
+        // T4: First 2 steps are OR group (starts with 2nd member) -> SUCCESS
+        {
+            var steps = new List<ScenarioStepModel>
+            {
+                Step(1, "INIT_A", "INIT_A *", groupId: 1, groupType: "OR"),
+                Step(2, "INIT_B", "INIT_B *", groupId: 1, groupType: "OR"),
+                Step(3, "DONE", "DONE *"),
+            };
+            var logs = new List<RawLogModel>
+            {
+                Log(1, "INIT_B 1", "J1ESTO101", secOffset: 0),
+                Log(2, "DONE 1", "J1ESTO101", secOffset: 1),
+            };
+            var r = Run(logs, steps);
+            Assert(r.Status == EvaluationResultStatus.SUCCESS && r.Progress == "1 / 1 PASSED",
+                "T4_FirstStepOrGroup", $"Status={r.Status}, Progress={r.Progress}");
+        }
+
+        // T5: Optional step with noise logs
+        {
+            var steps = new List<ScenarioStepModel>
+            {
+                Step(1, "S1", "S1"),
+                Step(2, "OPT", "OPT", opt: true),
+                Step(3, "S3", "S3"),
+            };
+            var logsA = new List<RawLogModel>
+            {
+                Log(1, "S1", secOffset: 0),
+                Log(2, "NOISE_LINE_1", secOffset: 1),
+                Log(3, "OPT", secOffset: 2),
+                Log(4, "NOISE_LINE_2", secOffset: 3),
+                Log(5, "S3", secOffset: 4),
+            };
+            var rA = Run(logsA, steps);
+            Assert(rA.Status == EvaluationResultStatus.SUCCESS && rA.StepReports[0].MatchedLineNumbers.Count == 3,
+                "T5a_OptionalAppearsAfterNoise", $"Status={rA.Status}, Matched={rA.StepReports[0].MatchedLineNumbers.Count}");
+
+            var logsB = new List<RawLogModel>
+            {
+                Log(1, "S1", secOffset: 0),
+                Log(2, "NOISE_LINE_1", secOffset: 1),
+                Log(3, "S3", secOffset: 2),
+            };
+            var rB = Run(logsB, steps);
+            Assert(rB.Status == EvaluationResultStatus.SUCCESS && rB.StepReports[0].MatchedLineNumbers.Count == 2,
+                "T5b_OptionalSkippedOnNextRequired", $"Status={rB.Status}, Matched={rB.StepReports[0].MatchedLineNumbers.Count}");
+        }
+
+        // T6: Trailing optional step
+        {
+            var steps = new List<ScenarioStepModel>
+            {
+                Step(1, "S1", "S1"),
+                Step(2, "OPT_END", "OPT_END", opt: true),
+            };
+            var logsA = new List<RawLogModel>
+            {
+                Log(1, "S1", secOffset: 0),
+                Log(2, "NOISE", secOffset: 1),
+                Log(3, "OPT_END", secOffset: 2),
+            };
+            var rA = Run(logsA, steps);
+            Assert(rA.Status == EvaluationResultStatus.SUCCESS && rA.StepReports[0].MatchedLineNumbers.Count == 2,
+                "T6a_TrailingOptionalMatchesAfterNoise", $"Status={rA.Status}, Matched={rA.StepReports[0].MatchedLineNumbers.Count}");
+
+            var logsB = new List<RawLogModel>
+            {
+                Log(1, "S1", secOffset: 0),
+                Log(2, "NOISE", secOffset: 1),
+            };
+            var rB = Run(logsB, steps);
+            Assert(rB.Status == EvaluationResultStatus.SUCCESS && rB.StepReports[0].MatchedLineNumbers.Count == 1,
+                "T6b_TrailingOptionalSuccessAtEOF", $"Status={rB.Status}, Matched={rB.StepReports[0].MatchedLineNumbers.Count}");
+        }
+
+        // T7: Unit isolation - interleaved A Step1 + B Step2 -> NO false SUCCESS
+        {
+            var steps = new List<ScenarioStepModel>
+            {
+                Step(1, "S1", "CMD_START *"),
+                Step(2, "S2", "CMD_DONE *"),
+            };
+            var logs = new List<RawLogModel>
+            {
+                Log(1, "CMD_START A", "J1ESTO101", secOffset: 0),
+                Log(2, "CMD_DONE B", "J1ESTO102", secOffset: 1),
+            };
+            var r = Run(logs, steps);
+            Assert(r.Status == EvaluationResultStatus.FAILED && r.Progress == "0 / 1 PASSED",
+                "T7_UnitIsolation_NoFalseSuccess", $"Status={r.Status}, Progress={r.Progress}");
+        }
+
+        // T8: Unit isolation - parallel interleaved cycles -> BOTH SUCCESS & tagged
+        {
+            var steps = new List<ScenarioStepModel>
+            {
+                Step(1, "S1", "CMD_START *"),
+                Step(2, "S2", "CMD_DONE *"),
+            };
+            var logs = new List<RawLogModel>
+            {
+                Log(1, "CMD_START A", "J1ESTO101", secOffset: 0),
+                Log(2, "CMD_START B", "J1ESTO102", secOffset: 1),
+                Log(3, "CMD_DONE B", "J1ESTO102", secOffset: 2),
+                Log(4, "CMD_DONE A", "J1ESTO101", secOffset: 3),
+            };
+            var r = Run(logs, steps);
+            bool tagged = r.StepReports.Count == 2 &&
+                          r.StepReports[0].StepDisplayHeader.Contains("[J1ESTO102]") &&
+                          r.StepReports[1].StepDisplayHeader.Contains("[J1ESTO101]");
+            Assert(r.Status == EvaluationResultStatus.SUCCESS && r.Progress == "2 / 2 PASSED" && tagged,
+                "T8_UnitIsolation_ParallelSuccess", $"Status={r.Status}, Progress={r.Progress}");
+        }
+
+        // T9: Unit cycle with shared SYSTEM log in the middle -> SUCCESS
+        {
+            var steps = new List<ScenarioStepModel>
+            {
+                Step(1, "S1", "CMD_START *"),
+                Step(2, "SYS", "SYS_ACK"),
+                Step(3, "S2", "CMD_DONE *"),
+            };
+            var logs = new List<RawLogModel>
+            {
+                Log(1, "CMD_START A", "J1ESTO101", secOffset: 0),
+                Log(2, "SYS_ACK", "SYSTEM", secOffset: 1),
+                Log(3, "CMD_DONE A", "J1ESTO101", secOffset: 2),
+            };
+            var r = Run(logs, steps);
+            Assert(r.Status == EvaluationResultStatus.SUCCESS && r.Progress == "1 / 1 PASSED",
+                "T9_UnitWithSystemLog", $"Status={r.Status}, Progress={r.Progress}");
+        }
+
+        // T10: LogPatternMatcher regex escape + empty pattern guard
+        {
+            var rx = LogPatternMatcher.BuildRegex("[INFO] (A+B) $100 *");
+            bool exactOk = LogPatternMatcher.IsMatch(rx, "[INFO] (A+B) $100 OK");
+            bool partialNo = !LogPatternMatcher.IsMatch(rx, "PREFIX [INFO] (A+B) $100 OK");
+            var emptyRx = LogPatternMatcher.BuildRegex("   ");
+            bool emptyNo = emptyRx == null && !LogPatternMatcher.IsMatch(emptyRx, "ANYTHING");
+            Assert(exactOk && partialNo && emptyNo, "T10_PatternMatcherEscapeAndEmpty",
+                $"exactOk={exactOk}, partialNo={partialNo}, emptyNo={emptyNo}");
+        }
+
+        // T11: Empty steps & zero matching cycles -> Ready (0 / 0)
+        {
+            var rEmpty = Run(new List<RawLogModel> { Log(1, "HELLO") }, new List<ScenarioStepModel>());
+            var rZero = Run(new List<RawLogModel> { Log(1, "HELLO") }, new List<ScenarioStepModel> { Step(1, "S1", "NEVER_MATCH") });
+            Assert(rEmpty.Status == EvaluationResultStatus.Ready && rEmpty.Progress == "0 / 0" &&
+                   rZero.Status == EvaluationResultStatus.Ready && rZero.Progress == "0 / 0",
+                "T11_EmptyAndZeroCyclesReady", $"Empty={rEmpty.Status}/{rEmpty.Progress}, Zero={rZero.Status}/{rZero.Progress}");
+        }
+
+        // T12: Restart on Line 1 of next file -> failed cycle endLineNo is LastMatchedLineNo (NOT 0)
+        {
+            var steps = new List<ScenarioStepModel>
+            {
+                Step(1, "S1", "S1"),
+                Step(2, "S2", "S2"),
+            };
+            var logs = new List<RawLogModel>
+            {
+                Log(10, "S1", "J1ESTO101", "file1.log", secOffset: 0),
+                Log(1, "S1", "J1ESTO101", "file2.log", secOffset: 1),
+                Log(2, "S2", "J1ESTO101", "file2.log", secOffset: 2),
+            };
+            var r = Run(logs, steps);
+            bool noZero = r.StepReports.Count == 2 && !r.StepReports[0].StepDisplayHeader.Contains("~ 0)") &&
+                          r.StepReports[0].StepDisplayHeader.Contains("Line 10 ~ 10)");
+            Assert(r.Progress == "1 / 2 PASSED" && noZero,
+                "T12_RestartOnLine1NoZero", $"Progress={r.Progress}, Header0={r.StepReports[0].StepDisplayHeader}");
+        }
+
+        // T13: Group Timeout measured from GroupEnteredTime
+        {
+            var steps = new List<ScenarioStepModel>
+            {
+                Step(1, "START", "START", timeout: 5),
+                Step(2, "G1", "G1", groupId: 1, groupType: "AND"),
+                Step(3, "G2", "G2", groupId: 1, groupType: "AND"),
+            };
+            var logs = new List<RawLogModel>
+            {
+                Log(1, "START", "J1ESTO101", secOffset: 0),
+                Log(2, "G1", "J1ESTO101", secOffset: 3),
+                Log(3, "G2", "J1ESTO101", secOffset: 6),
+            };
+            var r = Run(logs, steps);
+            Assert(r.Status == EvaluationResultStatus.FAILED && r.StepReports.Count == 1 &&
+                   r.StepReports[0].StepMessage.Contains("[TIMEOUT]"),
+                "T13_GroupTimeoutFromEnteredTime", $"Status={r.Status}, Msg={r.StepReports.FirstOrDefault()?.StepMessage}");
+        }
+
+        // T14 [P2]: SYSTEM log starts cycle -> Unit log adopts and completes cycle -> SUCCESS
+        {
+            var steps = new List<ScenarioStepModel>
+            {
+                Step(1, "SYS_INIT", "SYS_INIT"),
+                Step(2, "UNIT_RUN", "UNIT_RUN *"),
+                Step(3, "UNIT_END", "UNIT_END *"),
+            };
+            var logs = new List<RawLogModel>
+            {
+                Log(1, "SYS_INIT", "SYSTEM", secOffset: 0),
+                Log(2, "UNIT_RUN 1", "J1ESTO101", secOffset: 1),
+                Log(3, "UNIT_END 1", "J1ESTO101", secOffset: 2),
+            };
+            var r = Run(logs, steps);
+            Assert(r.Status == EvaluationResultStatus.SUCCESS && r.Progress == "1 / 1 PASSED" &&
+                   r.StepReports.Count == 1 && r.StepReports[0].StepDisplayHeader.Contains("[J1ESTO101]"),
+                "T14_SystemFirstThenUnit", $"Status={r.Status}, Progress={r.Progress}, Header={r.StepReports.FirstOrDefault()?.StepDisplayHeader}");
+        }
+
+        // T15~T20: LogParser & LogValidatorService (2차 안정성·성능 테스트)
+        string tempDir = Path.Combine(Path.GetTempPath(), "lv_harness_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var parser = new LogParser();
+
+            // T15: Physical LineNo preserved across blank lines + multiple timestamp formats
+            string f1 = Path.Combine(tempDir, "lines.log");
+            File.WriteAllText(f1, "2026-12-19 10:00:01.100 LINE1\r\n\r\n2026/12/19 10:00:02,200 LINE3\r\n2026-12-19 10:00:03 LINE4\r\n", Encoding.UTF8);
+            var parsed1 = parser.ParseLogFile(f1, "PLC", "lines.log");
+            Assert(parsed1.Count == 3 && parsed1[0].LineNo == 1 && parsed1[1].LineNo == 3 && parsed1[2].LineNo == 4 &&
+                   parsed1[1].LogTime.Second == 2 && parsed1[2].LogTime.Second == 3,
+                "T15_ParserPhysicalLineNoAndFormats", $"Count={parsed1.Count}, Lines={string.Join(",", parsed1.Select(x => x.LineNo))}");
+
+            // T16: BOM-less CP949 Korean log fallback
+            string fCp949 = Path.Combine(tempDir, "cp949.log");
+            File.WriteAllBytes(fCp949, Encoding.GetEncoding(949).GetBytes("2026-12-19 10:00:01.000 설비 정상 완료\r\n"));
+            var parsedCp = parser.ParseLogFile(fCp949, "PLC", "cp949.log");
+            Assert(parsedCp.Count == 1 && parsedCp[0].LogMessage.Contains("설비 정상 완료"),
+                "T16_ParserCp949Fallback", $"Msg={parsedCp.FirstOrDefault()?.LogMessage}");
+
+            // T17: FileShare.ReadWrite - parse while another writer holds file open with ReadWrite share
+            string fShared = Path.Combine(tempDir, "shared.log");
+            using (var writerFs = new FileStream(fShared, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
+            using (var sw = new StreamWriter(writerFs, Encoding.UTF8))
+            {
+                sw.WriteLine("2026-12-19 10:00:05.000 ACTIVE_WRITE");
+                sw.Flush();
+                var parsedShared = parser.ParseLogFile(fShared, "PLC", "shared.log");
+                Assert(parsedShared.Count == 1 && parsedShared[0].LogMessage.Contains("ACTIVE_WRITE"),
+                    "T17_ParserFileShareReadWrite", $"Count={parsedShared.Count}");
+            }
+
+            // T18: Service duplicate drop dedup + same-filename disambiguation across folders
+            string dirA = Path.Combine(tempDir, "dirA");
+            string dirB = Path.Combine(tempDir, "dirB");
+            Directory.CreateDirectory(dirA);
+            Directory.CreateDirectory(dirB);
+            string sameA = Path.Combine(dirA, "app.log");
+            string sameB = Path.Combine(dirB, "app.log");
+            File.WriteAllText(sameA, "2026-12-19 10:00:01.000 FROM_A\r\n");
+            File.WriteAllText(sameB, "2026-12-19 10:00:02.000 FROM_B\r\n");
+
+            var svc = new LogValidatorService();
+            var loaded = svc.LoadLogFilesAsync(new[] { dirA, sameA, dirB }).GetAwaiter().GetResult();
+            bool disamb = loaded.Count == 2 &&
+                          loaded.Any(l => l.SourceFileName == "dirA/app.log") &&
+                          loaded.Any(l => l.SourceFileName == "dirB/app.log");
+            Assert(disamb, "T18_ServiceDedupAndDisambiguate",
+                $"Count={loaded.Count}, Sources={string.Join(",", loaded.Select(x => x.SourceFileName))}");
+
+            // T19: Service partial error isolation (1 exclusively locked file skipped, valid file still loaded)
+            string lockedFile = Path.Combine(tempDir, "locked.log");
+            File.WriteAllText(lockedFile, "2026-12-19 10:00:01.000 LOCKED\r\n");
+            using (var lockFs = new FileStream(lockedFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                var partialLoaded = svc.LoadLogFilesAsync(new[] { lockedFile, sameA }).GetAwaiter().GetResult();
+                Assert(partialLoaded.Count == 1 && svc.LastLoadWarnings.Count == 1,
+                    "T19_ServicePartialErrorIsolation", $"Loaded={partialLoaded.Count}, Warnings={svc.LastLoadWarnings.Count}");
+            }
+
+            // T20: Service RunValidationAsync
+            string scenDir = Path.Combine(tempDir, "Scenarios");
+            Directory.CreateDirectory(scenDir);
+            File.WriteAllText(Path.Combine(scenDir, "S1.json"),
+                "[{\"StepNo\":1,\"EventName\":\"A\",\"MaskingPattern\":\"*FROM_A\"},{\"StepNo\":2,\"EventName\":\"B\",\"MaskingPattern\":\"*FROM_B\"}]");
+            var eval = new ScenarioEvaluator { ScenarioName = "S1" };
+            var asyncRes = svc.RunValidationAsync(loaded, new[] { eval }, scenDir).GetAwaiter().GetResult();
+            Assert(asyncRes.Count == 1 && asyncRes[0].Status == EvaluationResultStatus.SUCCESS,
+                "T20_ServiceRunValidationAsync", $"Status={asyncRes.FirstOrDefault()?.Status}");
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, true); } catch { }
+        }
+
+        Console.WriteLine($"SUMMARY: Passed={_passed}, Failed={_failed}");
+        Environment.Exit(_failed == 0 ? 0 : 1);
+    }
+}

@@ -25,6 +25,20 @@ namespace GateHelper.LogValidator
 
             // [테마 동기화 엔진] 메인 프로그램의 다크/라이트 상태를 그대로 복제
             _skinManager.AddFormToManage(this);
+            this.FormClosing += LogValidatorMain_FormClosing;
+        }
+
+        private void LogValidatorMain_FormClosing(object sender, FormClosingEventArgs e)
+        {
+            _skinManager?.RemoveFormToManage(this);
+            _toastWaitTimer?.Stop();
+            _toastWaitTimer?.Dispose();
+            _toastWaitTimer = null;
+            _toastFadeTimer?.Stop();
+            _toastFadeTimer?.Dispose();
+            _toastFadeTimer = null;
+            _toastForm?.Dispose();
+            _toastForm = null;
         }
 
         private void LogValidatorMain_Load(object sender, EventArgs e)
@@ -94,12 +108,18 @@ namespace GateHelper.LogValidator
         // ─────────────────────────────────────────────
         private Form _toastForm;
         private System.Windows.Forms.Timer _toastFadeTimer;
+        private System.Windows.Forms.Timer _toastWaitTimer;
 
         private void ShowToast(string message, int durationMs = 3000)
         {
             _toastFadeTimer?.Stop();
             _toastFadeTimer?.Dispose();
+            _toastFadeTimer = null;
+            _toastWaitTimer?.Stop();
+            _toastWaitTimer?.Dispose();
+            _toastWaitTimer = null;
             _toastForm?.Dispose();
+            _toastForm = null;
 
             var lbl = new Label
             {
@@ -136,25 +156,38 @@ namespace GateHelper.LogValidator
 
             FadeToast(1.0, () =>
             {
-                var wait = new System.Windows.Forms.Timer { Interval = durationMs };
-                wait.Tick += (s, e) =>
+                if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed) return;
+                _toastWaitTimer?.Stop();
+                _toastWaitTimer?.Dispose();
+                _toastWaitTimer = new System.Windows.Forms.Timer { Interval = durationMs };
+                _toastWaitTimer.Tick += (s, e) =>
                 {
-                    wait.Stop();
-                    wait.Dispose();
+                    _toastWaitTimer?.Stop();
+                    _toastWaitTimer?.Dispose();
+                    _toastWaitTimer = null;
+                    if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed) return;
                     FadeToast(0.0, () => { _toastForm?.Dispose(); _toastForm = null; });
                 };
-                wait.Start();
+                _toastWaitTimer.Start();
             });
         }
 
         private void FadeToast(double target, Action onComplete)
         {
-            if (_toastForm == null) { onComplete?.Invoke(); return; }
+            if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed) { onComplete?.Invoke(); return; }
             const double STEP = 0.08;
+            _toastFadeTimer?.Stop();
+            _toastFadeTimer?.Dispose();
             _toastFadeTimer = new System.Windows.Forms.Timer { Interval = 20 };
             _toastFadeTimer.Tick += (s, e) =>
             {
-                if (_toastForm == null) { _toastFadeTimer.Stop(); _toastFadeTimer.Dispose(); return; }
+                if (this.IsDisposed || _toastForm == null || _toastForm.IsDisposed)
+                {
+                    _toastFadeTimer?.Stop();
+                    _toastFadeTimer?.Dispose();
+                    _toastFadeTimer = null;
+                    return;
+                }
                 double next = _toastForm.Opacity < target
                     ? Math.Min(_toastForm.Opacity + STEP, target)
                     : Math.Max(_toastForm.Opacity - STEP, target);
@@ -163,6 +196,7 @@ namespace GateHelper.LogValidator
                 {
                     _toastFadeTimer.Stop();
                     _toastFadeTimer.Dispose();
+                    _toastFadeTimer = null;
                     onComplete?.Invoke();
                 }
             };
