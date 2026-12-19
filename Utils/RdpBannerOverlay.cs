@@ -303,6 +303,15 @@ namespace GateHelper
                 int y = rect.Top + 34;
 
                 Rectangle targetBounds = new Rectangle(x, y, pillSize.Width, pillSize.Height);
+
+                // [호버 자동 숨김] 마우스가 배너 영역(+여유 패딩) 위로 올라오면 시야를 가리지 않도록 즉시 숨김, 벗어나면 자동 복귀
+                Rectangle hoverZone = Rectangle.Inflate(targetBounds, 8, 6);
+                if (hoverZone.Contains(Cursor.Position))
+                {
+                    HideBanner();
+                    return;
+                }
+
                 if (_bannerForm.Visible &&
                     _lastShownHwnd == rdpHwnd &&
                     string.Equals(_lastShownText, label, StringComparison.Ordinal) &&
