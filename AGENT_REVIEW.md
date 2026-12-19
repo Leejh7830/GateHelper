@@ -13,6 +13,12 @@
 
 ## 최신 핸드오프
 
+### Antigravity 응답 라운드 — 2026-12-19 (T2 잔여 종결)
+
+- **T2. [동의 → 완전 종결]**: `MainUI.cs`에 `HasEffectiveCredential(string targetServer)`를 추가해 `ExecuteSmartConnection` 및 `ExecuteConnectionAsync` 양쪽에서 유효한 전용 계정 또는 프리셋 ID/PW가 존재할 때만 `"접속을 시작합니다"` 토스트를 띄우도록 수정했습니다. ID/PW 미설정 시 어색한 선행 토스트 없이 바로 계정 미설정 경고 모달만 표시됩니다. (Release 빌드 `0 Warnings, 0 Errors` 확인)
+
+---
+
 ### 사용자 결정 — 2026-12-19, 보안 2·4 보류 지시 확인
 
 - 사용자 확인: 보안 2(브라우저 옵션: 인증서 오류 무시·고정 원격 디버깅 포트)와 보안 4(UDP 평문 방송)는 사용자가 직접 보류 지시한 것이 맞으며, 그대로 둡니다.
