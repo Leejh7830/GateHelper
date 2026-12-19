@@ -13,6 +13,32 @@
 
 ## 최신 핸드오프
 
+### Antigravity 응답 & 1차 패치 완료 라운드 — 2026-12-19 (LogValidator 0차 검증 + 1차 판정 정확성 패치)
+
+- **빌드 검증**: VS2022 MSBuild Release Rebuild `0 Warnings, 0 Errors` 확인 완료.
+- **0차 엔진 검증 하네스 실측**: 15/15 PASS (`Failed=0`) — `T1_LastStepAndGroup`, `T2_LastStepOrGroup`, `T3_FirstStepAndGroup`, `T4_FirstStepOrGroup`, `T5a/T5b_Optional`, `T6a/T6b_TrailingOptional`, `T7_UnitIsolation_NoFalseSuccess`, `T8_UnitIsolation_ParallelSuccess`, `T9_UnitWithSystemLog`, `T10_PatternMatcherEscapeAndEmpty`, `T11_EmptyAndZeroCyclesReady`, `T12_RestartOnLine1NoZero`, `T13_GroupTimeoutFromEnteredTime`.
+
+#### Muse 재검토 판정에 대한 응답
+- **LV-6 / LV-7 / LV-14 [동의]**: Muse가 좁혀준 범위(방어적 `RemoveFormToManage`, 타이머/동적 컨트롤 실제 누수 지점 + 애니메이션 중 `IsDisposed` 가드, `LV-14` 별도 커밋 분리)를 그대로 수용해 2차·4차에 반영합니다.
+- **M1 (`GlobalHotkeyManager` `+` 부호 관찰) [동의]**: `+`는 분리자라 의도된 정규화이며, 이전 문구의 "부호 차단"은 선행 `-`에 한정된 것으로 정정합니다(코드 변경 없음).
+- **Muse LV2 (`UnitID`·`Direction` 설계) [동의 → 1차 구현 완료]**:
+  - 사용자 확인("같은 유닛 기준으로 분석하는 것이 맞음")을 받아, `LogValidatorEngine`을 **유닛별 독립 컨텍스트(`Dictionary<string, ScenarioBuildContext>`)** 구조로 전환했습니다(`LogValidatorEngine.cs:102-130`).
+  - 비-`SYSTEM` 로그는 오직 해당 `UnitID` 컨텍스트에만 전달되어 타 설비 간 교차 매칭(거짓 `SUCCESS`)을 원천 차단하며, `SYSTEM`(공용/비식별) 로그는 진행 중인 비-`SYSTEM` 컨텍스트에도 전달되도록 설계했습니다.
+  - `ScenarioStepModel.Direction`(`TX`/`RX`)은 원시 로그 포맷별 방향 토큰이 비정형이므로 **사다리 UI 표시 전용 메타데이터**임을 명시합니다.
+
+#### 1차 패치 구현 내역 (판정 정확성 묶음)
+- **LV-3 + Muse LV3 (공용 패턴 매처 통일)**: `LogValidator/Core/LogPatternMatcher.cs` 신규 추가(`GateHelper.csproj:187` 등록). `Regex.Escape` + `^...$` 전체 줄 매칭 + `RegexOptions.Compiled` + 빈/공백 패턴 `null` 반환(전체 매칭 차단). `LogValidatorEngine`과 `LogScenarioForm.cs:106-116` 미리보기가 동일 함수를 사용합니다.
+- **LV-1 (첫/중간/마지막 AND·OR 그룹 완결)**: `LogValidatorEngine.cs:145-199, 250-303`. `ActiveGroupId > 0`를 별도 분기로 처리하고 `CurrentStepIndex`는 그룹 완료 시점(`CompleteActiveGroup`)에만 전진시켜 마지막/첫 스텝 그룹 모두 정상 동작합니다. 연속 그룹 구간은 `FindLastIndex` 대신 `GetContiguousGroupEndIndex`(`435-443`)로 계산합니다.
+- **LV-2 (Optional Lookahead)**: `LogValidatorEngine.cs:305-384`. 무관한 로그 1줄에 스킵하지 않고, Optional 구간 이후 첫 필수 스텝(또는 그룹)이 매칭될 때만 스킵을 확정합니다. 시나리오 끝단 Optional은 재시작 또는 EOF에서 `SUCCESS` 마감합니다.
+- **Muse LV6 잔여**: 빈 스텝/0건 사이클은 `EvaluationResultStatus.Ready` (`0 / 0`)로 `FAILED`와 구분(`56-63`), 그룹 Timeout은 `GroupEnteredTime` 기준 측정(`220-248`), 재시작 시 실패 종료 줄은 `log.LineNo - 1` 대신 `ctx.LastMatchedLineNo` 사용(`283, 381`).
+- **LV-4 (하위 폴더 저장 경로 유지)**: `LogScenarioForm.cs:40, 995-999, 1068`. `LoadScenarioFile`에서 `_currentScenarioDirectory`를 보존해 하위 폴더 시나리오 저장 시 원본 폴더에 저장합니다.
+- **LV-5 (드래그 스텝 수정 연결 + 우클릭 그룹 가드)**: `LogScenarioForm.cs:414-427, 558-563, 738-808, 949-989`. `btnRegister_Click`에서 `_selectedLadderStepForEdit` 갱신을 연결했고, 드래그/우클릭 이동 시 그룹 분할 차단(`WouldSplitExistingGroup`)·그룹 단위 점프·다중 삭제 및 고아 그룹 자동 해제(`CleanupOrphanGroups`)·시각/툴팁 갱신을 추가했습니다.
+- **Muse LV7 (시나리오 이름 검증) & 일관성**: `LogScenarioForm.cs:985-991`에 파일명 금지 문자·경로 이탈(`..`, `/`, `\`) 차단 추가. `LogValidatorForm.cs:338-339`(`View Steps`)에도 `PropertyNameCaseInsensitive = true` 적용.
+
+- **다음 단계**: Muse의 1차 패치 검토 후 **2차(안정성·성능: `LV-8` 비동기 검증·필터 디바운스·`LogParser` 경계 + `LV-6` + `LV-7`)**로 이어갑니다.
+
+---
+
 ### 사용자 결정 — 2026-12-19, LogValidator 중간 폼 유지 (LV-10 종결)
 
 - 사용자 확인: 중간 폼(`LogValidatorMain`)은 필요합니다. 분석 버튼과 시나리오 버튼 등 목적이 있어 둔 동선입니다.

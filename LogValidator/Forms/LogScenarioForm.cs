@@ -37,6 +37,7 @@ namespace GateHelper.LogValidator
 
         private string _originalLogBackup = string.Empty; // [수동 마스킹 보존 락] 원본 로그 백업용
         private ScenarioStepModel _selectedLadderStepForEdit;
+        private string _currentScenarioDirectory; // [LV-4] 하위 폴더 시나리오 편집 시 원본 저장 경로 유지
 
         // 💡 [성능 최적화] 마스킹 패턴을 정규식으로 변환할 때마다 새로 생성하지 않고 캐싱하여 재사용
         private Dictionary<string, Regex> _previewRegexCache = new Dictionary<string, Regex>();
@@ -102,15 +103,14 @@ namespace GateHelper.LogValidator
                     {
                         if (string.IsNullOrEmpty(step.MaskingPattern)) continue;
 
-                        // 💡 [수정] 매번 정규식을 조립하지 않고, 캐시에 없으면 최초 1회만 컴파일하여 저장
-                        if (!_previewRegexCache.ContainsKey(step.MaskingPattern))
+                        // 💡 [LV-3] 엔진과 동일한 공용 LogPatternMatcher 사용 (Regex.Escape + ^...$ 통일)
+                        if (!_previewRegexCache.TryGetValue(step.MaskingPattern, out Regex cachedRegex))
                         {
-                            string cleanPattern = step.MaskingPattern.Replace("*", ".*");
-                            _previewRegexCache[step.MaskingPattern] = new Regex(cleanPattern, RegexOptions.IgnoreCase);
+                            cachedRegex = LogPatternMatcher.BuildRegex(step.MaskingPattern);
+                            _previewRegexCache[step.MaskingPattern] = cachedRegex;
                         }
 
-                        // 💡 캐시된 정규식으로 초고속 매칭 검사
-                        if (_previewRegexCache[step.MaskingPattern].IsMatch(logModel.LogMessage ?? ""))
+                        if (LogPatternMatcher.IsMatch(cachedRegex, logModel.LogMessage))
                         {
                             isMatchedRule = true;
                             break;
@@ -408,7 +408,22 @@ namespace GateHelper.LogValidator
                 return;
             }
 
-            if (_selectedTemplateForEdit != null)
+            if (_selectedLadderStepForEdit != null)
+            {
+                // 💡 [LV-5] 사다리 스텝을 드래그해 편집한 경우 해당 스텝을 직접 갱신
+                _selectedLadderStepForEdit.EventName = eventName;
+                _selectedLadderStepForEdit.MaskingPattern = patternText;
+                _previewRegexCache.Clear();
+
+                olvScenarioLadder.RefreshObject(_selectedLadderStepForEdit);
+                RefreshStepTooltips();
+                if (olvScenarioRawLog.Visible)
+                    olvScenarioRawLog.BuildList(true);
+
+                _selectedLadderStepForEdit = null;
+                ShowToast($"✓ Step이 수정되었습니다 ({eventName})");
+            }
+            else if (_selectedTemplateForEdit != null)
             {
                 if (_unitTemplateList.Exists(u => u != _selectedTemplateForEdit && u.EventName == eventName))
                 {
@@ -540,6 +555,14 @@ namespace GateHelper.LogValidator
             int toIndex = targetItem != null ? _scenarioLadderList.IndexOf(targetItem.RowObject as ScenarioStepModel) : _scenarioLadderList.Count - 1;
 
             if (fromIndex < 0 || toIndex < 0 || fromIndex == toIndex) return;
+
+            // 💡 [LV-5] 비그룹 스텝을 다른 그룹의 한가운데로 드롭해 그룹 연속성이 찢어지는 현상 차단
+            if (WouldSplitExistingGroup(fromIndex, toIndex))
+            {
+                MessageBox.Show("다른 그룹 내부로 스텝을 끼워 넣을 수 없습니다.\n그룹의 바깥쪽(앞 또는 뒤)으로 이동해 주세요.",
+                    "이동 불가 안내", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
 
             _scenarioLadderList.RemoveAt(fromIndex);
             _scenarioLadderList.Insert(toIndex, draggedStep);
@@ -723,11 +746,29 @@ namespace GateHelper.LogValidator
             {
                 var selected = olvScenarioLadder.SelectedObject as ScenarioStepModel;
                 if (selected == null) return;
+                if (selected.GroupId > 0)
+                {
+                    MessageBox.Show($"[Step {selected.StepNo}] 스텝은 그룹으로 묶여 있어 개별 이동할 수 없습니다.\n순서를 변경하려면 먼저 [그룹 해제]를 진행해 주세요.",
+                        "이동 불가 안내", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
                 int index = _scenarioLadderList.IndexOf(selected);
                 if (index <= 0) return;
+
+                // 바로 위 스텝이 그룹이면 그룹 전체를 건너뛰어 그룹 연속성 보존
+                int targetIndex = index - 1;
+                int neighborGroupId = _scenarioLadderList[targetIndex].GroupId;
+                if (neighborGroupId > 0)
+                {
+                    while (targetIndex > 0 && _scenarioLadderList[targetIndex - 1].GroupId == neighborGroupId)
+                        targetIndex--;
+                }
+
                 _scenarioLadderList.RemoveAt(index);
-                _scenarioLadderList.Insert(index - 1, selected);
+                _scenarioLadderList.Insert(targetIndex, selected);
                 ReIndexScenarioSteps();
+                RefreshAndGroupVisual();
+                RefreshStepTooltips();
             });
 
             // 7. Move Down
@@ -735,20 +776,49 @@ namespace GateHelper.LogValidator
             {
                 var selected = olvScenarioLadder.SelectedObject as ScenarioStepModel;
                 if (selected == null) return;
+                if (selected.GroupId > 0)
+                {
+                    MessageBox.Show($"[Step {selected.StepNo}] 스텝은 그룹으로 묶여 있어 개별 이동할 수 없습니다.\n순서를 변경하려면 먼저 [그룹 해제]를 진행해 주세요.",
+                        "이동 불가 안내", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
                 int index = _scenarioLadderList.IndexOf(selected);
                 if (index < 0 || index >= _scenarioLadderList.Count - 1) return;
+
+                // 바로 아래 스텝이 그룹이면 그룹 전체를 건너뛰어 그룹 연속성 보존
+                int targetIndex = index + 1;
+                int neighborGroupId = _scenarioLadderList[targetIndex].GroupId;
+                if (neighborGroupId > 0)
+                {
+                    while (targetIndex < _scenarioLadderList.Count - 1 && _scenarioLadderList[targetIndex + 1].GroupId == neighborGroupId)
+                        targetIndex++;
+                }
+
                 _scenarioLadderList.RemoveAt(index);
-                _scenarioLadderList.Insert(index + 1, selected);
+                _scenarioLadderList.Insert(targetIndex, selected);
                 ReIndexScenarioSteps();
+                RefreshAndGroupVisual();
+                RefreshStepTooltips();
             });
 
-            // 8. Delete Selected
+            // 8. Delete Selected (다중 선택 삭제 지원 + 1개만 남은 고아 그룹 자동 해제)
             var menuDelete = new ToolStripMenuItem("Delete Selected", null, (s, e) =>
             {
-                var selected = olvScenarioLadder.SelectedObject as ScenarioStepModel;
-                if (selected == null) return;
-                _scenarioLadderList.Remove(selected);
+                var toRemove = olvScenarioLadder.SelectedObjects.Cast<ScenarioStepModel>().ToList();
+                if (toRemove.Count == 0) return;
+
+                foreach (var item in toRemove)
+                {
+                    if (ReferenceEquals(_selectedLadderStepForEdit, item))
+                        _selectedLadderStepForEdit = null;
+                    _scenarioLadderList.Remove(item);
+                }
+
+                CleanupOrphanGroups();
+                _previewRegexCache.Clear();
                 ReIndexScenarioSteps();
+                RefreshAndGroupVisual();
+                RefreshStepTooltips();
             });
 
             // 💡 개별/다중 선택 컨텍스트 유연 제어
@@ -918,6 +988,48 @@ namespace GateHelper.LogValidator
             return dlg.ShowDialog(this) == DialogResult.OK ? txt.Text : null;
         }
 
+        // 💡 [LV-5] 드래그 이동이 기존 그룹의 연속성을 깨뜨리는지 사전 검사
+        private bool WouldSplitExistingGroup(int fromIndex, int toIndex)
+        {
+            var simulated = new List<ScenarioStepModel>(_scenarioLadderList);
+            var moving = simulated[fromIndex];
+            simulated.RemoveAt(fromIndex);
+            simulated.Insert(toIndex, moving);
+
+            var seenFinishedGroups = new HashSet<int>();
+            int prevGroupId = 0;
+            foreach (var st in simulated)
+            {
+                if (st.GroupId > 0)
+                {
+                    if (st.GroupId != prevGroupId && seenFinishedGroups.Contains(st.GroupId))
+                        return true;
+                }
+                if (prevGroupId > 0 && st.GroupId != prevGroupId)
+                    seenFinishedGroups.Add(prevGroupId);
+                prevGroupId = st.GroupId;
+            }
+            return false;
+        }
+
+        // 💡 [LV-5] 스텝 삭제 후 멤버가 1개만 남은 고아 그룹 자동 해제
+        private void CleanupOrphanGroups()
+        {
+            var groupCounts = _scenarioLadderList
+                .Where(st => st.GroupId > 0)
+                .GroupBy(st => st.GroupId)
+                .ToDictionary(g => g.Key, g => g.Count());
+
+            foreach (var st in _scenarioLadderList)
+            {
+                if (st.GroupId > 0 && groupCounts.TryGetValue(st.GroupId, out int cnt) && cnt < 2)
+                {
+                    st.GroupId = 0;
+                    st.GroupType = ValidatorConstants.GROUP_AND;
+                }
+            }
+        }
+
         // 💡 [사다리 단계 재인덱싱] 드롭, 이동, 삭제 등으로 인해 StepNo가 꼬일 수 있으므로 항상 최신화
         private void ReIndexScenarioSteps()
         {
@@ -953,6 +1065,9 @@ namespace GateHelper.LogValidator
             }
 
             _scenarioLadderList.Clear();
+            _previewRegexCache.Clear();
+            _currentScenarioDirectory = null;
+            _selectedLadderStepForEdit = null;
             olvScenarioLadder.SetObjects(_scenarioLadderList);
             txtScenarioName.Text = string.Empty;
         }
@@ -974,9 +1089,22 @@ namespace GateHelper.LogValidator
                 return;
             }
 
+            // 💡 [LV7] 파일명 금지 문자 및 경로 이탈(../, \, /) 차단
+            if (scenarioName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                scenarioName.Contains("..") || scenarioName.Contains("/") || scenarioName.Contains("\\"))
+            {
+                MessageBox.Show("시나리오 명칭에 파일명으로 사용할 수 없는 문자(\\ / : * ? \" < > | ..)가 포함되어 있습니다.",
+                    "Invalid Scenario Name", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtScenarioName.Focus();
+                return;
+            }
+
             try
             {
-                string targetDir = GetScenarioDirectoryPath();
+                // 💡 [LV-4] 하위 폴더에서 불러온 시나리오는 원본 폴더에 그대로 저장
+                string targetDir = (!string.IsNullOrEmpty(_currentScenarioDirectory) && Directory.Exists(_currentScenarioDirectory))
+                    ? _currentScenarioDirectory
+                    : GetScenarioDirectoryPath();
                 string targetFilePath = Path.Combine(targetDir, $"{scenarioName}.json");
 
                 // 💡 동일한 이름의 파일이 이미 있으면 덮어쓰기 확인
@@ -1055,6 +1183,9 @@ namespace GateHelper.LogValidator
                 if (loadedSteps != null)
                 {
                     _scenarioLadderList = loadedSteps;
+                    _currentScenarioDirectory = Path.GetDirectoryName(filePath);
+                    _selectedLadderStepForEdit = null;
+                    _previewRegexCache.Clear();
 
                     // 💡 [교정] 화면에 뿌리기 전에 꼬여있거나 0으로 채워진 StepNo를 1, 2, 3... 순서대로 강제 재배정합니다.
                     ReIndexScenarioSteps();

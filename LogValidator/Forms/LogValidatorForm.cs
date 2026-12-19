@@ -335,8 +335,8 @@ namespace GateHelper.LogValidator
                 if (!File.Exists(fullPath)) return;
 
                 string json = File.ReadAllText(fullPath);
-                var steps = System.Text.Json.JsonSerializer.Deserialize<
-                                   List<ScenarioStepModel>>(json);
+                var steps = System.Text.Json.JsonSerializer.Deserialize<List<ScenarioStepModel>>(
+                    json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                 if (steps == null || steps.Count == 0) return;
 
                 ShowStepPreview(selected.ScenarioName, steps);

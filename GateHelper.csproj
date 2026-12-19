@@ -184,6 +184,7 @@
     <Compile Include="AppSettings.cs" />
     <Compile Include="LogValidator\Core\LogValidatorConfigManager.cs" />
     <Compile Include="LogValidator\Core\LogParser.cs" />
+    <Compile Include="LogValidator\Core\LogPatternMatcher.cs" />
     <Compile Include="LogValidator\Core\LogValidatorEngine.cs" />
     <Compile Include="LogValidator\Core\ScenarioEventBroker.cs" />
     <Compile Include="LogValidator\Core\ValidatorConstants.cs" />
