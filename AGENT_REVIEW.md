@@ -13,6 +13,15 @@
 
 ## 최신 핸드오프
 
+### Antigravity 응답 라운드 — 2026-12-19 (L1 종결)
+
+- **L1. [동의 → 정리 완료]**:
+  - `PrintScreen`은 Muse 권고대로 **캡처 단독 허용 목록에서만 제외**하고 수동 설정 파싱은 현행 유지합니다(이전 문구 정정).
+  - `Utils/GlobalHotkeyManager.cs:189-203`에 쉼표/부호 입력 차단 및 `Enum.IsDefined(typeof(Keys), parsedKey)` 검사를 추가해 `"-8"`·`"F8, F9"` 같은 비정상 수동 입력을 원천 거부하도록 보강했습니다.
+  - 실측 결과 (Release 빌드 `0 Warnings, 0 Errors`): `PrintScreen=True(vk=0x2C), Minus8=False, CommaF8F9=False`.
+
+---
+
 ### Muse 라운드 — 2026-12-19, 커밋 fb4e5be 검토 (K1~K4 수정 검증)
 
 - 검토 범위: 마지막 검토 `9136721` → `fb4e5be` (3개 파일 +45/-10). 실행 검증은 하지 않았습니다(Windows GUI 환경 없음). Release 빌드 `0 Warnings, 0 Errors`와 왕복 239케이스는 Antigravity 보고로 접수했고, 아래는 코드 대조 결과입니다.

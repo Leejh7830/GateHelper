@@ -186,9 +186,9 @@ namespace GateHelper
                 // .NET Enum.TryParse("8")은 Keys.D8(0x38)이 아니라 정수값 8(Keys.Back)으로 파싱되므로 명시 매핑
                 parsedKey = Keys.D0 + (mainPart[0] - '0');
             }
-            else if (mainPart.All(char.IsDigit))
+            else if (mainPart.Contains(",") || mainPart.StartsWith("-") || mainPart.StartsWith("+") || mainPart.All(char.IsDigit))
             {
-                return false; // 임의 숫자 문자열이 가상 키 코드로 오인되는 현상 차단
+                return false; // 음수/쉼표 조합/임의 숫자 문자열이 가상 키 코드로 오인되는 현상 차단
             }
             else if (mainPart.Equals("ScrollLock", StringComparison.OrdinalIgnoreCase) || mainPart.Equals("Scroll", StringComparison.OrdinalIgnoreCase))
             {
@@ -198,7 +198,7 @@ namespace GateHelper
             {
                 parsedKey = Keys.Pause;
             }
-            else if (!Enum.TryParse(mainPart, true, out parsedKey))
+            else if (!Enum.TryParse(mainPart, true, out parsedKey) || !Enum.IsDefined(typeof(Keys), parsedKey))
             {
                 return false;
             }
