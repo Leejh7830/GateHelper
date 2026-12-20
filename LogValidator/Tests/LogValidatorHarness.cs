@@ -8,7 +8,7 @@
 //   & bin\Release\__lv_harness.exe
 //   Remove-Item bin\Release\__lv_harness.exe, bin\Release\__lv_harness.exe.config -Force
 //
-// 기대 결과: SUMMARY: Passed=52, Failed=0 (ExitCode 0)
+// 기대 결과: SUMMARY: Passed=54, Failed=0 (ExitCode 0)
 // =============================================================================
 
 using System;
@@ -1110,7 +1110,7 @@ class LogValidatorHarness
                 var presetSvc = new PresetPackService();
                 var presets = presetSvc.ListAvailablePresets();
                 string presetDir = Path.Combine(tempDir, "preset_out");
-                var targetRules = new LogValidatorRuleConfig();
+                var targetRules = LogValidatorRuleConfig.CreateDefault();
                 var applyRes = presetSvc.ApplyPreset("STO", presetDir, targetRules, overwriteExistingFiles: false, overwriteExistingRules: false);
                 Assert(presets.Any(p => p.Id == "STO") &&
                        applyRes.AddedFiles.Count == 7 &&
@@ -1125,7 +1125,7 @@ class LogValidatorHarness
             {
                 var presetSvc = new PresetPackService();
                 string presetDir = Path.Combine(tempDir, "preset_no_overwrite");
-                var rulesFirst = new LogValidatorRuleConfig();
+                var rulesFirst = LogValidatorRuleConfig.CreateDefault();
                 presetSvc.ApplyPreset("STO", presetDir, rulesFirst, overwriteExistingFiles: false, overwriteExistingRules: false);
 
                 string customFile = Path.Combine(presetDir, "STO_Carrier_IN_Normal.json");
@@ -1139,6 +1139,49 @@ class LogValidatorHarness
                        afterContent == "USER_CUSTOM_CONTENT",
                     "T50_PresetPackNeverSilentlyOverwritesUserFiles",
                     $"Skipped={applySecond.SkippedFiles.Count}, RulesSkipped={applySecond.RulesSkipped}, Preserved={afterContent == "USER_CUSTOM_CONTENT"}");
+            }
+
+            // T51 [AA1]: STO preset port-role bands (3xx=InOnly, 4xx=OutOnly, 5xx=Bidirectional, 101=main unassigned) count IN/OUT accurately
+            {
+                var presetSvc = new PresetPackService();
+                var stoRules = LogValidatorRuleConfig.CreateDefault();
+                presetSvc.ApplyPreset("STO", null, stoRules, overwriteExistingFiles: false, overwriteExistingRules: true);
+
+                var logs51 = new List<RawLogModel>
+                {
+                    Log(1, "2026-12-19 10:00:01.000 [EQP_A-301] [I_CARRIER_IN_COMPLETE] (Boolean) : ON", "EQP_A-301", secOffset: 0),
+                    Log(2, "2026-12-19 10:00:02.000 [EQP_A-302] [I_CARRIER_IN_COMPLETE] (Boolean) : ON", "EQP_A-302", secOffset: 1),
+                    Log(3, "2026-12-19 10:00:03.000 [EQP_A-401] [I_CARRIER_REMOVE_COMPLETE] (Boolean) : ON", "EQP_A-401", secOffset: 2),
+                    Log(4, "2026-12-19 10:00:04.000 [EQP_A-402] [I_CARRIER_REMOVE_COMPLETE] (Boolean) : ON", "EQP_A-402", secOffset: 3),
+                    Log(5, "2026-12-19 10:00:05.000 [EQP_A-501] [I_CARRIER_IN_COMPLETE] (Boolean) : ON", "EQP_A-501", secOffset: 4),
+                    Log(6, "2026-12-19 10:00:06.000 [EQP_A-501] [I_CARRIER_REMOVE_COMPLETE] (Boolean) : ON", "EQP_A-501", secOffset: 5),
+                    Log(7, "2026-12-19 10:00:07.000 [EQP_A-101] [I_CARRIER_IN_COMPLETE] (Boolean) : ON", "EQP_A-101", secOffset: 6), // main unit unassigned
+                };
+                var res51 = new WatchSetAnalyzer().Analyze(logs51, new List<ScenarioEvaluator>(), default, stoRules);
+                Assert(res51.TotalAnomalyCount == 0 &&
+                       res51.Inventory.IsConfigured &&
+                       res51.Inventory.FixedInCount == 2 &&
+                       res51.Inventory.FixedOutCount == 2 &&
+                       res51.Inventory.BidirectionalInCount == 1 &&
+                       res51.Inventory.BidirectionalOutCount == 1,
+                    "T51_AA1_StoPresetInventoryMatchesPortBands",
+                    $"Anom={res51.TotalAnomalyCount}, Fixed={res51.Inventory.FixedInCount}/{res51.Inventory.FixedOutCount}, Bi={res51.Inventory.BidirectionalInCount}/{res51.Inventory.BidirectionalOutCount}");
+            }
+
+            // T52 [AA3]: Custom IdleResetPatterns alone is detected as conflict & protected from silent overwrite
+            {
+                var presetSvc = new PresetPackService();
+                var customIdleRules = LogValidatorRuleConfig.CreateDefault();
+                customIdleRules.IdleResetPatterns = new List<string> { "*=LOW" };
+
+                bool conflict = presetSvc.HasExistingDataConflict("STO", null, customIdleRules);
+                var res52 = presetSvc.ApplyPreset("STO", null, customIdleRules, overwriteExistingFiles: false, overwriteExistingRules: false);
+                Assert(conflict &&
+                       res52.RulesSkipped &&
+                       customIdleRules.IdleResetPatterns.Count == 1 &&
+                       customIdleRules.IdleResetPatterns[0] == "*=LOW",
+                    "T52_AA3_CustomIdleResetOnlyProtectedFromOverwrite",
+                    $"Conflict={conflict}, Skipped={res52.RulesSkipped}, Patterns={string.Join(",", customIdleRules.IdleResetPatterns)}");
             }
         }
         finally

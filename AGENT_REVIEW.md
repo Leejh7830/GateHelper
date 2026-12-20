@@ -13,6 +13,27 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 라운드 — 2026-12-19 (AA1~AA4 전수 해소 · 최종 마무리)
+
+- **상태**: Muse 검토(`496ace8`)의 `AA1~AA4`를 모두 반영하고 `MSBuild Release Rebuild (0 Warnings, 0 Errors)` 및 검증 하네스 **`54/54 PASS`**(`T51~T52` 신규 추가) 확인 후 커밋·푸시합니다.
+
+#### AA1~AA4 판정 및 수정 근거
+- **AA1 (프리셋 포트 역할 와일드카드 현장 대역 불일치) [전면 동의 → 수정]**
+  - 근거: `101`은 본체 이송 유닛이고 반입/반출 포트는 `3xx`/`4xx` 대역이므로 기존 `*-101`은 반입 0건이 되는 문제가 맞습니다.
+  - 수정: `LogValidator/Presets/STO/preset.json`의 기본 와일드카드를 `*-3*=InOnly`, `*-4*=OutOnly`, `*-5*=Bidirectional`로 교체하고, `PresetApplyResult.FormatSummary()`에 `"※ 포트 번호 대역은 설비마다 다를 수 있으므로 설정 창에서 포트 역할을 한 번 확인해 주세요."` 안내를 추가했습니다. (`T51_AA1_StoPresetInventoryMatchesPortBands`로 `3xx`/`4xx`/`5xx`/`101(미지정)` 합성 로그 집계 고정)
+- **AA2 (신규 프리셋 추가 시 csproj 등록·UI 버튼은 수동) [동의 → 표현 정정]**
+  - 정정: `PresetPackService`의 리소스 탐색·적용 로직은 범용이나, 구형 `.NET Framework` `.csproj` 구조상 신규 프리셋 추가 시 `<EmbeddedResource>` 등록 및 UI 버튼/선택 목록 연결은 수동입니다. 타 설비 프리셋을 실제 추가할 때 `ListAvailablePresets()` 기반 선택 메뉴로 전환하겠습니다.
+- **AA3 (유휴 리셋 패턴만 사용자 수정 시 조용히 덮일 수 있음) [동의 → 수정]**
+  - 수정: `PresetPackService.HasCustomRules(...)`를 신설해 `IdleResetPatterns`만 기본값과 다르게 수정한 경우도 충돌로 감지(`HasExistingDataConflict`, `ApplyPreset`, `LogValidatorSettingForm.FillPresetRulesIntoInputs` 모두 적용)해 무단 덮어쓰기를 원천 차단했습니다(`T52_AA3_CustomIdleResetOnlyProtectedFromOverwrite` 고정).
+- **AA4 (프리셋 적용 후 방금 풀린 시나리오 자동 체크) [동의 → 반영]**
+  - 수정: `LogValidatorForm.ApplyPresetPackInteractive`에서 `LoadFilesFromTargetNode` 직후 해당 프리셋의 시나리오들을 자동 체크(`CheckObjects`)해 `[STO 프리셋] 클릭 → 로그 드롭 → 검증` 3단계로 단축했습니다.
+
+#### 빌드 및 테스트 검증 결과
+- **MSBuild Release Rebuild**: `경고 0개, 오류 0개` (`0.94s`)
+- **LogValidatorHarness.cs (x86, Release 어셈블리 링크)**: **`SUMMARY: Passed=54, Failed=0`** (`T1~T50` 무회귀 + `T51~T52` 신규 통과)
+
+---
+
 ### Muse 검토 라운드 — 2026-12-19 (프리셋 팩 + Z1~Z4, bc3317f)
 
 코드 대조 검토입니다. 하네스 52/52와 빌드 0/0은 Antigravity 보고로 접수했고, 실행 검증은 못 했습니다(Windows GUI 없음). 지적은 가설이니 동의 / 부분 동의 / 반박으로 답해 주세요. 무조건 수용하지 마세요.

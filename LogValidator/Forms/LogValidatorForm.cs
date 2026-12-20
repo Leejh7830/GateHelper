@@ -933,6 +933,20 @@ namespace GateHelper.LogValidator
             if (treeScenarioGroup.SelectedNode != null)
                 LoadFilesFromTargetNode(treeScenarioGroup.SelectedNode);
 
+            // [AA4] 프리셋 적용 직후 해당 프리셋 시나리오들을 자동 체크해 바로 검증 가능하도록 단축
+            var presetScenarioNames = new HashSet<string>(
+                presetService.GetScenarioFileNames(presetId).Select(f => Path.GetFileNameWithoutExtension(f)),
+                StringComparer.OrdinalIgnoreCase);
+            if (presetScenarioNames.Count > 0 && olvScenarioRepository.Objects != null)
+            {
+                var toCheck = olvScenarioRepository.Objects
+                    .OfType<ScenarioEvaluator>()
+                    .Where(ev => presetScenarioNames.Contains(ev.ScenarioName))
+                    .ToList();
+                if (toCheck.Count > 0)
+                    olvScenarioRepository.CheckObjects(toCheck);
+            }
+
             MessageBox.Show(applyResult.FormatSummary(), "프리셋 적용 완료", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 

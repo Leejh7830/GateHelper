@@ -1,7 +1,7 @@
 {
   "Id": "STO",
   "DisplayName": "STO 표준 프리셋 (시나리오 7종 + 포트/재고 규칙)",
-  "Description": "STO 시나리오 7종과 반입(IN)/반출(REMOVE 단일 차감) 패턴 및 기본 포트 역할 와일드카드(*-101=InOnly, *-401=OutOnly, *-501=Bidirectional)를 적용합니다. 설비별 포트 번호는 설정에서 자유롭게 수정할 수 있습니다.",
+  "Description": "STO 시나리오 7종과 반입(IN)/반출(REMOVE 단일 차감) 패턴 및 기본 포트 역할 와일드카드(*-3*=InOnly, *-4*=OutOnly, *-5*=Bidirectional)를 적용합니다. 설비별 포트 번호는 설정에서 자유롭게 수정할 수 있습니다.",
   "Rules": {
     "IdleResetPatterns": [
       "*: OFF",
@@ -15,17 +15,17 @@
     ],
     "PortRoles": [
       {
-        "UnitIdPattern": "*-101",
+        "UnitIdPattern": "*-3*",
         "Role": "InOnly",
         "SlotCapacity": 0
       },
       {
-        "UnitIdPattern": "*-401",
+        "UnitIdPattern": "*-4*",
         "Role": "OutOnly",
         "SlotCapacity": 0
       },
       {
-        "UnitIdPattern": "*-501",
+        "UnitIdPattern": "*-5*",
         "Role": "Bidirectional",
         "SlotCapacity": 0
       }

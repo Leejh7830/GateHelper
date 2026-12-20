@@ -29,11 +29,14 @@ namespace GateHelper.LogValidator.Services
         public string FormatSummary()
         {
             string ruleState = RulesApplied ? "규칙 적용됨" : (RulesSkipped ? "기존 규칙 유지(건너뜀)" : "규칙 없음");
+            string portHint = RulesApplied
+                ? "\n\n※ 포트 번호 대역은 설비마다 다를 수 있으므로, 설정 창에서 포트 역할을 한 번 확인해 주세요."
+                : string.Empty;
             return $"[{PresetId} 프리셋 적용 결과]\n" +
                    $"• 시나리오 추가: {AddedFiles.Count}개\n" +
                    $"• 시나리오 덮어씀: {OverwrittenFiles.Count}개\n" +
                    $"• 기존 파일 유지(건너뜀): {SkippedFiles.Count}개\n" +
-                   $"• 포트/재고 규칙: {ruleState}";
+                   $"• 포트/재고 규칙: {ruleState}{portHint}";
         }
     }
 
@@ -120,9 +123,31 @@ namespace GateHelper.LogValidator.Services
                 }
             }
 
-            if (currentRules != null && currentRules.HasPortLifecycleRules)
+            if (HasCustomRules(currentRules))
                 return true;
 
+            return false;
+        }
+
+        /// <summary>
+        /// [AA3] 포트 역할/IN·OUT 패턴뿐 아니라 사용자가 유휴 리셋 패턴만 수정한 경우도 사용자 설정으로 보호합니다.
+        /// </summary>
+        public static bool HasCustomRules(LogValidatorRuleConfig rules)
+        {
+            if (rules == null) return false;
+            if (rules.HasPortLifecycleRules) return true;
+            if (rules.InEventPatterns != null && rules.InEventPatterns.Count > 0) return true;
+            if (rules.OutEventPatterns != null && rules.OutEventPatterns.Count > 0) return true;
+            if (rules.PortRoles != null && rules.PortRoles.Count > 0) return true;
+
+            var defaultIdle = LogValidatorRuleConfig.CreateDefault().IdleResetPatterns;
+            var curIdle = rules.IdleResetPatterns ?? new List<string>();
+            if (curIdle.Count != defaultIdle.Count) return true;
+            for (int i = 0; i < curIdle.Count; i++)
+            {
+                if (!string.Equals(curIdle[i], defaultIdle[i], StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
             return false;
         }
 
@@ -164,10 +189,10 @@ namespace GateHelper.LogValidator.Services
                 }
             }
 
-            // 2. 선언 규칙 적용 (기존 포트 규칙이 있을 때 overwriteExistingRules=false면 유지)
+            // 2. 선언 규칙 적용 (기존 사용자 규칙이 있을 때 overwriteExistingRules=false면 유지)
             if (targetRules != null && manifest.Rules != null)
             {
-                bool hasCustomRules = targetRules.HasPortLifecycleRules;
+                bool hasCustomRules = HasCustomRules(targetRules);
                 if (hasCustomRules && !overwriteExistingRules)
                 {
                     result.RulesSkipped = true;

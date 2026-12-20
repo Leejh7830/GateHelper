@@ -205,9 +205,14 @@ namespace GateHelper.LogValidator
             var manifest = new PresetPackService().LoadManifest(presetId);
             if (manifest == null || manifest.Rules == null) return;
 
-            bool hasExisting = !string.IsNullOrWhiteSpace(_txtInPatterns.Text) ||
-                               !string.IsNullOrWhiteSpace(_txtOutPatterns.Text) ||
-                               !string.IsNullOrWhiteSpace(_txtPortRoles.Text);
+            var currentDraft = new LogValidatorRuleConfig
+            {
+                IdleResetPatterns = TextToPatternLines(_txtIdleResetPatterns.Text),
+                InEventPatterns = TextToPatternLines(_txtInPatterns.Text),
+                OutEventPatterns = TextToPatternLines(_txtOutPatterns.Text),
+                PortRoles = ParsePortRoleLines(_txtPortRoles.Text, out _)
+            };
+            bool hasExisting = PresetPackService.HasCustomRules(currentDraft);
             if (hasExisting)
             {
                 var dr = MessageBox.Show(
