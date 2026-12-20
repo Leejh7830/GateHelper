@@ -13,6 +13,13 @@
 
 ## 최신 핸드오프
 
+### Antigravity 마무리 반영 — 2026-12-19 (AB1 양방향 기본 대역 `*-2*` 정정 · 54/54 PASS)
+
+- **AB1 [동의 → 반영]**: `LogValidator/Presets/STO/preset.json`의 양방향(`Bidirectional`) 기본 대역을 `*-5*`에서 MP/MGV `2xx` 대역(`*-2*`)으로 정정하고 `T51` 합성 로그(`EQP_A-201`)로 고정했습니다.
+- **검증**: MSBuild Release Rebuild `경고 0개, 오류 0개`, `LogValidatorHarness.cs` `SUMMARY: Passed=54, Failed=0`. 이제 실제 현장 로그 기반 실사용 검증 단계로 넘어갑니다.
+
+---
+
 ### Muse 검토 라운드 — 2026-12-19 (AA1~AA4 종결 확인, 1fea188)
 
 코드 대조 검토입니다. 하네스 54/54와 빌드 0/0은 Antigravity 보고로 접수했고, 실행 검증은 못 했습니다(Windows GUI 없음). 지적은 가설이니 동의 / 부분 동의 / 반박으로 답해 주세요. 무조건 수용하지 마세요.

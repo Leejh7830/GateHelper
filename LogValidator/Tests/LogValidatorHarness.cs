@@ -1141,7 +1141,7 @@ class LogValidatorHarness
                     $"Skipped={applySecond.SkippedFiles.Count}, RulesSkipped={applySecond.RulesSkipped}, Preserved={afterContent == "USER_CUSTOM_CONTENT"}");
             }
 
-            // T51 [AA1]: STO preset port-role bands (3xx=InOnly, 4xx=OutOnly, 5xx=Bidirectional, 101=main unassigned) count IN/OUT accurately
+            // T51 [AA1 / AB1]: STO preset port-role bands (3xx=InOnly, 4xx=OutOnly, 2xx=Bidirectional, 101=main unassigned) count IN/OUT accurately
             {
                 var presetSvc = new PresetPackService();
                 var stoRules = LogValidatorRuleConfig.CreateDefault();
@@ -1153,8 +1153,8 @@ class LogValidatorHarness
                     Log(2, "2026-12-19 10:00:02.000 [EQP_A-302] [I_CARRIER_IN_COMPLETE] (Boolean) : ON", "EQP_A-302", secOffset: 1),
                     Log(3, "2026-12-19 10:00:03.000 [EQP_A-401] [I_CARRIER_REMOVE_COMPLETE] (Boolean) : ON", "EQP_A-401", secOffset: 2),
                     Log(4, "2026-12-19 10:00:04.000 [EQP_A-402] [I_CARRIER_REMOVE_COMPLETE] (Boolean) : ON", "EQP_A-402", secOffset: 3),
-                    Log(5, "2026-12-19 10:00:05.000 [EQP_A-501] [I_CARRIER_IN_COMPLETE] (Boolean) : ON", "EQP_A-501", secOffset: 4),
-                    Log(6, "2026-12-19 10:00:06.000 [EQP_A-501] [I_CARRIER_REMOVE_COMPLETE] (Boolean) : ON", "EQP_A-501", secOffset: 5),
+                    Log(5, "2026-12-19 10:00:05.000 [EQP_A-201] [I_CARRIER_IN_COMPLETE] (Boolean) : ON", "EQP_A-201", secOffset: 4),
+                    Log(6, "2026-12-19 10:00:06.000 [EQP_A-201] [I_CARRIER_REMOVE_COMPLETE] (Boolean) : ON", "EQP_A-201", secOffset: 5),
                     Log(7, "2026-12-19 10:00:07.000 [EQP_A-101] [I_CARRIER_IN_COMPLETE] (Boolean) : ON", "EQP_A-101", secOffset: 6), // main unit unassigned
                 };
                 var res51 = new WatchSetAnalyzer().Analyze(logs51, new List<ScenarioEvaluator>(), default, stoRules);
