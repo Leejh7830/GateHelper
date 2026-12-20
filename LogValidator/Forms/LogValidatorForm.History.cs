@@ -421,29 +421,42 @@ namespace GateHelper.LogValidator
 
             await HandleDroppedLogPathsAsync(fresh.ExistingPaths.ToArray(), recordHistory: false);
 
-            // 체크했던 시나리오 복원 (삭제·개명된 시나리오는 제외하고 안내)
-            RestoreCheckedScenariosFromHistory(probe.Entry.CheckedScenarioNames);
+            // [AD2] 저장된 시나리오 폴더 노드까지 복원 후 체크 시나리오 적용 (삭제·개명된 시나리오는 제외하고 안내)
+            RestoreCheckedScenariosFromHistory(probe.Entry.ScenarioDirectory, probe.Entry.CheckedScenarioNames);
 
             // 최신 시각으로 기록 갱신
             RecordCurrentSessionToHistory();
 
-            if (fresh.Status == HistoryAvailabilityStatus.AllAvailableModified)
+            // [AD3] PartialMissing과 파일 변경이 함께 발생한 경우에도 변경 토스트 안내
+            if (fresh.ModifiedPaths.Count > 0)
             {
-                ShowToast("⚠ 저장 이후 수정된 파일이 포함되어 최신 내용으로 불러왔습니다.", 3500);
+                ShowToast($"⚠ 저장 이후 수정된 파일({fresh.ModifiedPaths.Count}개)이 포함되어 최신 내용으로 불러왔습니다.", 3500);
             }
         }
 
-        private void RestoreCheckedScenariosFromHistory(List<string> savedNames)
+        private void RestoreCheckedScenariosFromHistory(string savedScenarioDirectory, List<string> savedNames)
         {
+            // [AD2] 저장 당시 시나리오 하위 폴더가 트리에 존재하면 해당 폴더 노드로 먼저 이동
+            if (!string.IsNullOrWhiteSpace(savedScenarioDirectory) && treeScenarioGroup != null)
+            {
+                var targetNode = FindTreeNodeByDirectory(treeScenarioGroup.Nodes, savedScenarioDirectory);
+                if (targetNode != null && treeScenarioGroup.SelectedNode != targetNode)
+                {
+                    treeScenarioGroup.SelectedNode = targetNode;
+                    LoadFilesFromTargetNode(targetNode);
+                }
+            }
+
             if (savedNames == null || savedNames.Count == 0 || olvScenarioRepository.Objects == null) return;
 
             var targetSet = new HashSet<string>(savedNames, StringComparer.OrdinalIgnoreCase);
             var available = olvScenarioRepository.Objects.OfType<ScenarioEvaluator>().ToList();
             var toCheck = available.Where(ev => targetSet.Contains(ev.ScenarioName)).ToList();
 
+            // [AD2] 0개 매칭 시에도 이전 세션의 체크가 잔류하지 않도록 항상 초기화
+            olvScenarioRepository.UncheckAll();
             if (toCheck.Count > 0)
             {
-                olvScenarioRepository.UncheckAll();
                 olvScenarioRepository.CheckObjects(toCheck);
             }
 
@@ -452,6 +465,23 @@ namespace GateHelper.LogValidator
             {
                 ShowToast($"이전 시나리오 중 {missingScenarioCount}개가 삭제/변경되어 제외되었습니다.", 3500);
             }
+        }
+
+        private static TreeNode FindTreeNodeByDirectory(TreeNodeCollection nodes, string targetDir)
+        {
+            if (nodes == null || string.IsNullOrWhiteSpace(targetDir)) return null;
+            string normalizedTarget = targetDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            foreach (TreeNode node in nodes)
+            {
+                if (node.Tag is string dir &&
+                    string.Equals(dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), normalizedTarget, StringComparison.OrdinalIgnoreCase))
+                {
+                    return node;
+                }
+                var child = FindTreeNodeByDirectory(node.Nodes, normalizedTarget);
+                if (child != null) return child;
+            }
+            return null;
         }
 
         private void RecordCurrentSessionToHistory()
@@ -474,6 +504,12 @@ namespace GateHelper.LogValidator
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question);
             if (dr != DialogResult.Yes) return;
+
+            // [AD1] 진행 중인 비동기 사전 검사를 즉시 무효화·취소해 삭제된 기록이 되살아나는 경합 차단
+            _historyProbeGeneration++;
+            try { _historyProbeCts?.Cancel(); } catch { }
+            _historyProbeCts?.Dispose();
+            _historyProbeCts = null;
 
             _historyService.ClearAll();
             _latestHistoryProbes.Clear();

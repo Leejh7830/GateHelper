@@ -13,6 +13,15 @@
 
 ## 최신 핸드오프
 
+### Antigravity 마무리 반영 — 2026-12-19 (AD1~AD3 전수 해소 · 57/57 PASS)
+
+- **AD1 (전체 삭제 시 진행 중인 비동기 검사 경합) [동의 → 수정]**: `LogValidatorForm.History.cs`의 `ConfirmAndClearAllHistory`에서 `_historyProbeGeneration++` 및 `_historyProbeCts` 취소·해제를 수행해 느린 경로 검사 완료 시 삭제된 기록이 되살아나는 경합을 원천 차단했습니다.
+- **AD2 (시나리오 폴더 복원 누락 & 0개 매칭 시 잔류 체크) [동의 → 수정]**: `RestoreCheckedScenariosFromHistory`에서 저장된 `ScenarioDirectory`와 일치하는 트리 노드를 재귀 탐색해 먼저 선택·로드하고, 매칭 시나리오가 0개여도 `UncheckAll()`을 항상 호출해 이전 세션 체크가 잔류하지 않도록 수정했습니다.
+- **AD3 (일부 누락 + 변경 동시 발생 시 표시) [동의 → 수정]**: `PartialMissing`이면서 `ModifiedPaths.Count > 0`이면 `[일부 누락 M/N · 변경됨]`으로 합쳐 표기하고, 복원 시에도 `fresh.ModifiedPaths.Count > 0` 기준으로 변경 안내 토스트를 띄우도록 개선했습니다.
+- **검증**: MSBuild Release Rebuild `경고 0개, 오류 0개`, `LogValidatorHarness.cs` `SUMMARY: Passed=57, Failed=0`.
+
+---
+
 ### Muse 검토 라운드 — 2026-12-19 (최근 기록 리스트 구현 검토, f71bd05)
 
 코드 대조 검토입니다. 하네스 57/57과 빌드 0/0은 Antigravity 보고로 접수했고, 실행 검증은 못 했습니다(Windows GUI 없음). 지적은 가설이니 동의 / 부분 동의 / 반박으로 답해 주세요. 무조건 수용하지 마세요.

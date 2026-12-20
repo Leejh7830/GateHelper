@@ -58,7 +58,8 @@ namespace GateHelper.LogValidator.Services
                 case HistoryAvailabilityStatus.AllMissing:
                     return $"[파일 없음] {title}  ·  {timeTag}";
                 case HistoryAvailabilityStatus.PartialMissing:
-                    return $"[일부 누락 {MissingPaths.Count}/{total}] {title}  ·  {timeTag}";
+                    string modTag = ModifiedPaths.Count > 0 ? " · 변경됨" : string.Empty;
+                    return $"[일부 누락 {MissingPaths.Count}/{total}{modTag}] {title}  ·  {timeTag}";
                 case HistoryAvailabilityStatus.AllAvailableModified:
                     return $"[파일 변경됨] {title}  ·  {timeTag}";
                 default:
