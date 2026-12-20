@@ -283,6 +283,8 @@ namespace GateHelper.LogValidator
             bool isEmpty = _validatorRawLogList == null || _validatorRawLogList.Count == 0;
             _emptyHistoryOverlay.Visible = isEmpty;
             if (isEmpty) _emptyHistoryOverlay.BringToFront();
+            if (_btnTopRecentHistory != null && !_btnTopRecentHistory.IsDisposed)
+                _btnTopRecentHistory.Text = isEmpty ? "↺ 최근 기록 ▲" : "↺ 최근 기록 ▼";
         }
 
         /// <summary>
@@ -343,6 +345,20 @@ namespace GateHelper.LogValidator
         private void ToggleRecentHistoryDropdown()
         {
             if (_recentHistoryMenu == null || _btnTopRecentHistory == null) return;
+
+            // 로그가 아직 로드되지 않은 빈 상태에서는 중앙 최근 기록 카드 자체를 토글(중복 드롭다운 방지)
+            if ((_validatorRawLogList == null || _validatorRawLogList.Count == 0) &&
+                _emptyHistoryOverlay != null && !_emptyHistoryOverlay.IsDisposed)
+            {
+                _emptyHistoryOverlay.Visible = !_emptyHistoryOverlay.Visible;
+                if (_emptyHistoryOverlay.Visible)
+                {
+                    _emptyHistoryOverlay.BringToFront();
+                    RefreshRecentHistoryAsync();
+                }
+                _btnTopRecentHistory.Text = _emptyHistoryOverlay.Visible ? "↺ 최근 기록 ▲" : "↺ 최근 기록 ▼";
+                return;
+            }
 
             // 이미 열려 있을 때 버튼을 다시 누르면 MouseDown에서 닫히고 직후 Click이 들어오므로 재오픈을 막아 토글 완성
             if (_recentHistoryMenu.Visible)

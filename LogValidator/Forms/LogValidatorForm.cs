@@ -45,6 +45,7 @@ namespace GateHelper.LogValidator
         // 💡 유닛 필터 캐시: 드롭 시 UnitID별 로그를 미리 그룹화해두고 선택 시 탭 생성에 활용
         private Dictionary<string, List<RawLogModel>> _unitGroupCache = new Dictionary<string, List<RawLogModel>>();
         private Button _btnUnitFilter;
+        private DateTime _unitFilterMenuClosedUtc = DateTime.MinValue;
 
         // 💡 FormatCell 콜백에서 매번 new Font() 생성을 방지하기 위해 한 번만 생성 후 재사용
         private System.Drawing.Font _boldResultFont;
@@ -1373,9 +1374,17 @@ namespace GateHelper.LogValidator
             _btnUnitFilter.FlatAppearance.BorderSize = 0;
             _btnUnitFilter.Click += (s, e) =>
             {
-                // 버튼 바로 아래에 드롭다운 표시
-                _btnUnitFilter.ContextMenuStrip?.Show(
-                    _btnUnitFilter, 0, _btnUnitFilter.Height);
+                var menu = _btnUnitFilter.ContextMenuStrip;
+                if (menu == null) return;
+                if (menu.Visible)
+                {
+                    menu.Close();
+                    return;
+                }
+                if ((DateTime.UtcNow - _unitFilterMenuClosedUtc).TotalMilliseconds < 250)
+                    return;
+
+                menu.Show(_btnUnitFilter, 0, _btnUnitFilter.Height);
             };
             _fileListPanel.Controls.Add(_btnUnitFilter);
 
@@ -1823,6 +1832,17 @@ namespace GateHelper.LogValidator
                 _unitFilterMenuFont = new System.Drawing.Font("Malgun Gothic", 9f);
 
             var cms = new ContextMenuStrip();
+            cms.Opening += (s, e) =>
+            {
+                if (_btnUnitFilter != null && !_btnUnitFilter.IsDisposed)
+                    _btnUnitFilter.Text = "+ Unit Filter ▲";
+            };
+            cms.Closed += (s, e) =>
+            {
+                _unitFilterMenuClosedUtc = DateTime.UtcNow;
+                if (_btnUnitFilter != null && !_btnUnitFilter.IsDisposed)
+                    _btnUnitFilter.Text = "+ Unit Filter ▼";
+            };
 
             foreach (var unitId in _unitGroupCache.Keys)
             {
@@ -1866,6 +1886,26 @@ namespace GateHelper.LogValidator
             if (cms.Items.Count == 0)
             {
                 cms.Items.Add(new ToolStripMenuItem("(No units detected)") { Enabled = false });
+            }
+            else if (tabControl1.TabPages.Count > 1)
+            {
+                cms.Items.Add(new ToolStripSeparator());
+                var closeAllItem = new ToolStripMenuItem("열린 유닛 탭 모두 닫기")
+                {
+                    Font = _unitFilterMenuFont,
+                    ForeColor = System.Drawing.Color.Crimson
+                };
+                closeAllItem.Click += (s, e) =>
+                {
+                    while (tabControl1.TabPages.Count > 1)
+                    {
+                        var tp = tabControl1.TabPages[tabControl1.TabPages.Count - 1];
+                        tabControl1.TabPages.Remove(tp);
+                        tp.Dispose();
+                    }
+                    RefreshUnitFilterButton();
+                };
+                cms.Items.Add(closeAllItem);
             }
 
             // 버튼 바로 아래에 드롭다운 표시 (이전 ContextMenuStrip 해제)
