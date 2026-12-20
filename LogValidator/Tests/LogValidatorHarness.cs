@@ -8,7 +8,7 @@
 //   & bin\Release\__lv_harness.exe
 //   Remove-Item bin\Release\__lv_harness.exe, bin\Release\__lv_harness.exe.config -Force
 //
-// 기대 결과: SUMMARY: Passed=32, Failed=0 (ExitCode 0)
+// 기대 결과: SUMMARY: Passed=37, Failed=0 (ExitCode 0)
 // =============================================================================
 
 using System;
@@ -606,6 +606,140 @@ class LogValidatorHarness
                        r30.StepReports[1].StepStatus == ValidatorConstants.STATUS_FAILED &&
                        r30.StepReports[1].StepMessage.Contains("[TIMEOUT]"),
                     "T30_EofAfterTimeoutIsFailedNotIncomplete", $"Status={r30.Status}, Progress={r30.Progress}, Msg={r30.StepReports.LastOrDefault()?.StepMessage}");
+            }
+
+            // T31 [Phase1 Watch-Set]: Out-of-order / skipped step inside Watch-Set -> UnexpectedSignal with expected & actual
+            {
+                var eval31 = new ScenarioEvaluator
+                {
+                    ScenarioName = "T31_Seq",
+                    Steps = new List<ScenarioStepModel>
+                    {
+                        Step(1, "S1", "STEP1=1"),
+                        Step(2, "S2", "STEP1=2"),
+                        Step(3, "S3", "STEP1=3")
+                    }
+                };
+                var logs31 = new List<RawLogModel>
+                {
+                    Log(1, "STEP1=1", "UNIT-A", secOffset: 0),
+                    Log(2, "STEP1=3", "UNIT-A", secOffset: 1), // skipped STEP1=2!
+                };
+                var res31 = new WatchSetAnalyzer().Analyze(logs31, new List<ScenarioEvaluator> { eval31 });
+                var u31 = res31.Anomalies.Where(a => a.Category == AnomalyCategory.UnexpectedSignal).ToList();
+                Assert(u31.Count == 1 &&
+                       u31[0].LineNo == 2 &&
+                       u31[0].UnitId == "UNIT-A" &&
+                       (u31[0].ExpectedSignals ?? "").Contains("S2") &&
+                       (u31[0].ActualMessage ?? "").Contains("STEP1=3"),
+                    "T31_WatchSetUnexpectedOutOfOrder",
+                    $"Count={u31.Count}, Expected={u31.FirstOrDefault()?.ExpectedSignals}, Actual={u31.FirstOrDefault()?.ActualMessage}");
+            }
+
+            // T32 [Phase1 Watch-Set]: Multiple expected candidates (Optional + next required step) reported together
+            {
+                var eval32 = new ScenarioEvaluator
+                {
+                    ScenarioName = "T32_MultiExpected",
+                    Steps = new List<ScenarioStepModel>
+                    {
+                        Step(1, "S1", "SIG_A"),
+                        Step(2, "S2_OPT", "SIG_B", opt: true),
+                        Step(3, "S3_REQ", "SIG_C"),
+                        Step(4, "S4_END", "SIG_D")
+                    }
+                };
+                var logs32 = new List<RawLogModel>
+                {
+                    Log(1, "SIG_A", "UNIT-A", secOffset: 0),
+                    Log(2, "SIG_D", "UNIT-A", secOffset: 1), // neither SIG_B nor SIG_C -> both should be listed
+                };
+                var res32 = new WatchSetAnalyzer().Analyze(logs32, new List<ScenarioEvaluator> { eval32 });
+                var u32 = res32.Anomalies.Where(a => a.Category == AnomalyCategory.UnexpectedSignal).ToList();
+                Assert(u32.Count == 1 &&
+                       (u32[0].ExpectedSignals ?? "").Contains("S2_OPT") &&
+                       (u32[0].ExpectedSignals ?? "").Contains("S3_REQ") &&
+                       (u32[0].ExpectedSignals ?? "").Contains(" | "),
+                    "T32_WatchSetMultipleExpectedCandidates",
+                    $"Count={u32.Count}, Expected={u32.FirstOrDefault()?.ExpectedSignals}");
+            }
+
+            // T33 [Phase1 Watch-Set]: Chained unexpected signals in the same cycle suppressed to 1 report
+            {
+                var eval33 = new ScenarioEvaluator
+                {
+                    ScenarioName = "T33_ChainSuppress",
+                    Steps = new List<ScenarioStepModel>
+                    {
+                        Step(1, "S1", "EVT_1"),
+                        Step(2, "S2", "EVT_2"),
+                        Step(3, "S3", "EVT_3"),
+                        Step(4, "S4", "EVT_4")
+                    }
+                };
+                var logs33 = new List<RawLogModel>
+                {
+                    Log(1, "EVT_1", "UNIT-A", secOffset: 0),
+                    Log(2, "EVT_3", "UNIT-A", secOffset: 1), // 1st unexpected -> reported
+                    Log(3, "EVT_4", "UNIT-A", secOffset: 2), // 2nd chained unexpected -> suppressed
+                };
+                var res33 = new WatchSetAnalyzer().Analyze(logs33, new List<ScenarioEvaluator> { eval33 });
+                var u33 = res33.Anomalies.Where(a => a.Category == AnomalyCategory.UnexpectedSignal).ToList();
+                Assert(u33.Count == 1 && u33[0].LineNo == 2,
+                    "T33_WatchSetChainedSuppression",
+                    $"Count={u33.Count}, Lines={string.Join(",", u33.Select(x => x.LineNo))}");
+            }
+
+            // T34 [Phase1 Watch-Set]: Unrelated noise outside Watch-Set is ignored (0 anomalies, normal cycle passes)
+            {
+                var eval34 = new ScenarioEvaluator
+                {
+                    ScenarioName = "T34_NoiseIgnored",
+                    Steps = new List<ScenarioStepModel>
+                    {
+                        Step(1, "S1", "EVT_START"),
+                        Step(2, "S2", "EVT_END")
+                    }
+                };
+                var logs34 = new List<RawLogModel>
+                {
+                    Log(1, "HEARTBEAT_PING 0", "UNIT-A", secOffset: 0),
+                    Log(2, "EVT_START", "UNIT-A", secOffset: 1),
+                    Log(3, "RANDOM_DEBUG_NOISE 999", "UNIT-A", secOffset: 2),
+                    Log(4, "EVT_END", "UNIT-A", secOffset: 3),
+                    Log(5, "HEARTBEAT_PONG 1", "UNIT-A", secOffset: 4),
+                };
+                var res34 = new WatchSetAnalyzer().Analyze(logs34, new List<ScenarioEvaluator> { eval34 });
+                Assert(res34.TotalAnomalyCount == 0 &&
+                       res34.TotalPassedCycles == 1 &&
+                       res34.Anomalies.Count == 0,
+                    "T34_WatchSetUnrelatedNoiseIgnored",
+                    $"TotalAnomaly={res34.TotalAnomalyCount}, Passed={res34.TotalPassedCycles}, Anomalies={res34.Anomalies.Count}");
+            }
+
+            // T35 [Phase1 Watch-Set]: SYSTEM unexpected Watch-Set log with 2 active unit contexts -> single report (no duplication)
+            {
+                var eval35 = new ScenarioEvaluator
+                {
+                    ScenarioName = "T35_SystemSingle",
+                    Steps = new List<ScenarioStepModel>
+                    {
+                        Step(1, "S1", "SYS_STEP1"),
+                        Step(2, "S2", "SYS_STEP2"),
+                        Step(3, "S3", "SYS_STEP3")
+                    }
+                };
+                var logs35 = new List<RawLogModel>
+                {
+                    Log(1, "SYS_STEP1", "UNIT-A", secOffset: 0),
+                    Log(2, "SYS_STEP1", "UNIT-B", secOffset: 1),
+                    Log(3, "SYS_STEP3", "SYSTEM", secOffset: 2), // SYSTEM unexpected signal while both UNIT-A and UNIT-B wait for SYS_STEP2
+                };
+                var res35 = new WatchSetAnalyzer().Analyze(logs35, new List<ScenarioEvaluator> { eval35 });
+                var u35 = res35.Anomalies.Where(a => a.Category == AnomalyCategory.UnexpectedSignal).ToList();
+                Assert(u35.Count == 1 && u35[0].LineNo == 3,
+                    "T35_WatchSetSystemLogSingleReport",
+                    $"Count={u35.Count}, Units={string.Join(",", u35.Select(x => x.UnitId))}");
             }
         }
         finally

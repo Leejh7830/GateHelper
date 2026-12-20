@@ -17,6 +17,7 @@ namespace GateHelper.LogValidator.Services
     {
         private readonly LogParser _logParser = new LogParser();
         private readonly LogValidatorEngine _engine = new LogValidatorEngine();
+        private readonly WatchSetAnalyzer _watchSetAnalyzer = new WatchSetAnalyzer();
 
         private static readonly Dictionary<string, string> _logTypeMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -249,6 +250,44 @@ namespace GateHelper.LogValidator.Services
                 .ToList();
 
             return Task.Run(() => RunValidation(logSnapshot, clonedEvaluators, scenarioDirectory, cancellationToken), cancellationToken);
+        }
+
+        /// <summary>
+        /// [이상 탐지 1차] 기존 시나리오 검증 결과 + Watch-Set 비기대 신호 + KPI 집계를 한 번에 비동기 산출합니다.
+        /// </summary>
+        public Task<ValidationRunResult> RunValidationWithAnomaliesAsync(
+            List<RawLogModel> rawLogs,
+            IEnumerable<ScenarioEvaluator> checkedEvaluators,
+            string scenarioDirectory,
+            System.Threading.CancellationToken cancellationToken = default)
+        {
+            var logSnapshot = rawLogs != null ? new List<RawLogModel>(rawLogs) : new List<RawLogModel>();
+            var clonedEvaluators = (checkedEvaluators ?? Enumerable.Empty<ScenarioEvaluator>())
+                .Select(e => new ScenarioEvaluator
+                {
+                    ScenarioName = e.ScenarioName,
+                    Status = EvaluationResultStatus.Ready
+                })
+                .ToList();
+
+            return Task.Run(() =>
+            {
+                var loadedEvaluators = new List<ScenarioEvaluator>();
+                foreach (var eval in clonedEvaluators)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    string fullPath = Path.Combine(scenarioDirectory, $"{eval.ScenarioName}.json");
+                    var steps = ScenarioRepository.LoadSteps(fullPath);
+                    if (steps == null) continue;
+
+                    eval.Steps = steps;
+                    eval.CurrentStepIndex = 0;
+                    eval.Status = EvaluationResultStatus.Ready;
+                    loadedEvaluators.Add(eval);
+                }
+
+                return _watchSetAnalyzer.Analyze(logSnapshot, loadedEvaluators, cancellationToken);
+            }, cancellationToken);
         }
 
         private static string ResolveLogType(string fileName)

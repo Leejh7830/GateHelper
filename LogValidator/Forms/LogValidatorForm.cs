@@ -71,6 +71,12 @@ namespace GateHelper.LogValidator
         private string _lastLoadedScenarioDir;
         private System.Drawing.Font _tooltipFont;
 
+        // 💡 [이상 탐지 1차] 이상 우선 요약 바 및 뷰 모드 전환 상태
+        private Label _lblResultKpi;
+        private Button _btnResultViewMode;
+        private ValidationRunResult _lastValidationResult;
+        private bool _showingAnomaliesView = false;
+
         // 💡 [Zero-Resource] 검색 하이라이트 렌더러용 정적 캐시 브러시/펜 (매 페인트 GC 할당 0)
         private static readonly System.Drawing.SolidBrush _searchHighlightBrush = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(255, 232, 118));
         private static readonly System.Drawing.Pen _searchHighlightPen = new System.Drawing.Pen(System.Drawing.Color.FromArgb(217, 140, 0), 1f);
@@ -602,18 +608,42 @@ namespace GateHelper.LogValidator
             // FormatCell은 스크롤/리페인트마다 호출되므로 매번 new Font()를 생성하면 GDI 핸들이 누적됨
             _boldResultFont = new System.Drawing.Font(olvValidationResult.Font, System.Drawing.FontStyle.Bold);
 
-            // [컬럼 명세]
+            // [컬럼 명세] (ScenarioEvaluator / StepValidationReport / AnomalyReportItem 공용 지원)
             var colName = new OLVColumn("Scenario Name", "ScenarioName") { Width = 220 };
-            colName.AspectGetter = row => row is ScenarioEvaluator ? ((ScenarioEvaluator)row).ScenarioName : ((StepValidationReport)row).StepDisplayHeader;
+            colName.AspectGetter = row =>
+            {
+                if (row is ScenarioEvaluator ev) return ev.ScenarioName;
+                if (row is StepValidationReport rep) return rep.StepDisplayHeader;
+                if (row is AnomalyReportItem an) return an.DisplayHeader;
+                return "";
+            };
 
             var colStatus = new OLVColumn("Status", "Status") { Width = 100, TextAlign = HorizontalAlignment.Center };
-            colStatus.AspectGetter = row => row is ScenarioEvaluator ? ((ScenarioEvaluator)row).Status.ToString().ToUpper() : ((StepValidationReport)row).StepStatus?.ToUpper();
+            colStatus.AspectGetter = row =>
+            {
+                if (row is ScenarioEvaluator ev) return ev.Status.ToString().ToUpper();
+                if (row is StepValidationReport rep) return rep.StepStatus?.ToUpper();
+                if (row is AnomalyReportItem an) return an.CategoryLabel;
+                return "";
+            };
 
             var colProgress = new OLVColumn("Progress", "Progress") { Width = 130, TextAlign = HorizontalAlignment.Center };
-            colProgress.AspectGetter = row => row is ScenarioEvaluator ? ((ScenarioEvaluator)row).Progress : ((StepValidationReport)row).StepProgress;
+            colProgress.AspectGetter = row =>
+            {
+                if (row is ScenarioEvaluator ev) return ev.Progress;
+                if (row is StepValidationReport rep) return rep.StepProgress;
+                if (row is AnomalyReportItem an) return an.StepInfo;
+                return "";
+            };
 
             var colMsg = new OLVColumn("Validation Message", "Message") { Width = 450 };
-            colMsg.AspectGetter = row => row is ScenarioEvaluator ? ((ScenarioEvaluator)row).Message : ((StepValidationReport)row).StepMessage;
+            colMsg.AspectGetter = row =>
+            {
+                if (row is ScenarioEvaluator ev) return ev.Message;
+                if (row is StepValidationReport rep) return rep.StepMessage;
+                if (row is AnomalyReportItem an) return an.SummaryMessage;
+                return "";
+            };
 
             olvValidationResult.Columns.AddRange(new ColumnHeader[] { colName, colStatus, colProgress, colMsg });
             olvValidationResult.View = View.Details;
@@ -633,7 +663,7 @@ namespace GateHelper.LogValidator
             // [통합 스타일 엔진: 행 배경색 + 텍스트 강조]
             olvValidationResult.FormatCell += (s, e) =>
             {
-                // 1. 부모 행 배경색 (연빨강/연초록) + [LV-11] 다크 테마 가독성을 위해 검정 글씨 명시
+                // 1. 부모 행 / 이상 항목 배경색
                 if (e.Model is ScenarioEvaluator parentRow)
                 {
                     if (parentRow.Status == EvaluationResultStatus.FAILED)
@@ -644,6 +674,24 @@ namespace GateHelper.LogValidator
                     else if (parentRow.Status == EvaluationResultStatus.SUCCESS)
                     {
                         e.SubItem.BackColor = System.Drawing.Color.FromArgb(224, 255, 224);
+                        e.SubItem.ForeColor = System.Drawing.Color.Black;
+                    }
+                }
+                else if (e.Model is AnomalyReportItem anomalyRow)
+                {
+                    if (anomalyRow.Category == AnomalyCategory.UnexpectedSignal)
+                    {
+                        e.SubItem.BackColor = System.Drawing.Color.FromArgb(255, 240, 210);
+                        e.SubItem.ForeColor = System.Drawing.Color.Black;
+                    }
+                    else if (anomalyRow.Category == AnomalyCategory.Incomplete)
+                    {
+                        e.SubItem.BackColor = System.Drawing.Color.FromArgb(240, 242, 245);
+                        e.SubItem.ForeColor = System.Drawing.Color.DimGray;
+                    }
+                    else
+                    {
+                        e.SubItem.BackColor = System.Drawing.Color.FromArgb(255, 222, 222);
                         e.SubItem.ForeColor = System.Drawing.Color.Black;
                     }
                 }
@@ -677,6 +725,16 @@ namespace GateHelper.LogValidator
                             e.SubItem.Font = _boldResultFont;
                         }
                     }
+                    else if (e.Model is AnomalyReportItem an)
+                    {
+                        e.SubItem.Font = _boldResultFont;
+                        if (an.Category == AnomalyCategory.UnexpectedSignal)
+                            e.SubItem.ForeColor = System.Drawing.Color.DarkOrange;
+                        else if (an.Category == AnomalyCategory.Incomplete)
+                            e.SubItem.ForeColor = System.Drawing.Color.SlateGray;
+                        else
+                            e.SubItem.ForeColor = System.Drawing.Color.FromArgb(200, 35, 51);
+                    }
                 }
             };
 
@@ -697,6 +755,10 @@ namespace GateHelper.LogValidator
                 {
                     PerformLogTracking(child);
                 }
+                else if (selected is AnomalyReportItem anomaly)
+                {
+                    PerformAnomalyTracking(anomaly);
+                }
             };
 
             olvValidationResult.DoubleClick += handleSelect;
@@ -705,12 +767,17 @@ namespace GateHelper.LogValidator
             {
                 _navDelayTimer.Stop();
                 if (this.IsDisposed || olvValidationResult.IsDisposed) return;
-                // [LV-11] 방향키 탐색 시에는 자식 사이클만 추적하고 부모 행 자동 접힘/펼침은 유발하지 않음
                 if (olvValidationResult.SelectedObject is StepValidationReport child)
                 {
                     PerformLogTracking(child);
                 }
+                else if (olvValidationResult.SelectedObject is AnomalyReportItem anomaly)
+                {
+                    PerformAnomalyTracking(anomaly);
+                }
             };
+
+            InitializeResultSummaryBar();
             olvValidationResult.KeyDown += (s, e) =>
             {
                 if (e.KeyCode == Keys.Up || e.KeyCode == Keys.Down)
@@ -752,21 +819,107 @@ namespace GateHelper.LogValidator
             return _validatorRawLogList;
         }
 
+        private void InitializeResultSummaryBar()
+        {
+            bool isDark = _skinManager.Theme == MaterialSkinManager.Themes.DARK;
+            var pnlSummary = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 30,
+                Padding = new Padding(6, 3, 6, 3),
+                BackColor = isDark ? System.Drawing.Color.FromArgb(46, 50, 56) : System.Drawing.Color.FromArgb(245, 247, 250)
+            };
+
+            _lblResultKpi = new Label
+            {
+                Text = "검증 대기 중",
+                Dock = DockStyle.Fill,
+                TextAlign = System.Drawing.ContentAlignment.MiddleLeft,
+                Font = new System.Drawing.Font("Malgun Gothic", 9f, System.Drawing.FontStyle.Bold),
+                ForeColor = isDark ? System.Drawing.Color.Silver : System.Drawing.Color.DimGray
+            };
+
+            _btnResultViewMode = new Button
+            {
+                Text = "이상 우선 보기",
+                Dock = DockStyle.Right,
+                Width = 112,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = System.Drawing.Color.FromArgb(70, 100, 160),
+                ForeColor = System.Drawing.Color.White,
+                Cursor = Cursors.Hand,
+                Font = new System.Drawing.Font("Malgun Gothic", 8.5f, System.Drawing.FontStyle.Bold),
+                Enabled = false
+            };
+            _btnResultViewMode.FlatAppearance.BorderSize = 0;
+            _btnResultViewMode.Click += (s, e) =>
+            {
+                if (_lastValidationResult == null) return;
+                _showingAnomaliesView = !_showingAnomaliesView;
+                RenderValidationResultView();
+            };
+
+            pnlSummary.Controls.Add(_lblResultKpi);
+            pnlSummary.Controls.Add(_btnResultViewMode);
+            splitContainer2.Panel2.Controls.Add(pnlSummary);
+            olvValidationResult.BringToFront();
+        }
+
+        private void RenderValidationResultView()
+        {
+            if (_lastValidationResult == null || olvValidationResult.IsDisposed) return;
+
+            if (_showingAnomaliesView)
+            {
+                olvValidationResult.SetObjects(_lastValidationResult.Anomalies);
+                _btnResultViewMode.Text = "시나리오 트리";
+            }
+            else
+            {
+                olvValidationResult.SetObjects(_lastValidationResult.Evaluators);
+                _btnResultViewMode.Text = "이상 우선 보기";
+            }
+            olvValidationResult.SelectedObject = null;
+        }
+
+        private void PerformAnomalyTracking(AnomalyReportItem anomaly)
+        {
+            if (anomaly == null || anomaly.LineNo <= 0) return;
+            PerformLogTracking(new StepValidationReport
+            {
+                StartLineNo = anomaly.LineNo,
+                StartSourceFileName = anomaly.SourceFileName,
+                MatchedLineNumbers = anomaly.MatchedLineNumbers
+            });
+        }
+
         private void CopyValidationResultSummary()
         {
-            var roots = olvValidationResult.Roots?.Cast<ScenarioEvaluator>().ToList();
-            if (roots == null || roots.Count == 0) return;
-
             var sb = new StringBuilder();
-            foreach (var ev in roots)
+            if (_lastValidationResult != null)
             {
-                sb.AppendLine($"{ev.ScenarioName}\t{ev.Status}\t{ev.Progress}\t{ev.Message}");
-                foreach (var rep in ev.StepReports)
+                sb.AppendLine($"[Summary] Anomalies={_lastValidationResult.TotalAnomalyCount} (Unexpected={_lastValidationResult.UnexpectedSignalCount}, Failed={_lastValidationResult.TotalFailedCycles}) | Passed={_lastValidationResult.TotalPassedCycles} | EOF_Incomplete={_lastValidationResult.TotalIncompleteCycles}");
+                if (_lastValidationResult.Anomalies.Count > 0)
                 {
-                    if (rep.StepStatus != ValidatorConstants.STATUS_SUCCESS)
+                    sb.AppendLine("--- Anomalies / Boundary ---");
+                    foreach (var an in _lastValidationResult.Anomalies)
                     {
-                        sb.AppendLine($"  - {rep.StepDisplayHeader}\t{rep.StepStatus}\t{rep.StepProgress}\t{rep.StepMessage}");
+                        sb.AppendLine($"{an.CategoryLabel}\t{an.DisplayHeader}\t{an.StepInfo}\t{an.SummaryMessage}");
                     }
+                }
+                sb.AppendLine("--- Scenarios ---");
+                foreach (var ev in _lastValidationResult.Evaluators)
+                {
+                    sb.AppendLine($"{ev.ScenarioName}\t{ev.Status}\t{ev.Progress}\t{ev.Message}");
+                }
+            }
+            else
+            {
+                var roots = olvValidationResult.Roots?.Cast<ScenarioEvaluator>().ToList();
+                if (roots == null || roots.Count == 0) return;
+                foreach (var ev in roots)
+                {
+                    sb.AppendLine($"{ev.ScenarioName}\t{ev.Status}\t{ev.Progress}\t{ev.Message}");
                 }
             }
 
@@ -1204,6 +1357,18 @@ namespace GateHelper.LogValidator
             olvValidatorRawLog.DefaultRenderer = null; // 💡 텍스트 필터 HighlightRenderer 잔류 방지
             olvValidatorRawLog.ModelFilter = null; // 💡 텍스트 필터 ModelFilter 잔류 방지
             olvValidationResult.ClearObjects();
+            _lastValidationResult = null;
+            _showingAnomaliesView = false;
+            if (_lblResultKpi != null)
+            {
+                _lblResultKpi.Text = "검증 대기 중";
+                _lblResultKpi.ForeColor = System.Drawing.Color.DimGray;
+            }
+            if (_btnResultViewMode != null)
+            {
+                _btnResultViewMode.Enabled = false;
+                _btnResultViewMode.Text = "이상 우선 보기";
+            }
             _currentSelectedStartLineNo = -1;
             _trackingFormatter = null;
             _filterMatchIndex = -1;
@@ -1406,11 +1571,27 @@ namespace GateHelper.LogValidator
             try
             {
                 var checkedEvaluators = checkedObjects.Cast<ScenarioEvaluator>().ToList();
-                var reports = await _logValidatorService.RunValidationAsync(_validatorRawLogList, checkedEvaluators, currentActiveDirectory, token);
+                var runResult = await _logValidatorService.RunValidationWithAnomaliesAsync(_validatorRawLogList, checkedEvaluators, currentActiveDirectory, token);
                 if (!this.IsDisposed && !olvValidationResult.IsDisposed && myGeneration == _validationGeneration && !token.IsCancellationRequested)
                 {
-                    olvValidationResult.SetObjects(reports);
-                    olvValidationResult.SelectedObject = null;
+                    _lastValidationResult = runResult;
+
+                    // [이상 탐지 1차] 1줄 KPI 갱신 및 이상 존재 시 '이상 우선 보기' 자동 활성화
+                    if (_lblResultKpi != null)
+                    {
+                        string prefix = runResult.TotalAnomalyCount > 0 ? "⚠" : "✓";
+                        _lblResultKpi.Text = $"{prefix} 이상: {runResult.TotalAnomalyCount}건  |  정상 사이클: {runResult.TotalPassedCycles}건  |  경계(EOF): {runResult.TotalIncompleteCycles}건";
+                        _lblResultKpi.ForeColor = runResult.TotalAnomalyCount > 0
+                            ? System.Drawing.Color.Crimson
+                            : (runResult.TotalPassedCycles > 0 ? System.Drawing.Color.SeaGreen : System.Drawing.Color.DimGray);
+                    }
+                    if (_btnResultViewMode != null)
+                    {
+                        _btnResultViewMode.Enabled = true;
+                    }
+
+                    _showingAnomaliesView = runResult.TotalAnomalyCount > 0;
+                    RenderValidationResultView();
                 }
             }
             catch (OperationCanceledException)

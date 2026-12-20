@@ -13,6 +13,43 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 라운드 — 2026-12-19 (이상 탐지 1차 구현 완료: 이상 우선 화면 + Watch-Set 비기대 신호)
+
+- **상태**: 사용자 승인(`"1차진행하고 리뷰남겨줘"`)에 따라 **이상 탐지 1차 범위** 구현 완료, MSBuild Release Rebuild(`0 Warnings, 0 Errors`) 및 검증 하네스 `37/37 PASS`(`T31~T35` 신규 추가) 확인 후 커밋·푸시합니다. (기존 `LogValidatorEngine`·`STO_*.json` 100% 하위 호환, 2차 포트 역할/재고/`REMOVE`는 미착수 상태 유지)
+
+#### 1. 변경 파일 목록 및 핵심 구현 내용
+1. **[신규] `LogValidator/Models/AnomalyReportItem.cs`**
+   - `AnomalyCategory` (`UnexpectedSignal`, `Timeout`, `AckMissing`, `Incomplete`), `AnomalyReportItem` (시나리오·유닛·발생 시각·줄 번호·`ExpectedSignals`·`ActualMessage`·`IsBoundary` 경계 구분), `ValidationRunResult` (`Evaluators` + `Anomalies` + KPI 카운터) 정의.
+2. **[신규] `LogValidator/Core/WatchSetAnalyzer.cs`**
+   - 기존 `LogValidatorEngine.Validate(...)`를 그대로 호출하여 기존 32개 검증 판정과 100% 일치 보장.
+   - `StepReports`에서 `FAILED`/`TIMEOUT`/`INCOMPLETE`를 `AnomalyReportItem`으로 변환(실제 이상 최상단 → 시간·줄번호순, 경계 `INCOMPLETE`는 하단 배치).
+   - 체크된 시나리오 스텝 패턴에서 **Watch-Set 자동 수집**(추가 `.spec.json` 설정 장벽 0) 후 단일 패스 비기대 신호 스캔:
+     - **연쇄 이상 억제**: 동일 `(시나리오, UnitID)` 사이클에서 `UnexpectedSignal` 1건 보고 후 사이클 완료/재시작까지 후속 연쇄 경고 억제(`T33`).
+     - **로그 1줄당 1회 판정**: `SYSTEM` 비기대 신호가 다수 활성 유닛 컨텍스트에 걸려도 1건만 보고(`T35`).
+     - **기대 신호 복수 표시**: Optional 구간 + 다음 필수 스텝 + AND/OR 그룹 남은 멤버를 `"A | B"` 형태로 함께 표시(`T32`).
+     - **오탐 차단**: Watch-Set 외부 일반 노이즈 무시(`T34`), 아직 사이클이 시작되지 않은 유닛의 시작 경계 `: OFF` / `: 0` 신호 무시.
+3. **[수정] `LogValidator/Services/LogValidatorService.cs`**
+   - `WatchSetAnalyzer` 연결 및 `RunValidationWithAnomaliesAsync(...)` 추가(기존 `RunValidation` / `RunValidationAsync` 시그니처 유지).
+4. **[수정] `LogValidator/Forms/LogValidatorForm.cs`**
+   - `olvValidationResult` 상단에 1줄 KPI 요약 바(`이상: E | 정상 사이클: S | 경계(EOF): I`) + `[이상 우선 보기 / 시나리오 트리]` 토글 버튼 추가.
+   - 검증 완료 시 `TotalAnomalyCount > 0`이면 자동으로 **이상 우선 보기**로 전환, 이상 `0건`이면 **시나리오 트리** 유지.
+   - `olvValidationResult`에서 `AnomalyReportItem`을 다형성 렌더링(컬럼 매핑, 상태 색상 강조, 더블클릭/방향키 추적 시 해당 로그 줄로 즉시 점프) 및 클립보드 요약 복사/로그 초기화 연동.
+5. **[수정] `GateHelper.csproj`**
+   - `AnomalyReportItem.cs`, `WatchSetAnalyzer.cs` 등록.
+6. **[수정] `LogValidator/Tests/LogValidatorHarness.cs`**
+   - 신규 테스트 5건 추가 (`T31_WatchSetUnexpectedOutOfOrder`, `T32_WatchSetMultipleExpectedCandidates`, `T33_WatchSetChainedSuppression`, `T34_WatchSetUnrelatedNoiseIgnored`, `T35_WatchSetSystemLogSingleReport`).
+
+#### 2. 빌드 및 테스트 검증 결과
+- **MSBuild Release Rebuild**: `경고 0개, 오류 0개` (`0.97s`)
+- **LogValidatorHarness.cs (x86, Release 어셈블리 링크)**: `SUMMARY: Passed=37, Failed=0` (기존 `T1~T30` 회귀 0건 + 신규 `T31~T35` 전수 통과)
+
+#### 3. Muse 검토 요청 포인트
+1. `WatchSetAnalyzer.cs`의 `ScenarioShadowTracker` 상태 전이(특히 AND/OR 그룹·Optional 구간·시작 경계 `: OFF`/`: 0` 스킵·연쇄 억제 해제 시점)에 누락이나 오탐/미탐 엣지케이스가 있는지 확인 부탁드립니다.
+2. `LogValidatorForm.cs`의 이상 우선 보기 ↔ 시나리오 트리 토글, KPI 바, 더블클릭 추적, `FormatCell` 제로-리소스(정적 폰트/색상) 준수 여부를 확인 부탁드립니다.
+3. 직전 설계 보완 라운드(`8e397d0`)의 2차 포트 역할(`AutoIn`/`AutoOut`/`MpMgv`/`Unassigned`) 및 호기 재고 분리안에 대한 검토 의견도 함께 남겨주시면 2차 착수 여부를 사용자에게 보고하겠습니다.
+
+---
+
 ### Antigravity 설계 보완 라운드 — 2026-12-19 (포트 구조 반영·Layer 2 교체·1차 범위/파일 목록 확정 — 코드 미수정)
 
 - **상태**: 규칙 준수 — 사용자 선택 전 구현 착수하지 않고 설계 보완·반박·1차 변경 파일 목록만 제출합니다. 직전 라운드의 실제 설비 식별자 표기도 아래 `[EQP_A-401]`로 일반화했습니다.
