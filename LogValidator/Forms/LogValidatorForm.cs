@@ -59,7 +59,7 @@ namespace GateHelper.LogValidator
         private bool _isValidating = false;
 
         // 💡 [UX-1 / UX-2 / UX-3 / UX-4] 필터 내비게이션, 깜빡임 원본 보관, 시나리오 폴더 추적
-        private Button _btnFilterPrev;
+        private MaterialButton _btnFilterPrev;
         private Label _lblFilterCount;
         private bool _suppressFilterTextChanged = false;
         private ObjectListView _flashGrid;
@@ -158,22 +158,26 @@ namespace GateHelper.LogValidator
                 Anchor = AnchorStyles.Top | AnchorStyles.Right
             };
 
-            _btnFilterPrev = new Button
+            _btnFilterPrev = new MaterialButton
             {
                 Text = "◀",
-                Size = new System.Drawing.Size(36, 40),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = System.Drawing.Color.FromArgb(70, 100, 160),
-                ForeColor = System.Drawing.Color.White,
+                AutoSize = false,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Density = MaterialButton.MaterialButtonDensity.Default,
+                Depth = 0,
+                HighEmphasis = true,
+                Type = MaterialButton.MaterialButtonType.Contained,
+                UseAccentColor = true,
+                UseVisualStyleBackColor = true,
+                Size = new System.Drawing.Size(44, 40),
                 Cursor = Cursors.Hand,
-                Font = new System.Drawing.Font("Malgun Gothic", 9f, System.Drawing.FontStyle.Bold),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right
             };
-            _btnFilterPrev.FlatAppearance.BorderSize = 0;
             _btnFilterPrev.Click += (s, e) => NavigateFilterMatch(-1);
 
             btnFilterNext.Location = new System.Drawing.Point(270, 6);
             btnFilterNext.Size = new System.Drawing.Size(44, 40);
+            btnFilterNext.Cursor = Cursors.Hand;
             btnFilterNext.Anchor = AnchorStyles.Top | AnchorStyles.Right;
 
             Action layoutFilterBar = () =>
