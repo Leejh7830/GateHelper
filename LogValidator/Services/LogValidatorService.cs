@@ -253,13 +253,14 @@ namespace GateHelper.LogValidator.Services
         }
 
         /// <summary>
-        /// [이상 탐지 1차] 기존 시나리오 검증 결과 + Watch-Set 비기대 신호 + KPI 집계를 한 번에 비동기 산출합니다.
+        /// [이상 탐지 1·2차] 기존 시나리오 검증 + Watch-Set 비기대 신호 + 선언 기반 포트 방향/재고 + 파싱 진단을 비동기 산출합니다.
         /// </summary>
         public Task<ValidationRunResult> RunValidationWithAnomaliesAsync(
             List<RawLogModel> rawLogs,
             IEnumerable<ScenarioEvaluator> checkedEvaluators,
             string scenarioDirectory,
-            System.Threading.CancellationToken cancellationToken = default)
+            System.Threading.CancellationToken cancellationToken = default,
+            LogValidatorRuleConfig ruleConfig = null)
         {
             var logSnapshot = rawLogs != null ? new List<RawLogModel>(rawLogs) : new List<RawLogModel>();
             var clonedEvaluators = (checkedEvaluators ?? Enumerable.Empty<ScenarioEvaluator>())
@@ -269,6 +270,13 @@ namespace GateHelper.LogValidator.Services
                     Status = EvaluationResultStatus.Ready
                 })
                 .ToList();
+
+            var effectiveRules = ruleConfig;
+            if (effectiveRules == null)
+            {
+                LogValidatorRuleConfigManager.Load();
+                effectiveRules = LogValidatorRuleConfigManager.Current;
+            }
 
             return Task.Run(() =>
             {
@@ -286,7 +294,7 @@ namespace GateHelper.LogValidator.Services
                     loadedEvaluators.Add(eval);
                 }
 
-                return _watchSetAnalyzer.Analyze(logSnapshot, loadedEvaluators, cancellationToken);
+                return _watchSetAnalyzer.Analyze(logSnapshot, loadedEvaluators, cancellationToken, effectiveRules);
             }, cancellationToken);
         }
 

@@ -12,7 +12,7 @@ namespace GateHelper.LogValidator.Core
     public class LogParser
     {
         private static readonly Regex _timeRegex = new Regex(
-            @"\d{4}[-/]\d{2}[-/]\d{2}\s\d{2}:\d{2}:\d{2}(?:[.,]\d{3})?",
+            @"\d{4}[-/]\d{2}[-/]\d{2}[\sT]\d{2}:\d{2}:\d{2}(?:[.,]\d{3})?",
             RegexOptions.Compiled
         );
 
@@ -20,10 +20,13 @@ namespace GateHelper.LogValidator.Core
         {
             "yyyy-MM-dd HH:mm:ss.fff",
             "yyyy/MM/dd HH:mm:ss.fff",
+            "yyyy-MM-ddTHH:mm:ss.fff",
             "yyyy-MM-dd HH:mm:ss,fff",
             "yyyy/MM/dd HH:mm:ss,fff",
+            "yyyy-MM-ddTHH:mm:ss,fff",
             "yyyy-MM-dd HH:mm:ss",
-            "yyyy/MM/dd HH:mm:ss"
+            "yyyy/MM/dd HH:mm:ss",
+            "yyyy-MM-ddTHH:mm:ss"
         };
 
         public Task<List<RawLogModel>> ParseLogFileAsync(string filePath, string logType, string sourceFileName)
@@ -67,7 +70,8 @@ namespace GateHelper.LogValidator.Core
         {
             var model = new RawLogModel(lineNo, line, logType, sourceFileName)
             {
-                LogTime = fallbackTime
+                LogTime = fallbackTime,
+                HasValidTimestamp = false
             };
 
             Match match = _timeRegex.Match(line);
@@ -80,6 +84,7 @@ namespace GateHelper.LogValidator.Core
                     out DateTime parsed))
             {
                 model.LogTime = parsed;
+                model.HasValidTimestamp = true;
             }
 
             return model;

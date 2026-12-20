@@ -190,8 +190,10 @@
     <Compile Include="LogValidator\Core\ScenarioLadderOps.cs" />
     <Compile Include="LogValidator\Core\UnitAnomalyAnalyzer.cs" />
     <Compile Include="LogValidator\Core\ValidatorConstants.cs" />
+    <Compile Include="LogValidator\Core\PortLifecycleAnalyzer.cs" />
     <Compile Include="LogValidator\Core\WatchSetAnalyzer.cs" />
     <Compile Include="LogValidator\Models\AnomalyReportItem.cs" />
+    <Compile Include="LogValidator\Models\PortLifecycleModels.cs" />
     <Compile Include="LogValidator\Services\ScenarioRepository.cs" />
     <Compile Include="LogValidator\UI\LogValidatorToast.cs" />
     <Compile Include="LogValidator\UI\SidePanelAnimator.cs" />

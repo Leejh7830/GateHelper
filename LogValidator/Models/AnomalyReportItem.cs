@@ -8,6 +8,7 @@ namespace GateHelper.LogValidator.Models
         UnexpectedSignal,
         Timeout,
         AckMissing,
+        DirectionViolation,
         Incomplete
     }
 
@@ -40,6 +41,7 @@ namespace GateHelper.LogValidator.Models
                     case AnomalyCategory.UnexpectedSignal: return "UNEXPECTED";
                     case AnomalyCategory.Timeout: return "TIMEOUT";
                     case AnomalyCategory.AckMissing: return "FAILED";
+                    case AnomalyCategory.DirectionViolation: return "DIRECTION";
                     case AnomalyCategory.Incomplete: return "INCOMPLETE";
                     default: return "ANOMALY";
                 }
@@ -68,6 +70,20 @@ namespace GateHelper.LogValidator.Models
         public int TotalFailedCycles { get; set; }
         public int TotalIncompleteCycles { get; set; }
         public int UnexpectedSignalCount { get; set; }
-        public int TotalAnomalyCount => TotalFailedCycles + UnexpectedSignalCount;
+        public int DirectionViolationCount { get; set; }
+        public int TotalAnomalyCount => TotalFailedCycles + UnexpectedSignalCount + DirectionViolationCount;
+
+        /// <summary>
+        /// [이상 탐지 2차 / Y2] 선언 기반 포트 방향 위반 및 분리 재고 집계 요약.
+        /// </summary>
+        public InventorySummary Inventory { get; set; } = new InventorySummary();
+
+        /// <summary>
+        /// [Y3] 파싱/식별 침묵 실패 방지 진단 카운터.
+        /// </summary>
+        public int TotalLogCount { get; set; }
+        public int TimestampFallbackCount { get; set; }
+        public int UnidentifiedUnitCount { get; set; }
+        public bool AllUnitsUnidentified => TotalLogCount > 0 && UnidentifiedUnitCount == TotalLogCount;
     }
 }

@@ -730,6 +730,8 @@ namespace GateHelper.LogValidator
                         e.SubItem.Font = _boldResultFont;
                         if (an.Category == AnomalyCategory.UnexpectedSignal)
                             e.SubItem.ForeColor = System.Drawing.Color.DarkOrange;
+                        else if (an.Category == AnomalyCategory.DirectionViolation)
+                            e.SubItem.ForeColor = System.Drawing.Color.MediumVioletRed;
                         else if (an.Category == AnomalyCategory.Incomplete)
                             e.SubItem.ForeColor = System.Drawing.Color.SlateGray;
                         else
@@ -898,7 +900,16 @@ namespace GateHelper.LogValidator
             var sb = new StringBuilder();
             if (_lastValidationResult != null)
             {
-                sb.AppendLine($"[Summary] Anomalies={_lastValidationResult.TotalAnomalyCount} (Unexpected={_lastValidationResult.UnexpectedSignalCount}, Failed={_lastValidationResult.TotalFailedCycles}) | Passed={_lastValidationResult.TotalPassedCycles} | EOF_Incomplete={_lastValidationResult.TotalIncompleteCycles}");
+                sb.AppendLine($"[Summary] Anomalies={_lastValidationResult.TotalAnomalyCount} (Unexpected={_lastValidationResult.UnexpectedSignalCount}, Direction={_lastValidationResult.DirectionViolationCount}, Failed={_lastValidationResult.TotalFailedCycles}) | Passed={_lastValidationResult.TotalPassedCycles} | Boundary={_lastValidationResult.TotalIncompleteCycles}");
+                if (_lastValidationResult.Inventory != null && _lastValidationResult.Inventory.IsConfigured)
+                {
+                    var inv = _lastValidationResult.Inventory;
+                    sb.AppendLine($"[Inventory] Fixed(IN={inv.FixedInCount}, OUT={inv.FixedOutCount}, Net={inv.NetFixedInventory}, PreExistingBoundary={inv.BoundaryPreExistingOutCount}) | Bidirectional(IN={inv.BidirectionalInCount}, OUT={inv.BidirectionalOutCount})");
+                }
+                if (_lastValidationResult.TimestampFallbackCount > 0 || _lastValidationResult.AllUnitsUnidentified)
+                {
+                    sb.AppendLine($"[Diagnostics] TimestampFallback={_lastValidationResult.TimestampFallbackCount}/{_lastValidationResult.TotalLogCount} | UnidentifiedUnit={_lastValidationResult.UnidentifiedUnitCount}/{_lastValidationResult.TotalLogCount}");
+                }
                 if (_lastValidationResult.Anomalies.Count > 0)
                 {
                     sb.AppendLine("--- Anomalies / Boundary ---");
@@ -1576,19 +1587,46 @@ namespace GateHelper.LogValidator
                 {
                     _lastValidationResult = runResult;
 
-                    // [이상 탐지 1차 / X2] 1줄 KPI 갱신 (비기대·실패 항목 수 분리 표기) 및 이상 존재 시 '이상 우선 보기' 자동 활성화
+                    // [이상 탐지 1·2차 / X2·Y2·Y3] 1줄 KPI 갱신 (이상 분리 표기 + 분리 재고 + 파싱/UnitID 진단 경고)
                     if (_lblResultKpi != null)
                     {
+                        var kpiParts = new List<string>();
                         if (runResult.TotalAnomalyCount > 0)
                         {
-                            _lblResultKpi.Text = $"⚠ 이상 항목: {runResult.TotalAnomalyCount}건 (비기대 {runResult.UnexpectedSignalCount} · 실패 {runResult.TotalFailedCycles})  |  정상: {runResult.TotalPassedCycles}건  |  경계: {runResult.TotalIncompleteCycles}건";
-                            _lblResultKpi.ForeColor = System.Drawing.Color.Crimson;
+                            string detail = runResult.DirectionViolationCount > 0
+                                ? $"비기대 {runResult.UnexpectedSignalCount} · 방향 {runResult.DirectionViolationCount} · 실패 {runResult.TotalFailedCycles}"
+                                : $"비기대 {runResult.UnexpectedSignalCount} · 실패 {runResult.TotalFailedCycles}";
+                            kpiParts.Add($"⚠ 이상: {runResult.TotalAnomalyCount}건 ({detail})");
                         }
                         else
                         {
-                            _lblResultKpi.Text = $"✓ 이상: 0건  |  정상 사이클: {runResult.TotalPassedCycles}건  |  경계: {runResult.TotalIncompleteCycles}건";
-                            _lblResultKpi.ForeColor = runResult.TotalPassedCycles > 0 ? System.Drawing.Color.SeaGreen : System.Drawing.Color.DimGray;
+                            kpiParts.Add("✓ 이상: 0건");
                         }
+
+                        kpiParts.Add($"정상: {runResult.TotalPassedCycles}건");
+                        kpiParts.Add($"경계: {runResult.TotalIncompleteCycles}건");
+
+                        if (runResult.Inventory != null && runResult.Inventory.IsConfigured)
+                        {
+                            var inv = runResult.Inventory;
+                            string invText = $"재고: IN {inv.FixedInCount}-OUT {inv.FixedOutCount}={inv.NetFixedInventory}";
+                            if (inv.BidirectionalInCount > 0 || inv.BidirectionalOutCount > 0)
+                                invText += $" (겸용 {inv.BidirectionalInCount}/{inv.BidirectionalOutCount})";
+                            kpiParts.Add(invText);
+                        }
+
+                        // [Y3] 타임스탬프 폴백·UnitID 미식별 침묵 실패 경고 표시
+                        if (runResult.TimestampFallbackCount > 0)
+                            kpiParts.Add($"⚠ 시각미파싱 {runResult.TimestampFallbackCount}줄");
+                        if (runResult.AllUnitsUnidentified)
+                            kpiParts.Add("⚠ UnitID 미식별(SYSTEM)");
+
+                        _lblResultKpi.Text = string.Join("  |  ", kpiParts);
+                        _lblResultKpi.ForeColor = runResult.TotalAnomalyCount > 0
+                            ? System.Drawing.Color.Crimson
+                            : ((runResult.TimestampFallbackCount > 0 || runResult.AllUnitsUnidentified)
+                                ? System.Drawing.Color.DarkOrange
+                                : (runResult.TotalPassedCycles > 0 ? System.Drawing.Color.SeaGreen : System.Drawing.Color.DimGray));
                     }
                     if (_btnResultViewMode != null)
                     {

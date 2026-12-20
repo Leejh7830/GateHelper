@@ -15,63 +15,94 @@ namespace GateHelper.LogValidator.Core
     public sealed class WatchSetAnalyzer
     {
         private readonly LogValidatorEngine _engine = new LogValidatorEngine();
+        private readonly PortLifecycleAnalyzer _portLifecycleAnalyzer = new PortLifecycleAnalyzer();
 
         public ValidationRunResult Analyze(
             List<RawLogModel> rawLogs,
             List<ScenarioEvaluator> evaluators,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            LogValidatorRuleConfig ruleConfig = null)
         {
             var result = new ValidationRunResult
             {
                 Evaluators = evaluators ?? new List<ScenarioEvaluator>()
             };
 
-            if (result.Evaluators.Count == 0)
-                return result;
-
-            // 1. 기존 검증 엔진 실행 (기존 32개 케이스와 100% 동일 판정 보장)
-            _engine.Validate(rawLogs, result.Evaluators, cancellationToken);
-
-            // 2. 기존 엔진 결과에서 KPI 집계 및 FAILED / TIMEOUT / INCOMPLETE 항목 수집
-            var lineTimeLookup = BuildLineLookup(rawLogs);
-            var anomalies = new List<AnomalyReportItem>();
-
-            foreach (var eval in result.Evaluators)
+            // [Y3] 파싱/식별 침묵 실패 진단 카운터 집계
+            if (rawLogs != null)
             {
-                foreach (var rep in eval.StepReports)
+                result.TotalLogCount = rawLogs.Count;
+                for (int i = 0; i < rawLogs.Count; i++)
                 {
-                    if (rep.StepStatus == ValidatorConstants.STATUS_SUCCESS)
+                    var log = rawLogs[i];
+                    if (log == null) continue;
+                    if (!log.HasValidTimestamp) result.TimestampFallbackCount++;
+                    if (string.IsNullOrWhiteSpace(log.UnitID) ||
+                        string.Equals(log.UnitID, ValidatorConstants.UNIT_SYSTEM, StringComparison.OrdinalIgnoreCase))
                     {
-                        result.TotalPassedCycles++;
-                    }
-                    else if (rep.StepStatus == ValidatorConstants.STATUS_INCOMPLETE)
-                    {
-                        result.TotalIncompleteCycles++;
-                        anomalies.Add(CreateFromStepReport(eval.ScenarioName, rep, AnomalyCategory.Incomplete, lineTimeLookup));
-                    }
-                    else
-                    {
-                        result.TotalFailedCycles++;
-                        bool isTimeout = rep.StepMessage != null && rep.StepMessage.StartsWith("[TIMEOUT]", StringComparison.OrdinalIgnoreCase);
-                        anomalies.Add(CreateFromStepReport(
-                            eval.ScenarioName,
-                            rep,
-                            isTimeout ? AnomalyCategory.Timeout : AnomalyCategory.AckMissing,
-                            lineTimeLookup));
+                        result.UnidentifiedUnitCount++;
                     }
                 }
             }
 
-            // 3. Watch-Set 비기대 신호 스캔 (로그 1줄당 1회 판정 -> SYSTEM 중복 보고 원천 차단)
-            if (rawLogs != null && rawLogs.Count > 0)
+            var effectiveRules = ruleConfig ?? LogValidatorRuleConfig.CreateDefault();
+            var anomalies = new List<AnomalyReportItem>();
+
+            if (result.Evaluators.Count > 0)
             {
-                var watchFindings = ScanWatchSetUnexpectedSignals(rawLogs, result.Evaluators, cancellationToken);
-                result.UnexpectedSignalCount = watchFindings.Count(a => a.Category == AnomalyCategory.UnexpectedSignal);
-                result.TotalIncompleteCycles += watchFindings.Count(a => a.Category == AnomalyCategory.Incomplete);
-                anomalies.AddRange(watchFindings);
+                // 1. 기존 검증 엔진 실행 (기존 32개 케이스와 100% 동일 판정 보장)
+                _engine.Validate(rawLogs, result.Evaluators, cancellationToken);
+
+                // 2. 기존 엔진 결과에서 KPI 집계 및 FAILED / TIMEOUT / INCOMPLETE 항목 수집
+                var lineTimeLookup = BuildLineLookup(rawLogs);
+
+                foreach (var eval in result.Evaluators)
+                {
+                    foreach (var rep in eval.StepReports)
+                    {
+                        if (rep.StepStatus == ValidatorConstants.STATUS_SUCCESS)
+                        {
+                            result.TotalPassedCycles++;
+                        }
+                        else if (rep.StepStatus == ValidatorConstants.STATUS_INCOMPLETE)
+                        {
+                            result.TotalIncompleteCycles++;
+                            anomalies.Add(CreateFromStepReport(eval.ScenarioName, rep, AnomalyCategory.Incomplete, lineTimeLookup));
+                        }
+                        else
+                        {
+                            result.TotalFailedCycles++;
+                            bool isTimeout = rep.StepMessage != null && rep.StepMessage.StartsWith("[TIMEOUT]", StringComparison.OrdinalIgnoreCase);
+                            anomalies.Add(CreateFromStepReport(
+                                eval.ScenarioName,
+                                rep,
+                                isTimeout ? AnomalyCategory.Timeout : AnomalyCategory.AckMissing,
+                                lineTimeLookup));
+                        }
+                    }
+                }
+
+                // 3. Watch-Set 비기대 신호 스캔 (로그 1줄당 1회 판정 -> SYSTEM 중복 보고 원천 차단)
+                if (rawLogs != null && rawLogs.Count > 0)
+                {
+                    var idleResetRegexes = CompileIdleResetPatterns(effectiveRules.IdleResetPatterns);
+                    var watchFindings = ScanWatchSetUnexpectedSignals(rawLogs, result.Evaluators, idleResetRegexes, cancellationToken);
+                    result.UnexpectedSignalCount = watchFindings.Count(a => a.Category == AnomalyCategory.UnexpectedSignal);
+                    result.TotalIncompleteCycles += watchFindings.Count(a => a.Category == AnomalyCategory.Incomplete);
+                    anomalies.AddRange(watchFindings);
+                }
             }
 
-            // 4. 정렬: 실제 이상(UNEXPECTED/TIMEOUT/FAILED) 최상단 -> 시간·줄번호순, 경계(INCOMPLETE)는 하단
+            // 4. [이상 탐지 2차 / Y2] 선언 기반 포트 방향 위반 탐지 및 분리 재고 집계 (규칙 미선언 시 무부하 패스)
+            if (rawLogs != null && rawLogs.Count > 0 && effectiveRules.HasPortLifecycleRules)
+            {
+                var (invSummary, dirViolations) = _portLifecycleAnalyzer.Analyze(rawLogs, effectiveRules, cancellationToken);
+                result.Inventory = invSummary;
+                result.DirectionViolationCount = dirViolations.Count;
+                anomalies.AddRange(dirViolations);
+            }
+
+            // 5. 정렬: 실제 이상(UNEXPECTED/DIRECTION/TIMEOUT/FAILED) 최상단 -> 시간·줄번호순, 경계(INCOMPLETE)는 하단
             result.Anomalies = anomalies
                 .OrderBy(a => a.IsBoundary ? 1 : 0)
                 .ThenBy(a => a.LogTime)
@@ -81,9 +112,23 @@ namespace GateHelper.LogValidator.Core
             return result;
         }
 
+        private static List<Regex> CompileIdleResetPatterns(List<string> patterns)
+        {
+            var list = new List<Regex>();
+            if (patterns == null) return list;
+            foreach (var p in patterns)
+            {
+                if (string.IsNullOrWhiteSpace(p)) continue;
+                var rx = LogPatternMatcher.BuildRegex(p.Trim());
+                if (rx != null) list.Add(rx);
+            }
+            return list;
+        }
+
         private static List<AnomalyReportItem> ScanWatchSetUnexpectedSignals(
             List<RawLogModel> rawLogs,
             List<ScenarioEvaluator> evaluators,
+            List<Regex> idleResetRegexes,
             CancellationToken cancellationToken)
         {
             var findings = new List<AnomalyReportItem>();
@@ -165,10 +210,10 @@ namespace GateHelper.LogValidator.Core
                     }
 
                     // 우선순위 2: 사이클 미시작(유휴) 상태에서 내부 스텝(Step > 0)이 단독 등장한 경우
-                    // [X1] 유휴 상태의 리셋/종료 신호(: OFF, : 0)는 HasSeenCycle과 무관하게 상시 무시
+                    // [Y1] 스텝 선언(IsIdleReset=true) 또는 선언된 IdleResetPatterns에 매칭되는 유휴 리셋 신호는 상시 무시
                     // [X3] 첫 사이클 전 활성 내부 스텝은 시작 경계 조각(Incomplete)으로 분리, 사이클 이후에는 UNEXPECTED
                     // [X8] 첫 매칭 시나리오만 보지 않고 전체 후보를 순회 (실제 이상 우선, 경계 조각 차선)
-                    if (!reportedForThisLine && !IsLikelyResetOrOffSignal(log.LogMessage))
+                    if (!reportedForThisLine && !IsDeclaredIdleReset(watchMatchedTrackers, log.LogMessage, idleResetRegexes))
                     {
                         (ScenarioShadowTracker Tracker, ShadowUnitState State, int MatchedStepIdx)? realAnomalyCandidate = null;
                         (ScenarioShadowTracker Tracker, ShadowUnitState State, int MatchedStepIdx)? boundaryCandidate = null;
@@ -241,12 +286,36 @@ namespace GateHelper.LogValidator.Core
             return findings;
         }
 
-        private static bool IsLikelyResetOrOffSignal(string msg)
+        /// <summary>
+        /// [Y1] 하드코딩된 접미사 대신 스텝의 IsIdleReset 선언 또는 LogValidatorRuleConfig.IdleResetPatterns 선언으로
+        /// 유휴 리셋 신호 여부를 판정합니다.
+        /// </summary>
+        private static bool IsDeclaredIdleReset(
+            List<(ScenarioShadowTracker Tracker, int MatchedStepIdx)> matchedTrackers,
+            string logMessage,
+            List<Regex> idleResetRegexes)
         {
-            if (string.IsNullOrEmpty(msg)) return false;
-            string trimmed = msg.TrimEnd();
-            return trimmed.EndsWith(": OFF", StringComparison.OrdinalIgnoreCase)
-                || trimmed.EndsWith(": 0", StringComparison.OrdinalIgnoreCase);
+            for (int i = 0; i < matchedTrackers.Count; i++)
+            {
+                var pair = matchedTrackers[i];
+                if (pair.MatchedStepIdx >= 0 &&
+                    pair.MatchedStepIdx < pair.Tracker.Steps.Count &&
+                    pair.Tracker.Steps[pair.MatchedStepIdx].IsIdleReset)
+                {
+                    return true;
+                }
+            }
+
+            if (idleResetRegexes != null)
+            {
+                for (int i = 0; i < idleResetRegexes.Count; i++)
+                {
+                    if (LogPatternMatcher.IsMatch(idleResetRegexes[i], logMessage))
+                        return true;
+                }
+            }
+
+            return false;
         }
 
         private static Dictionary<(int, string), RawLogModel> BuildLineLookup(List<RawLogModel> rawLogs)

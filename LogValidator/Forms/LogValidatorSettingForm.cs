@@ -14,6 +14,10 @@ namespace GateHelper.LogValidator
     {
         private readonly MaterialSkinManager _skinManager = MaterialSkinManager.Instance;
         private Label _lblPreview;
+        private TextBox _txtIdleResetPatterns;
+        private TextBox _txtInPatterns;
+        private TextBox _txtOutPatterns;
+        private TextBox _txtPortRoles;
 
         public LogValidatorSettingForm()
         {
@@ -29,19 +33,23 @@ namespace GateHelper.LogValidator
         /// </summary>
         private void ConfigureSettingLayout()
         {
-            this.Text = "Log Validator — Equipment Settings";
+            this.Text = "Log Validator — Equipment & Rule Settings";
             this.Sizable = false;
+            this.ClientSize = new Size(516, 608);
 
             const int startX = 16;
             const int gap = 12;
             const int boxW = 152;
+            const int fullW = boxW * 3 + gap * 2;
             const int labelY = 74;
             const int boxY = 98;
-            const int boxH = 148;
+            const int boxH = 140;
 
             bool isDark = _skinManager.Theme == MaterialSkinManager.Themes.DARK;
             var headerFore = isDark ? Color.FromArgb(230, 235, 240) : Color.FromArgb(35, 35, 35);
             var previewFore = isDark ? Color.FromArgb(170, 178, 188) : Color.DimGray;
+            var inputBack = isDark ? Color.FromArgb(44, 48, 54) : Color.White;
+            var inputFore = isDark ? Color.FromArgb(230, 235, 240) : Color.FromArgb(30, 30, 30);
 
             var lblFactory = CreateColumnLabel("Factory Prefix (공장)", startX, labelY, boxW, headerFore);
             var lblZone = CreateColumnLabel("Line Zone (구역)", startX + (boxW + gap), labelY, boxW, headerFore);
@@ -54,19 +62,45 @@ namespace GateHelper.LogValidator
 
             _lblPreview = new Label
             {
-                Location = new Point(startX, boxY + boxH + 10),
-                Size = new Size(boxW * 3 + gap * 2, 42),
+                Location = new Point(startX, boxY + boxH + 8),
+                Size = new Size(fullW, 38),
                 Font = new Font("Malgun Gothic", 8.5f),
                 ForeColor = previewFore,
                 AutoEllipsis = true
             };
             this.Controls.Add(_lblPreview);
 
-            btnSave.Location = new Point(332, 316);
+            // [Y1 & Y2] 설비 독립적 선언 기반 분석 규칙 영역 (유휴 리셋 · IN/OUT 패턴 · 포트 역할)
+            int ruleRow1LabelY = 296;
+            int ruleRow1BoxY = 318;
+            int ruleRow1BoxH = 82;
+
+            var lblIdle = CreateColumnLabel("Idle-Reset 패턴 (Y1)", startX, ruleRow1LabelY, boxW, headerFore);
+            var lblInPat = CreateColumnLabel("IN 이벤트 패턴 (Y2)", startX + (boxW + gap), ruleRow1LabelY, boxW, headerFore);
+            var lblOutPat = CreateColumnLabel("OUT 이벤트 패턴 (Y2)", startX + (boxW + gap) * 2, ruleRow1LabelY, boxW, headerFore);
+
+            _txtIdleResetPatterns = CreateRuleTextBox(startX, ruleRow1BoxY, boxW, ruleRow1BoxH, inputBack, inputFore);
+            _txtInPatterns = CreateRuleTextBox(startX + (boxW + gap), ruleRow1BoxY, boxW, ruleRow1BoxH, inputBack, inputFore);
+            _txtOutPatterns = CreateRuleTextBox(startX + (boxW + gap) * 2, ruleRow1BoxY, boxW, ruleRow1BoxH, inputBack, inputFore);
+
+            int ruleRow2LabelY = 412;
+            int ruleRow2BoxY = 434;
+            int ruleRow2BoxH = 104;
+            var lblPortRoles = CreateColumnLabel("포트 역할 선언 (Y2) — 형식: Unit패턴=InOnly | OutOnly | Bidirectional[,용량]", startX, ruleRow2LabelY, fullW, headerFore);
+            _txtPortRoles = CreateRuleTextBox(startX, ruleRow2BoxY, fullW, ruleRow2BoxH, inputBack, inputFore);
+
+            this.Controls.AddRange(new Control[]
+            {
+                lblIdle, lblInPat, lblOutPat,
+                _txtIdleResetPatterns, _txtInPatterns, _txtOutPatterns,
+                lblPortRoles, _txtPortRoles
+            });
+
+            btnSave.Location = new Point(332, 554);
             btnSave.Size = new Size(78, 36);
             btnSave.Text = "✓ Save";
 
-            btnCancel.Location = new Point(418, 316);
+            btnCancel.Location = new Point(418, 554);
             btnCancel.Size = new Size(82, 36);
             btnCancel.Text = "✕ Cancel";
 
@@ -93,6 +127,22 @@ namespace GateHelper.LogValidator
             box.Location = new Point(x, y);
             box.Size = new Size(w, h);
             box.ScrollBars = ScrollBars.Vertical;
+        }
+
+        private static TextBox CreateRuleTextBox(int x, int y, int w, int h, Color backColor, Color foreColor)
+        {
+            return new TextBox
+            {
+                Location = new Point(x, y),
+                Size = new Size(w, h),
+                Multiline = true,
+                ScrollBars = ScrollBars.Vertical,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Consolas", 8.5f),
+                BackColor = backColor,
+                ForeColor = foreColor,
+                AcceptsReturn = true
+            };
         }
 
         private void UpdatePreview()
@@ -125,6 +175,13 @@ namespace GateHelper.LogValidator
             txtLineZones.Text = string.Join(Environment.NewLine, config.LineZones);
             txtEquipmentTypes.Text = string.Join(Environment.NewLine, config.EquipmentTypes);
             UpdatePreview();
+
+            LogValidatorRuleConfigManager.Load();
+            var rules = LogValidatorRuleConfigManager.Current;
+            _txtIdleResetPatterns.Text = string.Join(Environment.NewLine, rules.IdleResetPatterns ?? new List<string>());
+            _txtInPatterns.Text = string.Join(Environment.NewLine, rules.InEventPatterns ?? new List<string>());
+            _txtOutPatterns.Text = string.Join(Environment.NewLine, rules.OutEventPatterns ?? new List<string>());
+            _txtPortRoles.Text = FormatPortRoleLines(rules.PortRoles);
         }
 
         private void btnSave_Click(object sender, EventArgs e)
@@ -133,10 +190,78 @@ namespace GateHelper.LogValidator
             config.FactoryPrefixes = TextToCleanList(txtFactoryPrefixes.Text);
             config.LineZones = TextToCleanList(txtLineZones.Text);
             config.EquipmentTypes = TextToCleanList(txtEquipmentTypes.Text);
-
             LogValidatorConfigManager.Save();
+
+            var rules = LogValidatorRuleConfigManager.Current;
+            rules.IdleResetPatterns = TextToPatternLines(_txtIdleResetPatterns.Text);
+            rules.InEventPatterns = TextToPatternLines(_txtInPatterns.Text);
+            rules.OutEventPatterns = TextToPatternLines(_txtOutPatterns.Text);
+            rules.PortRoles = ParsePortRoleLines(_txtPortRoles.Text);
+            LogValidatorRuleConfigManager.Save();
+
             this.DialogResult = DialogResult.OK;
             this.Close();
+        }
+
+        private static List<string> TextToPatternLines(string rawText)
+        {
+            var list = new List<string>();
+            if (string.IsNullOrWhiteSpace(rawText)) return list;
+            foreach (var line in rawText.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string trimmed = line.Trim();
+                if (!string.IsNullOrEmpty(trimmed) && !list.Contains(trimmed))
+                    list.Add(trimmed);
+            }
+            return list;
+        }
+
+        private static string FormatPortRoleLines(List<PortRoleRule> rules)
+        {
+            if (rules == null || rules.Count == 0) return string.Empty;
+            var lines = new List<string>();
+            foreach (var r in rules)
+            {
+                if (r == null || string.IsNullOrWhiteSpace(r.UnitIdPattern) || r.Role == PortRole.Unassigned) continue;
+                string cap = r.SlotCapacity > 0 ? $",{r.SlotCapacity}" : "";
+                lines.Add($"{r.UnitIdPattern}={r.Role}{cap}");
+            }
+            return string.Join(Environment.NewLine, lines);
+        }
+
+        private static List<PortRoleRule> ParsePortRoleLines(string rawText)
+        {
+            var list = new List<PortRoleRule>();
+            if (string.IsNullOrWhiteSpace(rawText)) return list;
+
+            foreach (var rawLine in rawText.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string line = rawLine.Trim();
+                if (string.IsNullOrEmpty(line) || line.StartsWith("#")) continue;
+
+                int eqIdx = line.IndexOf('=');
+                if (eqIdx <= 0 || eqIdx >= line.Length - 1) continue;
+
+                string unitPat = line.Substring(0, eqIdx).Trim();
+                string rhs = line.Substring(eqIdx + 1).Trim();
+                string[] rhsParts = rhs.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+                if (rhsParts.Length == 0) continue;
+
+                if (Enum.TryParse(rhsParts[0].Trim(), ignoreCase: true, out PortRole role) && role != PortRole.Unassigned)
+                {
+                    int cap = 0;
+                    if (rhsParts.Length >= 2)
+                        int.TryParse(rhsParts[1].Trim(), out cap);
+
+                    list.Add(new PortRoleRule
+                    {
+                        UnitIdPattern = unitPat,
+                        Role = role,
+                        SlotCapacity = Math.Max(0, cap)
+                    });
+                }
+            }
+            return list;
         }
 
         private void btnCancel_Click(object sender, EventArgs e)

@@ -13,6 +13,45 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 라운드 — 2026-12-19 (범용 원칙 Y1~Y3 + 이상 탐지 2차 구현 완료)
+
+- **상태**: 사용자 결정(`1746f16`, `"범용 원칙 포함해서 2차 진행해줘"`)에 따라 **범용 원칙 Y1~Y3**과 **2차(선언 기반 포트 역할 · 방향 위반 · 고정/양방향 분리 재고 집계)**를 구현 완료했습니다. `MSBuild Release Rebuild (0 Warnings, 0 Errors)` 및 검증 하네스 **`47/47 PASS`**(`T40~T45` 신규 추가) 확인 후 커밋·푸시합니다.
+
+#### 1. Y1~Y3 판정 및 구현 근거
+- **Y1 (유휴 리셋 접미사 하드코딩 제거) [전면 동의 → 선언 기반 교체]**
+  - 근거: `WatchSetAnalyzer.cs`의 하드코딩 `IsLikelyResetOrOffSignal` (`: OFF`/`: 0`)을 제거하고, 2중 선언 구조로 교체했습니다.
+    1. **스텝 단위 선언**: `ScenarioStepModel.IsIdleReset` (기본 `false`, 기존 JSON 100% 하위 호환).
+    2. **규칙 설정 선언**: `_meta/log_validator_rules.json`의 `LogValidatorRuleConfig.IdleResetPatterns` (와일드카드 패턴 목록, 기본 프리셋 `["*: OFF", "*: 0"]`은 설정 UI에서 자유롭게 수정·삭제 가능).
+  - 검증: `T40_Y1_DeclarativeIdleResetNonStkFormat`에서 비-STK 표기(`FLAG=LOW`)와 빈 `IdleResetPatterns` 조건을 검증했습니다.
+- **Y2 (2차 포트 역할·재고에서 STK 신호명/포트 번호 하드코딩 금지) [전면 동의 → 100% 설비 독립 구현]**
+  - 근거: 신규 `PortLifecycleModels.cs` 및 `PortLifecycleAnalyzer.cs`에는 STK 신호명(`REMOVE`, `WAIT_OUT`, `EXIST` 등)이나 포트 번호 상수가 **0건**입니다.
+  - 범용 포트 역할: `PortRole`을 `Unassigned`, `InOnly`, `OutOnly`, `Bidirectional`로 정의하고, `UnitIdPattern` 와일드카드 + 선택적 `SlotCapacity`(기본 `0` = 미가정)로 선언합니다.
+  - 분리 재고 & 이중 차감 차단: `InEventPatterns` / `OutEventPatterns`(단일 기준 선언)로 `InOnly`/`OutOnly` 고정 포트 재고(`FixedInCount - FixedOutCount`)와 `Bidirectional` 양방향 포트 이동(`BidirectionalInCount`/`BidirectionalOutCount`)을 완전 분리 집계하며, 로그 시작 전 재실 물량의 선행 반출은 `BoundaryPreExistingOutCount`(실패 아님)로 분리합니다.
+  - 검증: `T41`(방향 위반), `T42`(고정/양방향 분리 재고), `T43`(선행 반출 경계), `T44`(선택적 `SlotCapacity=1` vs 기본 `0`) 전수 통과.
+- **Y3 (타임스탬프 폴백·UnitID 미식별 침묵 실패 표시) [전면 동의 → 진단 카운터 & KPI 경고 노출]**
+  - 근거: `RawLogModel.HasValidTimestamp`를 추가하고 `LogParser.ParseLine`에서 파싱 성공/폴백 여부를 기록(ISO-8601 `T` 구분자 지원도 함께 보강). `WatchSetAnalyzer.Analyze`가 단일 패스로 `TimestampFallbackCount`, `UnidentifiedUnitCount`, `AllUnitsUnidentified`를 집계하고, `LogValidatorForm` KPI 바 및 클립보드 요약 복사에 `⚠ 시각미파싱 N줄` / `⚠ UnitID 미식별(SYSTEM)` 경고를 표시합니다.
+  - 검증: `T45_Y3_ParseTimestampFallbackAndUnidentifiedUnits` 통과.
+
+#### 2. 변경 파일 목록
+1. **[신규] `LogValidator/Models/PortLifecycleModels.cs`** — `PortRole`, `PortRoleRule`, `LogValidatorRuleConfig`, `InventorySummary`, `LogValidatorRuleConfigManager` (`_meta/log_validator_rules.json` 독립 저장, 기존 `log_validator_config.dat` 무영향).
+2. **[신규] `LogValidator/Core/PortLifecycleAnalyzer.cs`** — 순수 비-UI 선언 기반 방향 위반 탐지 + 분리 재고 집계기.
+3. **[수정] `LogValidator/Models/ScenarioModel.cs`** — `ScenarioStepModel.IsIdleReset` 추가.
+4. **[수정] `LogValidator/Models/RawLogModel.cs` & `LogValidator/Core/LogParser.cs`** — `HasValidTimestamp` 추적 및 ISO `T` 구분자 포맷 보강.
+5. **[수정] `LogValidator/Models/AnomalyReportItem.cs`** — `AnomalyCategory.DirectionViolation`, `Inventory`, `DirectionViolationCount`, Y3 진단 카운터 추가.
+6. **[수정] `LogValidator/Core/WatchSetAnalyzer.cs` & `LogValidator/Services/LogValidatorService.cs`** — Y1 선언 유휴 리셋, Y2 `PortLifecycleAnalyzer` 연동, Y3 진단 카운터 집계.
+7. **[수정] `LogValidator/Forms/LogValidatorForm.cs` & `LogValidator/Forms/LogValidatorSettingForm.cs`** — KPI 바(이상 분리 표기·분리 재고·Y3 파싱 경고), `DIRECTION` 색상 구분, 설정 창에 Y1/Y2 선언 입력 UI 추가.
+8. **[수정] `GateHelper.csproj` & `LogValidator/Tests/LogValidatorHarness.cs`** — 신규 파일 등록 및 `T40~T45` 추가.
+
+#### 3. 빌드 및 테스트 검증 결과
+- **MSBuild Release Rebuild**: `경고 0개, 오류 0개` (`0.91s`)
+- **LogValidatorHarness.cs (x86, Release 어셈블리 링크)**: **`SUMMARY: Passed=47, Failed=0`** (기존 `T1~T39` 무회귀 + 신규 `T40~T45` 전수 통과)
+
+#### 4. Muse 검토 요청 포인트
+1. `PortLifecycleAnalyzer.cs`와 `WatchSetAnalyzer.cs`에 특정 설비(STK) 의존성이나 포트 번호 하드코딩이 남아 있지 않은지(Y1·Y2) 확인 부탁드립니다.
+2. `LogValidatorSettingForm.cs`의 포트 역할 파싱(`Unit패턴=InOnly|OutOnly|Bidirectional[,용량]`) 및 `LogValidatorForm.cs`의 Y3 파싱 경고·재고 KPI 표기에 누락/엣지케이스가 있는지 확인 부탁드립니다.
+
+---
+
 ### Muse 라운드 — 2026-12-19 (사용자 결정: 범용 원칙 포함 2차 진행 승인)
 
 사용자 결정입니다: **"범용 원칙 포함해서 2차 진행해줘"** (2026-12-19)

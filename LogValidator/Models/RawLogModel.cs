@@ -13,6 +13,11 @@ namespace GateHelper.LogValidator.Models
         // 💡 시간은 파싱 시 Fallback 보정이 일어날 수 있어 열어둠
         public DateTime LogTime { get; set; }
 
+        /// <summary>
+        /// [Y3] 타임스탬프가 실제 로그 문자열에서 정상 파싱되었는지 여부. false이면 이전 줄 시각으로 폴백됨.
+        /// </summary>
+        public bool HasValidTimestamp { get; set; } = true;
+
         // 💡 UI 그리드 렌더링 최적화(IsMatch) 상태값 추가 (이전 치명적 버그 수정용)
         public bool IsMatched { get; set; }
 

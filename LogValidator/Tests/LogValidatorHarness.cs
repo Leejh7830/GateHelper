@@ -8,7 +8,7 @@
 //   & bin\Release\__lv_harness.exe
 //   Remove-Item bin\Release\__lv_harness.exe, bin\Release\__lv_harness.exe.config -Force
 //
-// 기대 결과: SUMMARY: Passed=41, Failed=0 (ExitCode 0)
+// 기대 결과: SUMMARY: Passed=47, Failed=0 (ExitCode 0)
 // =============================================================================
 
 using System;
@@ -858,6 +858,171 @@ class LogValidatorHarness
                        res39.Anomalies.Count == 0,
                     "T39_WatchSetSystemAdoptNoFalseUnexpected",
                     $"TotalAnomaly={res39.TotalAnomalyCount}, Passed={res39.TotalPassedCycles}, Anomalies={res39.Anomalies.Count}");
+            }
+
+            // T40 [Y1]: Declarative idle-reset (step IsIdleReset=true + custom IdleResetPatterns) works on non-STK format
+            {
+                var s2 = Step(2, "SIG_LOW", "FLAG=LOW");
+                s2.IsIdleReset = true;
+                var eval40 = new ScenarioEvaluator
+                {
+                    ScenarioName = "T40_CustomIdleReset",
+                    Steps = new List<ScenarioStepModel>
+                    {
+                        Step(1, "SIG_HIGH", "FLAG=HIGH"),
+                        s2
+                    }
+                };
+                var logs40 = new List<RawLogModel>
+                {
+                    Log(1, "FLAG=HIGH", "EQ-01", secOffset: 0),
+                    Log(2, "FLAG=LOW", "EQ-01", secOffset: 1),
+                    Log(3, "FLAG=LOW", "EQ-01", secOffset: 2), // idle reset declared via IsIdleReset=true
+                };
+                var customRules40 = new LogValidatorRuleConfig { IdleResetPatterns = new List<string>() };
+                var res40 = new WatchSetAnalyzer().Analyze(logs40, new List<ScenarioEvaluator> { eval40 }, default, customRules40);
+                Assert(res40.TotalAnomalyCount == 0 && res40.TotalPassedCycles == 1,
+                    "T40_Y1_DeclarativeIdleResetNonStkFormat",
+                    $"TotalAnomaly={res40.TotalAnomalyCount}, Passed={res40.TotalPassedCycles}");
+            }
+
+            // T41 [Y2]: Generic PortRole direction violation (InOnly gets OUT, OutOnly gets IN, Unassigned ignored)
+            {
+                var rules41 = new LogValidatorRuleConfig
+                {
+                    InEventPatterns = new List<string> { "*EVT_LOAD_DONE*" },
+                    OutEventPatterns = new List<string> { "*EVT_UNLOAD_DONE*" },
+                    PortRoles = new List<PortRoleRule>
+                    {
+                        new PortRoleRule { UnitIdPattern = "EQ-IN-*", Role = PortRole.InOnly },
+                        new PortRoleRule { UnitIdPattern = "EQ-OUT-*", Role = PortRole.OutOnly }
+                    }
+                };
+                var logs41 = new List<RawLogModel>
+                {
+                    Log(1, "EVT_LOAD_DONE", "EQ-IN-01", secOffset: 0),    // valid IN
+                    Log(2, "EVT_UNLOAD_DONE", "EQ-IN-01", secOffset: 1),  // VIOLATION on InOnly
+                    Log(3, "EVT_UNLOAD_DONE", "EQ-OUT-01", secOffset: 2), // valid OUT
+                    Log(4, "EVT_LOAD_DONE", "EQ-OUT-01", secOffset: 3),   // VIOLATION on OutOnly
+                    Log(5, "EVT_LOAD_DONE", "EQ-UNASSIGNED-99", secOffset: 4), // ignored
+                };
+                var res41 = new WatchSetAnalyzer().Analyze(logs41, new List<ScenarioEvaluator>(), default, rules41);
+                var dir41 = res41.Anomalies.Where(a => a.Category == AnomalyCategory.DirectionViolation).ToList();
+                Assert(dir41.Count == 2 &&
+                       res41.DirectionViolationCount == 2 &&
+                       res41.TotalAnomalyCount == 2 &&
+                       dir41[0].LineNo == 2 &&
+                       dir41[1].LineNo == 4,
+                    "T41_Y2_PortDirectionViolationDetection",
+                    $"DirCount={dir41.Count}, TotalAnomaly={res41.TotalAnomalyCount}");
+            }
+
+            // T42 [Y2]: Split inventory — Fixed (InOnly/OutOnly) separated from Bidirectional (MP/MGV)
+            {
+                var rules42 = new LogValidatorRuleConfig
+                {
+                    InEventPatterns = new List<string> { "*CARRIER_ARRIVED*" },
+                    OutEventPatterns = new List<string> { "*CARRIER_DEPARTED*" },
+                    PortRoles = new List<PortRoleRule>
+                    {
+                        new PortRoleRule { UnitIdPattern = "PORT-A", Role = PortRole.InOnly },
+                        new PortRoleRule { UnitIdPattern = "PORT-B", Role = PortRole.OutOnly },
+                        new PortRoleRule { UnitIdPattern = "PORT-C", Role = PortRole.Bidirectional }
+                    }
+                };
+                var logs42 = new List<RawLogModel>
+                {
+                    Log(1, "CARRIER_ARRIVED", "PORT-A", secOffset: 0),
+                    Log(2, "CARRIER_ARRIVED", "PORT-A", secOffset: 1),
+                    Log(3, "CARRIER_ARRIVED", "PORT-A", secOffset: 2),
+                    Log(4, "CARRIER_DEPARTED", "PORT-B", secOffset: 3),
+                    Log(5, "CARRIER_ARRIVED", "PORT-C", secOffset: 4),
+                    Log(6, "CARRIER_DEPARTED", "PORT-C", secOffset: 5),
+                    Log(7, "CARRIER_ARRIVED", "PORT-C", secOffset: 6),
+                    Log(8, "CARRIER_DEPARTED", "PORT-C", secOffset: 7),
+                };
+                var res42 = new WatchSetAnalyzer().Analyze(logs42, new List<ScenarioEvaluator>(), default, rules42);
+                Assert(res42.TotalAnomalyCount == 0 &&
+                       res42.Inventory.IsConfigured &&
+                       res42.Inventory.FixedInCount == 3 &&
+                       res42.Inventory.FixedOutCount == 1 &&
+                       res42.Inventory.NetFixedInventory == 2 &&
+                       res42.Inventory.BidirectionalInCount == 2 &&
+                       res42.Inventory.BidirectionalOutCount == 2,
+                    "T42_Y2_SplitInventoryFixedVsBidirectional",
+                    $"Fixed={res42.Inventory.FixedInCount}/{res42.Inventory.FixedOutCount}, Bi={res42.Inventory.BidirectionalInCount}/{res42.Inventory.BidirectionalOutCount}");
+            }
+
+            // T43 [Y2]: Pre-existing carrier leaving OutOnly without prior IN in log window -> boundary count, 0 anomalies
+            {
+                var rules43 = new LogValidatorRuleConfig
+                {
+                    InEventPatterns = new List<string> { "*EVT_IN*" },
+                    OutEventPatterns = new List<string> { "*EVT_OUT*" },
+                    PortRoles = new List<PortRoleRule>
+                    {
+                        new PortRoleRule { UnitIdPattern = "P-OUT", Role = PortRole.OutOnly }
+                    }
+                };
+                var logs43 = new List<RawLogModel>
+                {
+                    Log(1, "EVT_OUT", "P-OUT", secOffset: 0),
+                    Log(2, "EVT_OUT", "P-OUT", secOffset: 5),
+                };
+                var res43 = new WatchSetAnalyzer().Analyze(logs43, new List<ScenarioEvaluator>(), default, rules43);
+                Assert(res43.TotalAnomalyCount == 0 &&
+                       res43.Inventory.FixedOutCount == 2 &&
+                       res43.Inventory.BoundaryPreExistingOutCount == 2,
+                    "T43_Y2_BoundaryPreExistingOutNotFailure",
+                    $"Anom={res43.TotalAnomalyCount}, PreExisting={res43.Inventory.BoundaryPreExistingOutCount}");
+            }
+
+            // T44 [Y2]: Opt-in SlotCapacity=1 detects duplicate IN; default SlotCapacity=0 does not
+            {
+                var rules44 = new LogValidatorRuleConfig
+                {
+                    InEventPatterns = new List<string> { "*EVT_IN*" },
+                    OutEventPatterns = new List<string> { "*EVT_OUT*" },
+                    PortRoles = new List<PortRoleRule>
+                    {
+                        new PortRoleRule { UnitIdPattern = "P-CAP1", Role = PortRole.Bidirectional, SlotCapacity = 1 },
+                        new PortRoleRule { UnitIdPattern = "P-CAP0", Role = PortRole.Bidirectional, SlotCapacity = 0 }
+                    }
+                };
+                var logs44 = new List<RawLogModel>
+                {
+                    Log(1, "EVT_IN", "P-CAP1", secOffset: 0),
+                    Log(2, "EVT_IN", "P-CAP1", secOffset: 1), // capacity overflow
+                    Log(3, "EVT_IN", "P-CAP0", secOffset: 2),
+                    Log(4, "EVT_IN", "P-CAP0", secOffset: 3), // SlotCapacity=0 -> allowed
+                };
+                var res44 = new WatchSetAnalyzer().Analyze(logs44, new List<ScenarioEvaluator>(), default, rules44);
+                Assert(res44.DirectionViolationCount == 1 &&
+                       res44.Anomalies[0].LineNo == 2,
+                    "T44_Y2_OptionalSlotCapacityEnforcement",
+                    $"DirViol={res44.DirectionViolationCount}, Line={res44.Anomalies.FirstOrDefault()?.LineNo}");
+            }
+
+            // T45 [Y3]: Unrecognized timestamp format & all-SYSTEM units are surfaced in ValidationRunResult (no silent failure)
+            {
+                string y3File = Path.Combine(tempDir, "y3_unknown_format.log");
+                File.WriteAllLines(y3File, new[]
+                {
+                    "2026-12-19T10:00:01.123 [EQ-CUSTOM] ISO_TS_OK",
+                    "NO_TIMESTAMP_HERE [EQ-CUSTOM] FALLBACK_LINE_1",
+                    "12:34:56 [EQ-CUSTOM] FALLBACK_LINE_2"
+                }, Encoding.UTF8);
+
+                var parsed45 = new LogParser().ParseLogFile(y3File, "PLC", "y3_unknown_format.log");
+                var res45 = new WatchSetAnalyzer().Analyze(parsed45, new List<ScenarioEvaluator>());
+                Assert(parsed45.Count == 3 &&
+                       parsed45[0].HasValidTimestamp &&
+                       !parsed45[1].HasValidTimestamp &&
+                       !parsed45[2].HasValidTimestamp &&
+                       res45.TimestampFallbackCount == 2 &&
+                       res45.AllUnitsUnidentified,
+                    "T45_Y3_ParseTimestampFallbackAndUnidentifiedUnits",
+                    $"Count={parsed45.Count}, TsFallback={res45.TimestampFallbackCount}, AllSys={res45.AllUnitsUnidentified}");
             }
         }
         finally
