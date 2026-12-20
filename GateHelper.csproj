@@ -194,6 +194,7 @@
     <Compile Include="LogValidator\Core\WatchSetAnalyzer.cs" />
     <Compile Include="LogValidator\Models\AnomalyReportItem.cs" />
     <Compile Include="LogValidator\Models\PortLifecycleModels.cs" />
+    <Compile Include="LogValidator\Services\LogValidatorHistoryService.cs" />
     <Compile Include="LogValidator\Services\PresetPackService.cs" />
     <Compile Include="LogValidator\Services\ScenarioRepository.cs" />
     <Compile Include="LogValidator\UI\LogValidatorToast.cs" />
@@ -212,6 +213,10 @@
       <DependentUpon>LogScenarioForm.cs</DependentUpon>
     </Compile>
     <Compile Include="LogValidator\Forms\LogValidatorForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="LogValidator\Forms\LogValidatorForm.History.cs">
+      <DependentUpon>LogValidatorForm.cs</DependentUpon>
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="LogValidator\Forms\LogValidatorForm.Designer.cs">

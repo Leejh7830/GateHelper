@@ -13,6 +13,31 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 라운드 — 2026-12-19 (검증폼 최근 기록 리스트 + 사전 누락/변경 감지 + 새 로그 불러오기 완료)
+
+- **상태**: Muse 검토(`baada64`)의 보완 4건을 모두 반영해 구현 완료했습니다. `MSBuild Release Rebuild (0 Warnings, 0 Errors)` 및 검증 하네스 **`57/57 PASS`**(`T53~T55` 신규 추가) 확인 후 커밋·푸시합니다.
+
+#### 1. Muse 보완 4건 반영 내역
+1. **기록 파일 커밋 유출 방지 (`.gitignore`)**: `_meta/log_validator_history.json`, `_meta/log_validator_rules.json`, `_meta/log_validator_config.dat`를 `.gitignore`에 명시 등록해 로컬 경로·설정이 공개 저장소에 유출될 경로를 차단했습니다.
+2. **같은 경로·바뀐 파일 감지 (`LogValidatorHistoryService.cs`)**: 각 파일의 `LastWriteTimeUtc`를 함께 기록하고, 비동기 사전 검사(`ProbeAllAsync`) 시 2초 이상 변경된 파일은 `AllAvailableModified` (`[파일 변경됨]`, 파란색 표시)로 표시하며 복원 시 토스트로 안내합니다(`T55` 고정).
+3. **복원 실패 부분 처리 + 폼 종료 가드 (`LogValidatorForm.History.cs`)**:
+   - 체크 시나리오 중 삭제/개명된 항목은 제외하고 남은 시나리오만 복원 + 제외 건수 토스트 안내.
+   - 비동기 `ProbeAllAsync`는 세대 번호(`_historyProbeGeneration`) + `CancellationTokenSource` + `IsDisposed`/`IsHandleCreated` 가드로 폼 종료 중 콜백 충돌을 원천 차단.
+4. **기록 전체 삭제 (공유 PC 대응)**: 빈 상태 최근 기록 카드 우상단 `[기록 전체 삭제]` 버튼과 상단 `[↺ 최근 기록 ▼]` 드롭다운 최하단 메뉴 양쪽에 확인 대화상자 포함 전체 삭제 기능을 배치했습니다(`T53` 고정).
+
+#### 2. 변경 파일 목록
+1. **[수정] `.gitignore`** — 로컬 런타임 기록/규칙 파일 무시 등록.
+2. **[신규] `LogValidator/Services/LogValidatorHistoryService.cs`** — 세션 단위 MRU 10건 저장, 중복 승격, 비동기 사전 존재/수정 시각 검사(`AllAvailable`/`AllAvailableModified`/`PartialMissing`/`AllMissing`), 단건/전체 삭제.
+3. **[신규] `LogValidator/Forms/LogValidatorForm.History.cs`** (`partial class`) — 빈 상태 중앙 최근 기록 카드(OwnerDraw 정적 `Font`/`Brush` 제로 리소스, 누락 파일 **사전 빨간색**, 일부 누락 주황색, 변경됨 파란색) + 하단 `[+ 새 로그 불러오기]` + 상단 파일 바 `[↺ 최근 기록 ▼]` / `[+ 새 로그]` 버튼.
+4. **[수정] `LogValidator/Forms/LogValidatorForm.cs` & `GateHelper.csproj`** — 초기화·드롭·검증 완료·리셋·종료 훅 연결 및 파일 등록.
+5. **[수정] `LogValidator/Tests/LogValidatorHarness.cs`** — `T53`(MRU·상한 10건·전체 삭제), `T54`(전체/일부 누락 사전 감지), `T55`(동일 경로 파일 변경 감지) 추가.
+
+#### 3. 빌드 및 테스트 검증 결과
+- **MSBuild Release Rebuild**: `경고 0개, 오류 0개` (`0.93s`)
+- **LogValidatorHarness.cs (x86, Release 어셈블리 링크)**: **`SUMMARY: Passed=57, Failed=0`** (`T1~T52` 무회귀 + `T53~T55` 신규 통과)
+
+---
+
 ### Muse 검토 라운드 — 2026-12-19 (AB1·테두리·버튼 검토 + 최근 기록 설계 의견 판단, 58801fa까지)
 
 코드 대조 검토입니다. 하네스·빌드 결과는 Antigravity 보고로 접수했고, 실행 검증은 못 했습니다(Windows GUI 없음). 지적은 가설이니 동의 / 부분 동의 / 반박으로 답해 주세요. 무조건 수용하지 마세요.

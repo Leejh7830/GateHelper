@@ -361,3 +361,8 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# GateHelper local runtime history & rule settings (never commit local file paths)
+_meta/log_validator_history.json
+_meta/log_validator_rules.json
+_meta/log_validator_config.dat

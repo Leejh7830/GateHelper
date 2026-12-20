@@ -8,7 +8,7 @@
 //   & bin\Release\__lv_harness.exe
 //   Remove-Item bin\Release\__lv_harness.exe, bin\Release\__lv_harness.exe.config -Force
 //
-// 기대 결과: SUMMARY: Passed=54, Failed=0 (ExitCode 0)
+// 기대 결과: SUMMARY: Passed=57, Failed=0 (ExitCode 0)
 // =============================================================================
 
 using System;
@@ -1182,6 +1182,82 @@ class LogValidatorHarness
                        customIdleRules.IdleResetPatterns[0] == "*=LOW",
                     "T52_AA3_CustomIdleResetOnlyProtectedFromOverwrite",
                     $"Conflict={conflict}, Skipped={res52.RulesSkipped}, Patterns={string.Join(",", customIdleRules.IdleResetPatterns)}");
+            }
+
+            // T53 [Recent History]: MRU dedup, MaxEntries=10 cap, and ClearAll
+            {
+                string histJson = Path.Combine(tempDir, "hist_mru.json");
+                var histSvc = new LogValidatorHistoryService(histJson);
+                for (int i = 0; i < 12; i++)
+                {
+                    string f = Path.Combine(tempDir, $"h_{i}.log");
+                    File.WriteAllText(f, "line", Encoding.UTF8);
+                    histSvc.RecordSession(new[] { f }, tempDir, new[] { "STO_Carrier_IN_Normal" });
+                }
+                var entriesAfter12 = histSvc.LoadEntries();
+                // Re-record h_5 -> should move to top without duplicating
+                string f5 = Path.Combine(tempDir, "h_5.log");
+                histSvc.RecordSession(new[] { f5 }, tempDir, new[] { "STO_Carrier_IN_Normal" });
+                var entriesAfterDup = histSvc.LoadEntries();
+                histSvc.ClearAll();
+                var entriesAfterClear = histSvc.LoadEntries();
+
+                Assert(entriesAfter12.Count == LogValidatorHistoryService.MaxEntries &&
+                       entriesAfterDup.Count == LogValidatorHistoryService.MaxEntries &&
+                       entriesAfterDup[0].Files[0].FilePath.EndsWith("h_5.log") &&
+                       entriesAfterClear.Count == 0,
+                    "T53_HistoryServiceMruDedupAndClear",
+                    $"After12={entriesAfter12.Count}, Top={entriesAfterDup.FirstOrDefault()?.Files?.FirstOrDefault()?.FilePath}, AfterClear={entriesAfterClear.Count}");
+            }
+
+            // T54 [Recent History]: Pre-click probe detects AllMissing and PartialMissing accurately
+            {
+                string histJson = Path.Combine(tempDir, "hist_missing.json");
+                var histSvc = new LogValidatorHistoryService(histJson);
+                string fKeep = Path.Combine(tempDir, "keep.log");
+                string fGone1 = Path.Combine(tempDir, "gone1.log");
+                string fGone2 = Path.Combine(tempDir, "gone2.log");
+                File.WriteAllText(fKeep, "ok", Encoding.UTF8);
+                File.WriteAllText(fGone1, "gone1", Encoding.UTF8);
+                File.WriteAllText(fGone2, "gone2", Encoding.UTF8);
+
+                histSvc.RecordSession(new[] { fGone2 }, tempDir, new string[0]);
+                histSvc.RecordSession(new[] { fKeep, fGone1 }, tempDir, new string[0]);
+
+                File.Delete(fGone1);
+                File.Delete(fGone2);
+
+                var probes = histSvc.ProbeAllAsync().GetAwaiter().GetResult();
+                var partial = probes[0];
+                var allMissing = probes[1];
+                Assert(partial.Status == HistoryAvailabilityStatus.PartialMissing &&
+                       partial.ExistingPaths.Count == 1 &&
+                       partial.MissingPaths.Count == 1 &&
+                       partial.BuildDisplayLine().StartsWith("[일부 누락 1/2]") &&
+                       allMissing.Status == HistoryAvailabilityStatus.AllMissing &&
+                       allMissing.BuildDisplayLine().StartsWith("[파일 없음]"),
+                    "T54_HistoryProbeAllMissingAndPartialMissing",
+                    $"Partial={partial.Status}, AllMissing={allMissing.Status}");
+            }
+
+            // T55 [Recent History]: Pre-click probe detects modified file at same path via LastWriteTimeUtc
+            {
+                string histJson = Path.Combine(tempDir, "hist_mod.json");
+                var histSvc = new LogValidatorHistoryService(histJson);
+                string fMod = Path.Combine(tempDir, "same_path.log");
+                File.WriteAllText(fMod, "v1", Encoding.UTF8);
+                histSvc.RecordSession(new[] { fMod }, tempDir, new string[0]);
+
+                File.WriteAllText(fMod, "v2_updated", Encoding.UTF8);
+                File.SetLastWriteTimeUtc(fMod, DateTime.UtcNow.AddMinutes(5));
+
+                var probes = histSvc.ProbeAllAsync().GetAwaiter().GetResult();
+                Assert(probes.Count == 1 &&
+                       probes[0].Status == HistoryAvailabilityStatus.AllAvailableModified &&
+                       probes[0].ModifiedPaths.Count == 1 &&
+                       probes[0].BuildDisplayLine().StartsWith("[파일 변경됨]"),
+                    "T55_HistoryProbeModifiedFileDetection",
+                    $"Status={probes.FirstOrDefault()?.Status}, Line={probes.FirstOrDefault()?.BuildDisplayLine()}");
             }
         }
         finally

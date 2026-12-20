@@ -115,6 +115,7 @@ namespace GateHelper.LogValidator
             InitializeSideToggle();
             InitializeHighlightColorButton(); // 💡 하이라이팅 색상 팔레트 버튼
             ApplyPhase3UiPolish();            // 💡 [LV-11 / LV-13] 필터 툴바 이동·BMP 버튼 텍스트·빈 목록 안내
+            InitializeRecentHistoryUi();      // 💡 최근 분석 기록 리스트 + 새 로그 불러오기 UI
 
             ScenarioEventBroker.OnScenarioSaved += OnRuntimeScenarioRefresh;
         }
@@ -1137,7 +1138,7 @@ namespace GateHelper.LogValidator
             };
         }
 
-        private async System.Threading.Tasks.Task HandleDroppedLogPathsAsync(string[] droppedPaths)
+        private async System.Threading.Tasks.Task HandleDroppedLogPathsAsync(string[] droppedPaths, bool recordHistory = true)
         {
             try
             {
@@ -1153,7 +1154,11 @@ namespace GateHelper.LogValidator
                 LogValidatorConfigManager.Load();
                 BuildUnitTabsAndGrids(_validatorRawLogList);
                 UpdateFileListPanel();
+                UpdateEmptyHistoryOverlayVisibility();
                 RefreshDateFilter();
+
+                if (recordHistory && _validatorRawLogList.Count > 0)
+                    RecordCurrentSessionToHistory();
 
                 if (_logValidatorService.LastLoadWarnings.Count > 0)
                 {
@@ -1461,6 +1466,7 @@ namespace GateHelper.LogValidator
             olvValidatorRawLog.RowFormatter = null;
             olvValidatorRawLog.DefaultRenderer = null; // 💡 텍스트 필터 HighlightRenderer 잔류 방지
             olvValidatorRawLog.ModelFilter = null; // 💡 텍스트 필터 ModelFilter 잔류 방지
+            UpdateEmptyHistoryOverlayVisibility();
             olvValidationResult.ClearObjects();
             _lastValidationResult = null;
             _showingAnomaliesView = false;
@@ -1739,6 +1745,7 @@ namespace GateHelper.LogValidator
 
                     _showingAnomaliesView = runResult.TotalAnomalyCount > 0;
                     RenderValidationResultView();
+                    RecordCurrentSessionToHistory();
                 }
             }
             catch (OperationCanceledException)
@@ -2223,6 +2230,8 @@ namespace GateHelper.LogValidator
                 try { _validationCts?.Cancel(); } catch { }
                 _validationCts?.Dispose();
                 _validationCts = null;
+
+                DisposeRecentHistoryResources();
 
                 ScenarioEventBroker.OnScenarioSaved -= OnRuntimeScenarioRefresh;
 
