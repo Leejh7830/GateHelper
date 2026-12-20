@@ -194,6 +194,7 @@
     <Compile Include="LogValidator\Core\WatchSetAnalyzer.cs" />
     <Compile Include="LogValidator\Models\AnomalyReportItem.cs" />
     <Compile Include="LogValidator\Models\PortLifecycleModels.cs" />
+    <Compile Include="LogValidator\Services\PresetPackService.cs" />
     <Compile Include="LogValidator\Services\ScenarioRepository.cs" />
     <Compile Include="LogValidator\UI\LogValidatorToast.cs" />
     <Compile Include="LogValidator\UI\SidePanelAnimator.cs" />
@@ -404,6 +405,14 @@
     <EmbeddedResource Include="WorkLog\WorkLogForm.resx">
       <DependentUpon>WorkLogForm.cs</DependentUpon>
     </EmbeddedResource>
+    <EmbeddedResource Include="LogValidator\Presets\STO\preset.json" />
+    <EmbeddedResource Include="LogValidator\Presets\STO\STO_Carrier_IN_Normal.json" />
+    <EmbeddedResource Include="LogValidator\Presets\STO\STO_Carrier_OUT_Normal.json" />
+    <EmbeddedResource Include="LogValidator\Presets\STO\STO_Carrier_REMOVE_Normal.json" />
+    <EmbeddedResource Include="LogValidator\Presets\STO\STO_ID_Read_Normal.json" />
+    <EmbeddedResource Include="LogValidator\Presets\STO\STO_Transfer_Handshake_Normal.json" />
+    <EmbeddedResource Include="LogValidator\Presets\STO\STO_Transfer_Step1_Normal.json" />
+    <EmbeddedResource Include="LogValidator\Presets\STO\STO_Transfer_Step2_Normal.json" />
     <None Include="packages.config" />
     <None Include="Properties\Settings.settings">
       <Generator>SettingsSingleFileGenerator</Generator>

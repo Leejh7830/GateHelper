@@ -861,10 +861,79 @@ namespace GateHelper.LogValidator
                 RenderValidationResultView();
             };
 
+            var btnApplyPreset = new Button
+            {
+                Text = "STO 프리셋",
+                Dock = DockStyle.Right,
+                Width = 86,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = System.Drawing.Color.FromArgb(46, 125, 90),
+                ForeColor = System.Drawing.Color.White,
+                Cursor = Cursors.Hand,
+                Font = new System.Drawing.Font("Malgun Gothic", 8.5f, System.Drawing.FontStyle.Bold)
+            };
+            btnApplyPreset.FlatAppearance.BorderSize = 0;
+            btnApplyPreset.Click += (s, e) => ApplyPresetPackInteractive("STO");
+
+            var spacer = new Panel { Dock = DockStyle.Right, Width = 6, BackColor = System.Drawing.Color.Transparent };
+
             pnlSummary.Controls.Add(_lblResultKpi);
+            pnlSummary.Controls.Add(btnApplyPreset);
+            pnlSummary.Controls.Add(spacer);
             pnlSummary.Controls.Add(_btnResultViewMode);
             splitContainer2.Panel2.Controls.Add(pnlSummary);
             olvValidationResult.BringToFront();
+        }
+
+        /// <summary>
+        /// [프리셋 팩] 내장 프리셋(시나리오 + IN/OUT 패턴 + 포트 역할)을 원클릭 적용합니다.
+        /// 기존 파일/규칙이 있으면 절대 조용히 덮어쓰지 않고 사용자 확인을 받습니다.
+        /// </summary>
+        private void ApplyPresetPackInteractive(string presetId)
+        {
+            var presetService = new PresetPackService();
+            var manifest = presetService.LoadManifest(presetId);
+            if (manifest == null)
+            {
+                MessageBox.Show($"프리셋 '{presetId}'을(를) 찾을 수 없습니다.", "Preset", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            string targetDir = (treeScenarioGroup.SelectedNode?.Tag as string);
+            if (string.IsNullOrWhiteSpace(targetDir))
+                targetDir = Util.GetMetaPath("Scenarios");
+
+            LogValidatorRuleConfigManager.Load();
+            var rules = LogValidatorRuleConfigManager.Current;
+
+            bool overwriteFiles = false;
+            bool overwriteRules = false;
+
+            if (presetService.HasExistingDataConflict(presetId, targetDir, rules))
+            {
+                var dr = MessageBox.Show(
+                    $"{manifest.DisplayName}\n\n{manifest.Description}\n\n" +
+                    "이미 존재하는 시나리오 파일 또는 포트 규칙 설정이 있습니다.\n" +
+                    "• [예(Y)] : 기존 파일 및 규칙을 프리셋 값으로 덮어쓰기\n" +
+                    "• [아니오(N)] : 없는 시나리오만 추가 (기존 파일·규칙 유지)\n" +
+                    "• [취소] : 적용 취소",
+                    "프리셋 적용 확인",
+                    MessageBoxButtons.YesNoCancel,
+                    MessageBoxIcon.Question);
+
+                if (dr == DialogResult.Cancel) return;
+                overwriteFiles = (dr == DialogResult.Yes);
+                overwriteRules = (dr == DialogResult.Yes);
+            }
+
+            var applyResult = presetService.ApplyPreset(presetId, targetDir, rules, overwriteFiles, overwriteRules);
+            if (applyResult.RulesApplied)
+                LogValidatorRuleConfigManager.Save();
+
+            if (treeScenarioGroup.SelectedNode != null)
+                LoadFilesFromTargetNode(treeScenarioGroup.SelectedNode);
+
+            MessageBox.Show(applyResult.FormatSummary(), "프리셋 적용 완료", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void RenderValidationResultView()
@@ -1560,15 +1629,18 @@ namespace GateHelper.LogValidator
                 return;
             }
 
+            LogValidatorRuleConfigManager.Load();
+            bool hasPortRules = LogValidatorRuleConfigManager.Current != null && LogValidatorRuleConfigManager.Current.HasPortLifecycleRules;
+
             var checkedObjects = olvScenarioRepository.CheckedObjects;
-            if (checkedObjects == null || checkedObjects.Count == 0)
+            bool hasCheckedScenarios = checkedObjects != null && checkedObjects.Count > 0;
+            if (!hasCheckedScenarios && !hasPortRules)
             {
-                MessageBox.Show("No scenario selected.\nPlease check at least one scenario.", "Validation Guard", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("선택된 시나리오와 포트 규칙이 모두 없습니다.\n시나리오를 1개 이상 체크하거나 [STO 프리셋] / 설정에서 포트 규칙을 적용해 주세요.", "Validation Guard", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
-            if (treeScenarioGroup.SelectedNode == null || treeScenarioGroup.SelectedNode.Tag == null) return;
-            string currentActiveDirectory = treeScenarioGroup.SelectedNode.Tag.ToString();
+            string currentActiveDirectory = (treeScenarioGroup.SelectedNode?.Tag as string) ?? Util.GetMetaPath("Scenarios");
 
             _isValidating = true;
             int myGeneration = ++_validationGeneration;
@@ -1581,13 +1653,15 @@ namespace GateHelper.LogValidator
             Cursor.Current = Cursors.WaitCursor;
             try
             {
-                var checkedEvaluators = checkedObjects.Cast<ScenarioEvaluator>().ToList();
+                var checkedEvaluators = hasCheckedScenarios
+                    ? checkedObjects.Cast<ScenarioEvaluator>().ToList()
+                    : new List<ScenarioEvaluator>();
                 var runResult = await _logValidatorService.RunValidationWithAnomaliesAsync(_validatorRawLogList, checkedEvaluators, currentActiveDirectory, token);
                 if (!this.IsDisposed && !olvValidationResult.IsDisposed && myGeneration == _validationGeneration && !token.IsCancellationRequested)
                 {
                     _lastValidationResult = runResult;
 
-                    // [이상 탐지 1·2차 / X2·Y2·Y3] 1줄 KPI 갱신 (이상 분리 표기 + 분리 재고 + 파싱/UnitID 진단 경고)
+                    // [이상 탐지 1·2차 / X2·Y2·Y3·Z2·Z3] 1줄 KPI 갱신
                     if (_lblResultKpi != null)
                     {
                         var kpiParts = new List<string>();
@@ -1614,19 +1688,24 @@ namespace GateHelper.LogValidator
                                 invText += $" (겸용 {inv.BidirectionalInCount}/{inv.BidirectionalOutCount})";
                             kpiParts.Add(invText);
                         }
+                        else
+                        {
+                            // [Z2] 2차 포트 규칙 비활성 상태를 조용히 숨기지 않고 명시
+                            kpiParts.Add("포트규칙: 미설정");
+                        }
 
-                        // [Y3] 타임스탬프 폴백·UnitID 미식별 침묵 실패 경고 표시
-                        if (runResult.TimestampFallbackCount > 0)
-                            kpiParts.Add($"⚠ 시각미파싱 {runResult.TimestampFallbackCount}줄");
+                        // [Y3 / Z3] 실제 포맷 불일치(유효 시각 비율 < 20%) 또는 전체 UnitID 미식별 시에만 경고 점등
+                        if (runResult.HasTimestampFormatWarning)
+                            kpiParts.Add($"⚠ 시각미파싱 {runResult.TimestampFallbackCount}/{runResult.TotalLogCount}");
                         if (runResult.AllUnitsUnidentified)
                             kpiParts.Add("⚠ UnitID 미식별(SYSTEM)");
 
                         _lblResultKpi.Text = string.Join("  |  ", kpiParts);
                         _lblResultKpi.ForeColor = runResult.TotalAnomalyCount > 0
                             ? System.Drawing.Color.Crimson
-                            : ((runResult.TimestampFallbackCount > 0 || runResult.AllUnitsUnidentified)
+                            : ((runResult.HasTimestampFormatWarning || runResult.AllUnitsUnidentified)
                                 ? System.Drawing.Color.DarkOrange
-                                : (runResult.TotalPassedCycles > 0 ? System.Drawing.Color.SeaGreen : System.Drawing.Color.DimGray));
+                                : (runResult.TotalPassedCycles > 0 || (runResult.Inventory != null && runResult.Inventory.IsConfigured) ? System.Drawing.Color.SeaGreen : System.Drawing.Color.DimGray));
                     }
                     if (_btnResultViewMode != null)
                     {

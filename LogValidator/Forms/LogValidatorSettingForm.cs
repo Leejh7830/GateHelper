@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows.Forms;
 using GateHelper.LogValidator.Core;
 using GateHelper.LogValidator.Models;
+using GateHelper.LogValidator.Services;
 using MaterialSkin;
 using MaterialSkin.Controls;
 
@@ -96,6 +97,21 @@ namespace GateHelper.LogValidator
                 lblPortRoles, _txtPortRoles
             });
 
+            var btnFillPreset = new Button
+            {
+                Text = "STO 프리셋 채우기",
+                Location = new Point(startX, 554),
+                Size = new Size(138, 36),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(46, 125, 90),
+                ForeColor = Color.White,
+                Cursor = Cursors.Hand,
+                Font = new Font("Malgun Gothic", 8.5f, FontStyle.Bold)
+            };
+            btnFillPreset.FlatAppearance.BorderSize = 0;
+            btnFillPreset.Click += (s, e) => FillPresetRulesIntoInputs("STO");
+            this.Controls.Add(btnFillPreset);
+
             btnSave.Location = new Point(332, 554);
             btnSave.Size = new Size(78, 36);
             btnSave.Text = "✓ Save";
@@ -184,8 +200,47 @@ namespace GateHelper.LogValidator
             _txtPortRoles.Text = FormatPortRoleLines(rules.PortRoles);
         }
 
+        private void FillPresetRulesIntoInputs(string presetId)
+        {
+            var manifest = new PresetPackService().LoadManifest(presetId);
+            if (manifest == null || manifest.Rules == null) return;
+
+            bool hasExisting = !string.IsNullOrWhiteSpace(_txtInPatterns.Text) ||
+                               !string.IsNullOrWhiteSpace(_txtOutPatterns.Text) ||
+                               !string.IsNullOrWhiteSpace(_txtPortRoles.Text);
+            if (hasExisting)
+            {
+                var dr = MessageBox.Show(
+                    "현재 입력된 IN/OUT 패턴 및 포트 역할 내용을 프리셋 값으로 덮어쓰시겠습니까?",
+                    "프리셋 채우기",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question);
+                if (dr != DialogResult.Yes) return;
+            }
+
+            _txtIdleResetPatterns.Text = string.Join(Environment.NewLine, manifest.Rules.IdleResetPatterns ?? new List<string>());
+            _txtInPatterns.Text = string.Join(Environment.NewLine, manifest.Rules.InEventPatterns ?? new List<string>());
+            _txtOutPatterns.Text = string.Join(Environment.NewLine, manifest.Rules.OutEventPatterns ?? new List<string>());
+            _txtPortRoles.Text = FormatPortRoleLines(manifest.Rules.PortRoles);
+        }
+
         private void btnSave_Click(object sender, EventArgs e)
         {
+            // [Z2] 포트 역할 오타를 조용히 버리지 않고 사용자에게 즉시 알림
+            var parsedPortRoles = ParsePortRoleLines(_txtPortRoles.Text, out var invalidLines);
+            if (invalidLines.Count > 0)
+            {
+                var dr = MessageBox.Show(
+                    "포트 역할 선언 중 형식이 올바르지 않은 줄이 있습니다:\n\n" +
+                    string.Join("\n", invalidLines.Take(5)) +
+                    "\n\n올바른 형식: Unit패턴=InOnly | OutOnly | Bidirectional[,용량]\n" +
+                    "이 줄들을 제외하고 저장하시겠습니까? (아니오를 누르면 수정할 수 있습니다)",
+                    "포트 역할 형식 경고",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning);
+                if (dr != DialogResult.Yes) return;
+            }
+
             var config = LogValidatorConfigManager.Current;
             config.FactoryPrefixes = TextToCleanList(txtFactoryPrefixes.Text);
             config.LineZones = TextToCleanList(txtLineZones.Text);
@@ -196,7 +251,7 @@ namespace GateHelper.LogValidator
             rules.IdleResetPatterns = TextToPatternLines(_txtIdleResetPatterns.Text);
             rules.InEventPatterns = TextToPatternLines(_txtInPatterns.Text);
             rules.OutEventPatterns = TextToPatternLines(_txtOutPatterns.Text);
-            rules.PortRoles = ParsePortRoleLines(_txtPortRoles.Text);
+            rules.PortRoles = parsedPortRoles;
             LogValidatorRuleConfigManager.Save();
 
             this.DialogResult = DialogResult.OK;
@@ -229,9 +284,10 @@ namespace GateHelper.LogValidator
             return string.Join(Environment.NewLine, lines);
         }
 
-        private static List<PortRoleRule> ParsePortRoleLines(string rawText)
+        private static List<PortRoleRule> ParsePortRoleLines(string rawText, out List<string> invalidLines)
         {
             var list = new List<PortRoleRule>();
+            invalidLines = new List<string>();
             if (string.IsNullOrWhiteSpace(rawText)) return list;
 
             foreach (var rawLine in rawText.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.RemoveEmptyEntries))
@@ -240,18 +296,29 @@ namespace GateHelper.LogValidator
                 if (string.IsNullOrEmpty(line) || line.StartsWith("#")) continue;
 
                 int eqIdx = line.IndexOf('=');
-                if (eqIdx <= 0 || eqIdx >= line.Length - 1) continue;
+                if (eqIdx <= 0 || eqIdx >= line.Length - 1)
+                {
+                    invalidLines.Add(line);
+                    continue;
+                }
 
                 string unitPat = line.Substring(0, eqIdx).Trim();
                 string rhs = line.Substring(eqIdx + 1).Trim();
                 string[] rhsParts = rhs.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
-                if (rhsParts.Length == 0) continue;
+                if (rhsParts.Length == 0)
+                {
+                    invalidLines.Add(line);
+                    continue;
+                }
 
                 if (Enum.TryParse(rhsParts[0].Trim(), ignoreCase: true, out PortRole role) && role != PortRole.Unassigned)
                 {
                     int cap = 0;
-                    if (rhsParts.Length >= 2)
-                        int.TryParse(rhsParts[1].Trim(), out cap);
+                    if (rhsParts.Length >= 2 && !int.TryParse(rhsParts[1].Trim(), out cap))
+                    {
+                        invalidLines.Add(line);
+                        continue;
+                    }
 
                     list.Add(new PortRoleRule
                     {
@@ -259,6 +326,10 @@ namespace GateHelper.LogValidator
                         Role = role,
                         SlotCapacity = Math.Max(0, cap)
                     });
+                }
+                else
+                {
+                    invalidLines.Add(line);
                 }
             }
             return list;

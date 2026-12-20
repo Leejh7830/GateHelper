@@ -8,7 +8,7 @@
 //   & bin\Release\__lv_harness.exe
 //   Remove-Item bin\Release\__lv_harness.exe, bin\Release\__lv_harness.exe.config -Force
 //
-// 기대 결과: SUMMARY: Passed=47, Failed=0 (ExitCode 0)
+// 기대 결과: SUMMARY: Passed=52, Failed=0 (ExitCode 0)
 // =============================================================================
 
 using System;
@@ -1023,6 +1023,122 @@ class LogValidatorHarness
                        res45.AllUnitsUnidentified,
                     "T45_Y3_ParseTimestampFallbackAndUnidentifiedUnits",
                     $"Count={parsed45.Count}, TsFallback={res45.TimestampFallbackCount}, AllSys={res45.AllUnitsUnidentified}");
+            }
+
+            // T46 [Z1]: InOnly port with SlotCapacity=1 does NOT produce false capacity overflow on repeated IN
+            {
+                var rules46 = new LogValidatorRuleConfig
+                {
+                    InEventPatterns = new List<string> { "*EVT_IN*" },
+                    OutEventPatterns = new List<string> { "*EVT_OUT*" },
+                    PortRoles = new List<PortRoleRule>
+                    {
+                        new PortRoleRule { UnitIdPattern = "P-IN-1", Role = PortRole.InOnly, SlotCapacity = 1 }
+                    }
+                };
+                var logs46 = new List<RawLogModel>
+                {
+                    Log(1, "EVT_IN", "P-IN-1", secOffset: 0),
+                    Log(2, "EVT_IN", "P-IN-1", secOffset: 5),
+                    Log(3, "EVT_IN", "P-IN-1", secOffset: 10),
+                };
+                var res46 = new WatchSetAnalyzer().Analyze(logs46, new List<ScenarioEvaluator>(), default, rules46);
+                Assert(res46.DirectionViolationCount == 0 && res46.Inventory.FixedInCount == 3,
+                    "T46_Z1_InOnlyDoesNotTriggerCapacityOverflow",
+                    $"DirViol={res46.DirectionViolationCount}, FixedIn={res46.Inventory.FixedInCount}");
+            }
+
+            // T47 [Z3]: 50% multiline detail lines do NOT trigger timestamp format warning, while 0% valid timestamps DO
+            {
+                string multiFile = Path.Combine(tempDir, "z3_multiline.log");
+                File.WriteAllLines(multiFile, new[]
+                {
+                    "2026-12-19 10:00:01.000 [EQ-01] LINE_1",
+                    "   detail continuation line 1",
+                    "2026-12-19 10:00:02.000 [EQ-01] LINE_2",
+                    "   detail continuation line 2"
+                }, Encoding.UTF8);
+                var parsedMulti = new LogParser().ParseLogFile(multiFile, "PLC", "z3_multiline.log");
+                var resMulti = new WatchSetAnalyzer().Analyze(parsedMulti, new List<ScenarioEvaluator>());
+
+                string badFile = Path.Combine(tempDir, "z3_allbad.log");
+                File.WriteAllLines(badFile, new[]
+                {
+                    "10:00:01 NO_DATE_1",
+                    "10:00:02 NO_DATE_2",
+                    "10:00:03 NO_DATE_3"
+                }, Encoding.UTF8);
+                var parsedBad = new LogParser().ParseLogFile(badFile, "PLC", "z3_allbad.log");
+                var resBad = new WatchSetAnalyzer().Analyze(parsedBad, new List<ScenarioEvaluator>());
+
+                Assert(!resMulti.HasTimestampFormatWarning && resMulti.TimestampFallbackCount == 2 &&
+                       resBad.HasTimestampFormatWarning && resBad.TimestampFallbackCount == 3,
+                    "T47_Z3_NormalMultilineLogsDoNotTriggerTimestampWarning",
+                    $"MultiWarn={resMulti.HasTimestampFormatWarning}, BadWarn={resBad.HasTimestampFormatWarning}");
+            }
+
+            // T48 [Z4]: Running-minimum tracks pre-existing OUT boundary even when later IN makes net positive
+            {
+                var rules48 = new LogValidatorRuleConfig
+                {
+                    InEventPatterns = new List<string> { "*EVT_IN*" },
+                    OutEventPatterns = new List<string> { "*EVT_OUT*" },
+                    PortRoles = new List<PortRoleRule>
+                    {
+                        new PortRoleRule { UnitIdPattern = "P-IN", Role = PortRole.InOnly },
+                        new PortRoleRule { UnitIdPattern = "P-OUT", Role = PortRole.OutOnly }
+                    }
+                };
+                var logs48 = new List<RawLogModel>
+                {
+                    Log(1, "EVT_OUT", "P-OUT", secOffset: 0), // running net = -1
+                    Log(2, "EVT_OUT", "P-OUT", secOffset: 1), // running net = -2 (min = -2)
+                    Log(3, "EVT_IN", "P-IN", secOffset: 2),   // running net = -1
+                    Log(4, "EVT_IN", "P-IN", secOffset: 3),   // running net = 0
+                    Log(5, "EVT_IN", "P-IN", secOffset: 4),   // running net = +1
+                };
+                var res48 = new WatchSetAnalyzer().Analyze(logs48, new List<ScenarioEvaluator>(), default, rules48);
+                Assert(res48.TotalAnomalyCount == 0 &&
+                       res48.Inventory.NetFixedInventory == 1 &&
+                       res48.Inventory.BoundaryPreExistingOutCount == 2,
+                    "T48_Z4_RunningMinBoundaryPreExistingOut",
+                    $"Net={res48.Inventory.NetFixedInventory}, Boundary={res48.Inventory.BoundaryPreExistingOutCount}");
+            }
+
+            // T49 [Preset Pack]: STO preset discovery & one-click apply extracts 7 scenario files + generic rules
+            {
+                var presetSvc = new PresetPackService();
+                var presets = presetSvc.ListAvailablePresets();
+                string presetDir = Path.Combine(tempDir, "preset_out");
+                var targetRules = new LogValidatorRuleConfig();
+                var applyRes = presetSvc.ApplyPreset("STO", presetDir, targetRules, overwriteExistingFiles: false, overwriteExistingRules: false);
+                Assert(presets.Any(p => p.Id == "STO") &&
+                       applyRes.AddedFiles.Count == 7 &&
+                       applyRes.RulesApplied &&
+                       targetRules.HasPortLifecycleRules &&
+                       Directory.GetFiles(presetDir, "STO_*.json").Length == 7,
+                    "T49_PresetPackDiscoveryAndApply",
+                    $"Presets={presets.Count}, Added={applyRes.AddedFiles.Count}, RulesApplied={applyRes.RulesApplied}");
+            }
+
+            // T50 [Preset Pack]: Never silently overwrites user-modified files or custom rules when overwrite=false
+            {
+                var presetSvc = new PresetPackService();
+                string presetDir = Path.Combine(tempDir, "preset_no_overwrite");
+                var rulesFirst = new LogValidatorRuleConfig();
+                presetSvc.ApplyPreset("STO", presetDir, rulesFirst, overwriteExistingFiles: false, overwriteExistingRules: false);
+
+                string customFile = Path.Combine(presetDir, "STO_Carrier_IN_Normal.json");
+                File.WriteAllText(customFile, "USER_CUSTOM_CONTENT", Encoding.UTF8);
+
+                var applySecond = presetSvc.ApplyPreset("STO", presetDir, rulesFirst, overwriteExistingFiles: false, overwriteExistingRules: false);
+                string afterContent = File.ReadAllText(customFile, Encoding.UTF8);
+                Assert(applySecond.SkippedFiles.Count == 7 &&
+                       applySecond.AddedFiles.Count == 0 &&
+                       applySecond.RulesSkipped &&
+                       afterContent == "USER_CUSTOM_CONTENT",
+                    "T50_PresetPackNeverSilentlyOverwritesUserFiles",
+                    $"Skipped={applySecond.SkippedFiles.Count}, RulesSkipped={applySecond.RulesSkipped}, Preserved={afterContent == "USER_CUSTOM_CONTENT"}");
             }
         }
         finally

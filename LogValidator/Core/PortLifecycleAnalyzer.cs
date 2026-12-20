@@ -39,8 +39,12 @@ namespace GateHelper.LogValidator.Core
 
             summary.IsConfigured = true;
 
-            // 명시적으로 SlotCapacity > 0이 선언된 포트만 점유 추적 (기본 0 = 미가정)
+            // 명시적으로 SlotCapacity > 0이 선언된 Bidirectional 포트만 점유 추적 (기본 0 = 미가정)
             var portOccupancy = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            // [Z4] 실행 중 최저 누적 순재고(minRunningFixedNet)를 추적해 선행 반출 경계 건수를 정확히 산출
+            int runningFixedNet = 0;
+            int minRunningFixedNet = 0;
 
             int processed = 0;
             foreach (var log in rawLogs)
@@ -68,10 +72,11 @@ namespace GateHelper.LogValidator.Core
                 switch (matchedRule.Role)
                 {
                     case PortRole.InOnly:
+                        // [Z1] InOnly 포트는 OUT이 방향 위반이라 점유 해제가 없으므로 슬롯 용량 검사를 적용하지 않음
                         if (isIn)
                         {
                             summary.FixedInCount++;
-                            CheckSlotCapacityOnIn(matchedRule, unitKey, log, portOccupancy, violations, summary);
+                            runningFixedNet++;
                         }
                         if (isOut)
                         {
@@ -90,6 +95,9 @@ namespace GateHelper.LogValidator.Core
                         if (isOut)
                         {
                             summary.FixedOutCount++;
+                            runningFixedNet--;
+                            if (runningFixedNet < minRunningFixedNet)
+                                minRunningFixedNet = runningFixedNet;
                             DecrementOccupancy(unitKey, portOccupancy);
                         }
                         if (isIn)
@@ -121,10 +129,10 @@ namespace GateHelper.LogValidator.Core
                 }
             }
 
-            // 경계 상태 보정: 로그 시작 전부터 이미 재실 중이던 물량의 반출(실패 아님)
-            if (summary.FixedOutCount > summary.FixedInCount)
+            // [Z4] 경계 상태 보정: 실행 중 누적 순재고 최저점 기준으로 로그 시작 전 재실 물량의 선행 반출 건수 산출(실패 아님)
+            if (minRunningFixedNet < 0)
             {
-                summary.BoundaryPreExistingOutCount = summary.FixedOutCount - summary.FixedInCount;
+                summary.BoundaryPreExistingOutCount = -minRunningFixedNet;
             }
 
             return (summary, violations);

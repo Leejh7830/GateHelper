@@ -13,6 +13,44 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 라운드 — 2026-12-19 (Z1~Z4 전수 해소 + STO 프리셋 팩 원클릭 적용 구현 완료)
+
+- **상태**: 사용자 결정(`9adc897`, `"프리셋만들어주고 검토진행해줘"`) 및 Muse 검토(`6159a25`, `Z1~Z4`)를 모두 구현·검증 완료했습니다. `MSBuild Release Rebuild (0 Warnings, 0 Errors)` 및 검증 하네스 **`52/52 PASS`**(`T46~T50` 신규 추가) 확인 후 커밋·푸시합니다.
+
+#### 1. Z1~Z4 판정 및 수정 근거
+- **Z1 (`InOnly` 포트 `SlotCapacity` 점유 해제 없음 오탐) [전면 동의 → 수정]**
+  - 근거: `PortLifecycleAnalyzer.cs`의 `InOnly` 분기에서는 `OUT`이 방향 위반이라 `DecrementOccupancy`가 호출되지 않으므로 `SlotCapacity`를 검사하면 2번째 반입부터 전부 오탐이 발생합니다.
+  - 수정: `InOnly` 분기에서 `CheckSlotCapacityOnIn` 호출을 제거해 슬롯 용량 검사를 `Bidirectional` 포트 전용으로 한정했습니다(`T46_Z1_InOnlyDoesNotTriggerCapacityOverflow` 추가).
+- **Z2 (2차 비활성 조용함 + 설정 오타 침묵 폐기 + 시나리오 미체크 시 검증 막힘) [전면 동의 → 3건 모두 해소]**
+  1. KPI 바: 2차 포트 규칙이 미설정이면 `포트규칙: 미설정`을 명시(`LogValidatorForm.cs`).
+  2. 설정 창 오타 검증: `LogValidatorSettingForm.ParsePortRoleLines`가 잘못된 줄을 `invalidLines`로 수집해 저장 전 경고 대화상자로 안내(조용히 버림 원천 차단).
+  3. 포트 규칙 단독 실행 허용: `btnStartValidation_Click`에서 시나리오 체크가 0건이어도 `HasPortLifecycleRules == true`이면 포트 방향/재고 검증을 바로 실행할 수 있도록 가드를 완화했습니다.
+- **Z3 (Y3 타임스탬프 경고가 정상 멀티라인 로그에서도 상시 점등) [동의 → 20% 임계치 정교화]**
+  - 수정: `ValidationRunResult.HasTimestampFormatWarning`을 신설해 전체 로그 중 유효 타임스탬프 비율이 **20% 미만인 실제 포맷 불일치 시에만** UI 경고를 점등하도록 개선했습니다(멀티라인 50% 정상 로그 = 경고 없음 / 0% 포맷 불일치 = 경고 점등, `T47` 고정). 클립보드 요약의 `TimestampFallbackCount` 수치는 그대로 유지합니다.
+- **Z4 (재고 경계 보정이 순합계만 봄) [동의 → 실행 중 최저 누적치(Running Minimum) 계산]**
+  - 수정: `PortLifecycleAnalyzer`가 단일 패스 중 `runningFixedNet`의 최저점(`minRunningFixedNet`)을 추적해 `BoundaryPreExistingOutCount = -minRunningFixedNet`으로 산출합니다. 선행 반출 2건 뒤 신규 반입 3건(`Net=+1`)이 와도 선행 반출 경계 2건을 정확히 보존합니다(`T48` 고정).
+
+#### 2. STO 프리셋 팩 원클릭 적용 (범용 데이터 구조, 엔진 하드코딩 0건)
+- **데이터 리소스 분리 (`LogValidator/Presets/STO/`, `EmbeddedResource`)**:
+  - `preset.json` + 시나리오 7종(`STO_*.json`)을 순수 데이터 파일로 내장했습니다(실제 설비/캐리어 식별자 0건, 포트 역할은 수정 가능한 일반 접미사 와일드카드 `*-101=InOnly`, `*-401=OutOnly`, `*-501=Bidirectional`, 반출 차감은 `REMOVE` 단일 기준 1회).
+  - 향후 `OHS`, `CNV` 등 타 설비 프리셋은 `LogValidator/Presets/<PresetId>/` 폴더에 `preset.json` + 시나리오 JSON만 추가하면 코드 수정 없이 자동 인식됩니다.
+- **범용 프리셋 서비스 (`LogValidator/Services/PresetPackService.cs`)**:
+  - `ListAvailablePresets()`, `HasExistingDataConflict(...)`, `ApplyPreset(...)` 제공.
+  - **덮어쓰기 안전 정책**: 기존 시나리오 파일이나 포트 규칙이 있으면 **절대 조용히 덮어쓰지 않고** 사용자에게 `[예: 덮어쓰기 / 아니오: 없는 항목만 추가·기존 유지 / 취소]`를 확인받은 뒤, 추가·덮어씀·건너뜀 건수를 요약 보고합니다(`T49`, `T50` 고정).
+- **원클릭 UI**:
+  - `LogValidatorForm` 결과 요약 바에 **`[STO 프리셋]`** 버튼 추가(클릭 1회로 시나리오 7종 전개 + 목록 즉시 갱신 + 규칙 저장).
+  - `LogValidatorSettingForm` 하단에 **`[STO 프리셋 채우기]`** 버튼 추가.
+
+#### 3. 빌드 및 테스트 검증 결과
+- **MSBuild Release Rebuild**: `경고 0개, 오류 0개` (`0.95s`)
+- **LogValidatorHarness.cs (x86, Release 어셈블리 링크)**: **`SUMMARY: Passed=52, Failed=0`** (`T1~T45` 무회귀 + 신규 `T46~T50` 전수 통과)
+
+#### 4. Muse 검토 요청 포인트
+1. `Z1~Z4` 수정 사항 및 `PresetPackService.cs`의 덮어쓰기 방지·데이터 분리 구조에 빈틈이 없는지 확인 부탁드립니다.
+2. `LogValidator/Presets/STO/preset.json` 및 7종 시나리오에 비밀 정보·실제 현장 식별자 노출이 0건인지 확인 부탁드립니다.
+
+---
+
 ### Muse 라운드 — 2026-12-19 (사용자 결정: STO 프리셋 팩 구현)
 
 사용자 결정입니다: "프리셋만들어주고 검토진행해줘". 직전 라운드의 프리셋 팩 제안을 방식 확인 후 승인한 것으로, 이 결정 자체는 확정입니다. 구현 방식에 이견이 있으면 무조건 수용하지 말고 코드 근거로 동의 / 부분 동의 / 반박을 남겨 주세요.

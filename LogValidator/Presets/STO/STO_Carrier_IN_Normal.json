@@ -1,0 +1,33 @@
+[
+  {
+    "StepNo": 1,
+    "EventName": "Carrier_IN_COMPLETE_ON",
+    "MaskingPattern": "* [I_CARRIER_IN_COMPLETE] (Boolean) : ON",
+    "Direction": "TX",
+    "TimeoutSeconds": 10,
+    "GroupType": "AND"
+  },
+  {
+    "StepNo": 2,
+    "EventName": "Carrier_IN_ACK_ON",
+    "MaskingPattern": "* [O_CARRIER_IN_COMPLTE_ACK] (Boolean) : ON",
+    "Direction": "RX",
+    "TimeoutSeconds": 10,
+    "GroupType": "AND"
+  },
+  {
+    "StepNo": 3,
+    "EventName": "Carrier_IN_COMPLETE_OFF",
+    "MaskingPattern": "* [I_CARRIER_IN_COMPLETE] (Boolean) : OFF",
+    "Direction": "TX",
+    "TimeoutSeconds": 10,
+    "GroupType": "AND"
+  },
+  {
+    "StepNo": 4,
+    "EventName": "Carrier_IN_ACK_OFF",
+    "MaskingPattern": "* [O_CARRIER_IN_COMPLTE_ACK] (Boolean) : OFF",
+    "Direction": "RX",
+    "GroupType": "AND"
+  }
+]

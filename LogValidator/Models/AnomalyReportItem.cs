@@ -79,11 +79,17 @@ namespace GateHelper.LogValidator.Models
         public InventorySummary Inventory { get; set; } = new InventorySummary();
 
         /// <summary>
-        /// [Y3] 파싱/식별 침묵 실패 방지 진단 카운터.
+        /// [Y3 / Z3] 파싱/식별 침묵 실패 방지 진단 카운터.
+        /// 정상 멀티라인 상세 줄(30~50%)에서의 상시 경고 오탐을 막기 위해
+        /// 유효 타임스탬프 비율이 20% 미만인 실제 포맷 불일치 시에만 UI 경고를 점등합니다.
         /// </summary>
         public int TotalLogCount { get; set; }
         public int TimestampFallbackCount { get; set; }
         public int UnidentifiedUnitCount { get; set; }
         public bool AllUnitsUnidentified => TotalLogCount > 0 && UnidentifiedUnitCount == TotalLogCount;
+        public bool HasTimestampFormatWarning =>
+            TotalLogCount > 0 &&
+            TimestampFallbackCount > 0 &&
+            ((double)(TotalLogCount - TimestampFallbackCount) / TotalLogCount) < 0.20;
     }
 }
