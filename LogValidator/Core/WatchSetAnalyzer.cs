@@ -65,9 +65,10 @@ namespace GateHelper.LogValidator.Core
             // 3. Watch-Set 비기대 신호 스캔 (로그 1줄당 1회 판정 -> SYSTEM 중복 보고 원천 차단)
             if (rawLogs != null && rawLogs.Count > 0)
             {
-                var unexpected = ScanWatchSetUnexpectedSignals(rawLogs, result.Evaluators, cancellationToken);
-                result.UnexpectedSignalCount = unexpected.Count;
-                anomalies.AddRange(unexpected);
+                var watchFindings = ScanWatchSetUnexpectedSignals(rawLogs, result.Evaluators, cancellationToken);
+                result.UnexpectedSignalCount = watchFindings.Count(a => a.Category == AnomalyCategory.UnexpectedSignal);
+                result.TotalIncompleteCycles += watchFindings.Count(a => a.Category == AnomalyCategory.Incomplete);
+                anomalies.AddRange(watchFindings);
             }
 
             // 4. 정렬: 실제 이상(UNEXPECTED/TIMEOUT/FAILED) 최상단 -> 시간·줄번호순, 경계(INCOMPLETE)는 하단
@@ -118,7 +119,7 @@ namespace GateHelper.LogValidator.Core
                     if (matchedWatchIdx < 0) continue;
 
                     watchMatchedTrackers.Add((tracker, matchedWatchIdx));
-                    if (tracker.TryConsume(unitKey, log.LogMessage, matchedWatchIdx))
+                    if (tracker.TryConsume(unitKey, log.LogMessage, log.LogTime, matchedWatchIdx))
                     {
                         consumedByAnyScenario = true;
                     }
@@ -148,13 +149,14 @@ namespace GateHelper.LogValidator.Core
                                     LogTime = log.LogTime,
                                     StepInfo = $"Expected: {expected}",
                                     ExpectedSignals = expected,
+                                    ActualStepName = actualStepName,
                                     ActualMessage = log.LogMessage,
-                                    SummaryMessage = $"[UNEXPECTED] 기대: [{expected}] / 실제: {actualStepName} ({log.LogMessage})",
+                                    SummaryMessage = $"[UNEXPECTED] 기대: [{expected}] / 실제: {actualStepName}",
                                     LineNo = log.LineNo,
                                     SourceFileName = log.SourceFileName,
                                     MatchedLineNumbers = new List<(int, string)> { (log.LineNo, log.SourceFileName) }
                                 });
-                                // 연쇄 중복 억제: 같은 사이클이 재시작/완료될 때까지 후속 비기대 경고 억제
+                                // 연쇄 중복 억제: 같은 사이클이 재시작/완료/타임아웃될 때까지 후속 비기대 경고 억제
                                 unitState.SuppressedForCurrentCycle = true;
                             }
                             reportedForThisLine = true;
@@ -162,35 +164,75 @@ namespace GateHelper.LogValidator.Core
                         }
                     }
 
-                    // 우선순위 2: 사이클 미시작 상태에서 내부 스텝(Step > 0)이 단독 등장한 경우
-                    // 단, 시작 경계 오탐을 막기 위해 해당 유닛에서 이미 사이클을 1회 이상 본 뒤거나,
-                    // 종료/리셋 성격(: OFF, : 0)이 아닌 활성 신호일 때만 보고
-                    if (!reportedForThisLine)
+                    // 우선순위 2: 사이클 미시작(유휴) 상태에서 내부 스텝(Step > 0)이 단독 등장한 경우
+                    // [X1] 유휴 상태의 리셋/종료 신호(: OFF, : 0)는 HasSeenCycle과 무관하게 상시 무시
+                    // [X3] 첫 사이클 전 활성 내부 스텝은 시작 경계 조각(Incomplete)으로 분리, 사이클 이후에는 UNEXPECTED
+                    // [X8] 첫 매칭 시나리오만 보지 않고 전체 후보를 순회 (실제 이상 우선, 경계 조각 차선)
+                    if (!reportedForThisLine && !IsLikelyResetOrOffSignal(log.LogMessage))
                     {
-                        var firstHit = watchMatchedTrackers[0];
-                        var tracker = firstHit.Tracker;
-                        var unitState = tracker.GetOrCreateState(unitKey);
-                        bool isBoundaryResetSignal = IsLikelyResetOrOffSignal(log.LogMessage);
+                        (ScenarioShadowTracker Tracker, ShadowUnitState State, int MatchedStepIdx)? realAnomalyCandidate = null;
+                        (ScenarioShadowTracker Tracker, ShadowUnitState State, int MatchedStepIdx)? boundaryCandidate = null;
 
-                        if ((unitState.HasSeenCycle || !isBoundaryResetSignal) && !unitState.SuppressedWhileIdle)
+                        foreach (var pair in watchMatchedTrackers)
                         {
-                            string expectedStart = tracker.FormatStartSignals();
-                            string actualStepName = tracker.Steps[firstHit.MatchedStepIdx].EventName;
+                            var tracker = pair.Tracker;
+                            var unitState = tracker.GetOrCreateState(unitKey);
+                            if (unitState.SuppressedWhileIdle) continue;
+
+                            if (unitState.HasSeenCycle)
+                            {
+                                realAnomalyCandidate = (tracker, unitState, pair.MatchedStepIdx);
+                                break;
+                            }
+                            if (!boundaryCandidate.HasValue)
+                            {
+                                boundaryCandidate = (tracker, unitState, pair.MatchedStepIdx);
+                            }
+                        }
+
+                        if (realAnomalyCandidate.HasValue)
+                        {
+                            var hit = realAnomalyCandidate.Value;
+                            string expectedStart = hit.Tracker.FormatStartSignals();
+                            string actualStepName = hit.Tracker.Steps[hit.MatchedStepIdx].EventName;
                             findings.Add(new AnomalyReportItem
                             {
                                 Category = AnomalyCategory.UnexpectedSignal,
-                                ScenarioName = tracker.ScenarioName,
+                                ScenarioName = hit.Tracker.ScenarioName,
                                 UnitId = unitKey,
                                 LogTime = log.LogTime,
                                 StepInfo = $"Expected: {expectedStart}",
                                 ExpectedSignals = expectedStart,
+                                ActualStepName = actualStepName,
                                 ActualMessage = log.LogMessage,
                                 SummaryMessage = $"[UNEXPECTED] 사이클 시작 없이 수신 — 기대: [{expectedStart}] / 실제: {actualStepName}",
                                 LineNo = log.LineNo,
                                 SourceFileName = log.SourceFileName,
                                 MatchedLineNumbers = new List<(int, string)> { (log.LineNo, log.SourceFileName) }
                             });
-                            unitState.SuppressedWhileIdle = true;
+                            hit.State.SuppressedWhileIdle = true;
+                        }
+                        else if (boundaryCandidate.HasValue)
+                        {
+                            var hit = boundaryCandidate.Value;
+                            string expectedStart = hit.Tracker.FormatStartSignals();
+                            string actualStepName = hit.Tracker.Steps[hit.MatchedStepIdx].EventName;
+                            findings.Add(new AnomalyReportItem
+                            {
+                                Category = AnomalyCategory.Incomplete,
+                                ScenarioName = hit.Tracker.ScenarioName,
+                                UnitId = unitKey,
+                                LogTime = log.LogTime,
+                                StepInfo = "Start Boundary",
+                                ExpectedSignals = expectedStart,
+                                ActualStepName = actualStepName,
+                                ActualMessage = log.LogMessage,
+                                SummaryMessage = $"[BOUNDARY] 로그 시작 경계 조각 — 선행 시작 없이 수신: {actualStepName}",
+                                LineNo = log.LineNo,
+                                SourceFileName = log.SourceFileName,
+                                MatchedLineNumbers = new List<(int, string)> { (log.LineNo, log.SourceFileName) }
+                            });
+                            hit.State.SuppressedWhileIdle = true;
                         }
                     }
                 }
@@ -231,11 +273,34 @@ namespace GateHelper.LogValidator.Core
             string unitId = ValidatorConstants.UNIT_SYSTEM;
             string actualMsg = string.Empty;
 
-            if (lineLookup.TryGetValue((rep.StartLineNo, rep.StartSourceFileName), out var startLog))
+            // [X4] FAILED/TIMEOUT/INCOMPLETE는 사이클 시작점이 아닌 마지막 도달 지점(실패 직전 스텝)을 기준 줄·시각으로 사용
+            int focusLineNo = rep.StartLineNo;
+            string focusSourceFile = rep.StartSourceFileName;
+            if (rep.MatchedLineNumbers != null && rep.MatchedLineNumbers.Count > 0)
             {
-                logTime = startLog.LogTime;
-                unitId = startLog.UnitID;
-                actualMsg = startLog.LogMessage;
+                var last = rep.MatchedLineNumbers[rep.MatchedLineNumbers.Count - 1];
+                if (last.LineNo > 0)
+                {
+                    focusLineNo = last.LineNo;
+                    focusSourceFile = last.SourceFileName;
+                }
+            }
+
+            if (lineLookup.TryGetValue((focusLineNo, focusSourceFile), out var focusLog))
+            {
+                logTime = focusLog.LogTime;
+                unitId = focusLog.UnitID;
+                actualMsg = focusLog.LogMessage;
+            }
+            if ((string.IsNullOrWhiteSpace(unitId) || unitId == ValidatorConstants.UNIT_SYSTEM) &&
+                lineLookup.TryGetValue((rep.StartLineNo, rep.StartSourceFileName), out var startLog))
+            {
+                if (!string.IsNullOrWhiteSpace(startLog.UnitID) && startLog.UnitID != ValidatorConstants.UNIT_SYSTEM)
+                    unitId = startLog.UnitID;
+                if (logTime == DateTime.MinValue)
+                    logTime = startLog.LogTime;
+                if (string.IsNullOrEmpty(actualMsg))
+                    actualMsg = startLog.LogMessage;
             }
 
             return new AnomalyReportItem
@@ -248,8 +313,8 @@ namespace GateHelper.LogValidator.Core
                 ExpectedSignals = string.Empty,
                 ActualMessage = actualMsg,
                 SummaryMessage = rep.StepMessage,
-                LineNo = rep.StartLineNo,
-                SourceFileName = rep.StartSourceFileName,
+                LineNo = focusLineNo,
+                SourceFileName = focusSourceFile,
                 MatchedLineNumbers = new List<(int, string)>(rep.MatchedLineNumbers ?? new List<(int, string)>())
             };
         }
@@ -284,13 +349,13 @@ namespace GateHelper.LogValidator.Core
 
             public ShadowUnitState GetExistingState(string unitKey)
             {
-                if (_states.TryGetValue(unitKey, out var st)) return st;
+                if (_states.TryGetValue(unitKey, out var st) && st.InCycle) return st;
                 // SYSTEM 로그인 경우 진행 중인 설비 상태 중 하나를 대표로 참조
                 if (string.Equals(unitKey, ValidatorConstants.UNIT_SYSTEM, StringComparison.OrdinalIgnoreCase))
                 {
                     return _states.Values.FirstOrDefault(v => v.InCycle);
                 }
-                return null;
+                return st;
             }
 
             public ShadowUnitState GetOrCreateState(string unitKey)
@@ -303,17 +368,21 @@ namespace GateHelper.LogValidator.Core
                 return st;
             }
 
-            public bool TryConsume(string unitKey, string logMessage, int anyMatchedIdx)
+            public bool TryConsume(string unitKey, string logMessage, DateTime logTime, int anyMatchedIdx)
             {
+                bool isSystem = string.Equals(unitKey, ValidatorConstants.UNIT_SYSTEM, StringComparison.OrdinalIgnoreCase);
+
                 // SYSTEM 로그가 진행 중인 비-SYSTEM 컨텍스트들을 전진시킬 수 있음
-                if (string.Equals(unitKey, ValidatorConstants.UNIT_SYSTEM, StringComparison.OrdinalIgnoreCase))
+                if (isSystem)
                 {
                     bool consumed = false;
                     foreach (var kv in _states)
                     {
                         if (!string.Equals(kv.Key, ValidatorConstants.UNIT_SYSTEM, StringComparison.OrdinalIgnoreCase) && kv.Value.InCycle)
                         {
-                            if (TryAdvanceState(kv.Value, logMessage))
+                            // [X6] 타임아웃 초과 시 그림자 사이클 종료 + 연쇄 억제 해제
+                            CheckAndExpireTimeout(kv.Value, logTime);
+                            if (kv.Value.InCycle && TryAdvanceState(kv.Value, logMessage, logTime))
                                 consumed = true;
                         }
                     }
@@ -321,15 +390,35 @@ namespace GateHelper.LogValidator.Core
                 }
 
                 var state = GetOrCreateState(unitKey);
+
+                // [X7] SYSTEM 로그로 시작된 사이클이 있을 때 첫 설비 로그가 다음 스텝을 전진시키면 해당 유닛으로 이관(Adopt)
+                if (!isSystem && !state.InCycle &&
+                    _states.TryGetValue(ValidatorConstants.UNIT_SYSTEM, out var sysState) &&
+                    sysState.InCycle)
+                {
+                    CheckAndExpireTimeout(sysState, logTime);
+                    if (sysState.InCycle && WouldAdvanceState(sysState, logMessage))
+                    {
+                        state.AdoptFrom(sysState);
+                        _states.Remove(ValidatorConstants.UNIT_SYSTEM);
+                    }
+                }
+
                 if (state.InCycle)
                 {
-                    if (TryAdvanceState(state, logMessage))
+                    // [X6] 엔진(CheckAndHandleTimeout)과 동일하게 타임아웃 검사 후 만료 시 사이클·억제 리셋
+                    CheckAndExpireTimeout(state, logTime);
+                }
+
+                if (state.InCycle)
+                {
+                    if (TryAdvanceState(state, logMessage, logTime))
                         return true;
 
                     // 재시작(첫 스텝 재등장)이면 새 사이클로 리셋 소비
                     if (MatchesStartStep(logMessage))
                     {
-                        ResetToCycleStart(state, logMessage);
+                        ResetToCycleStart(state, logMessage, logTime);
                         return true;
                     }
                     return false;
@@ -338,14 +427,96 @@ namespace GateHelper.LogValidator.Core
                 // 미시작 상태: 첫 스텝(또는 첫 그룹) 매칭 시 시작
                 if (MatchesStartStep(logMessage))
                 {
-                    ResetToCycleStart(state, logMessage);
+                    ResetToCycleStart(state, logMessage, logTime);
                     return true;
                 }
 
                 return false;
             }
 
-            private bool TryAdvanceState(ShadowUnitState state, string logMessage)
+            /// <summary>
+            /// [X6] LogValidatorEngine.CheckAndHandleTimeout과 동일한 기준으로 그림자 사이클 타임아웃을 판정합니다.
+            /// 타임아웃 초과 시 사이클을 종료하고 연쇄 억제를 해제합니다.
+            /// </summary>
+            private void CheckAndExpireTimeout(ShadowUnitState state, DateTime logTime)
+            {
+                if (!state.InCycle || logTime == DateTime.MinValue) return;
+
+                ScenarioStepModel timeoutRef;
+                DateTime baseTime;
+
+                if (state.ActiveGroupId > 0)
+                {
+                    timeoutRef = state.ActiveGroupStartIndex > 0 && state.ActiveGroupStartIndex - 1 < Steps.Count
+                        ? Steps[state.ActiveGroupStartIndex - 1]
+                        : null;
+                    baseTime = state.GroupEnteredTime != DateTime.MinValue ? state.GroupEnteredTime : state.LastMatchedTime;
+                }
+                else
+                {
+                    int prevIdx = state.CurrentStepIndex - 1;
+                    timeoutRef = (prevIdx >= 0 && prevIdx < Steps.Count) ? Steps[prevIdx] : null;
+                    baseTime = state.LastMatchedTime;
+                }
+
+                if (timeoutRef == null || timeoutRef.TimeoutSeconds <= 0 || baseTime == DateTime.MinValue)
+                    return;
+
+                if ((logTime - baseTime).TotalSeconds > timeoutRef.TimeoutSeconds)
+                {
+                    state.InCycle = false;
+                    state.CurrentStepIndex = 0;
+                    state.SuppressedForCurrentCycle = false;
+                    state.LastMatchedTime = DateTime.MinValue;
+                    state.GroupEnteredTime = DateTime.MinValue;
+                    state.ClearGroup();
+                }
+            }
+
+            /// <summary>
+            /// [X7] 상태를 변경하지 않고 해당 로그가 현재 진행 중 상태(state)를 전진시킬 수 있는지 검사합니다.
+            /// </summary>
+            private bool WouldAdvanceState(ShadowUnitState state, string logMessage)
+            {
+                if (state.ActiveGroupId > 0)
+                {
+                    for (int i = 0; i < state.PendingGroupIndices.Count; i++)
+                    {
+                        if (LogPatternMatcher.IsMatch(_regexes[state.PendingGroupIndices[i]], logMessage))
+                            return true;
+                    }
+                    return false;
+                }
+
+                int scan = state.CurrentStepIndex;
+                while (scan < Steps.Count && Steps[scan].IsOptional && Steps[scan].GroupId <= 0)
+                {
+                    if (LogPatternMatcher.IsMatch(_regexes[scan], logMessage))
+                        return true;
+                    scan++;
+                }
+
+                if (scan < Steps.Count)
+                {
+                    if (Steps[scan].GroupId > 0)
+                    {
+                        int endIdx = GetContiguousGroupEnd(scan);
+                        for (int i = scan; i <= endIdx; i++)
+                        {
+                            if (LogPatternMatcher.IsMatch(_regexes[i], logMessage))
+                                return true;
+                        }
+                    }
+                    else if (LogPatternMatcher.IsMatch(_regexes[scan], logMessage))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            private bool TryAdvanceState(ShadowUnitState state, string logMessage, DateTime logTime)
             {
                 if (state.ActiveGroupId > 0)
                 {
@@ -355,13 +526,14 @@ namespace GateHelper.LogValidator.Core
                         if (LogPatternMatcher.IsMatch(_regexes[idx], logMessage))
                         {
                             state.PendingGroupIndices.RemoveAt(i);
+                            if (logTime != DateTime.MinValue) state.LastMatchedTime = logTime;
                             bool done = state.ActiveGroupType == ValidatorConstants.GROUP_OR || state.PendingGroupIndices.Count == 0;
                             if (done)
                             {
                                 int nextIdx = state.ActiveGroupLastIndex + 1;
                                 state.ClearGroup();
                                 state.CurrentStepIndex = nextIdx;
-                                EnterNextOrComplete(state);
+                                EnterNextOrComplete(state, logTime);
                             }
                             return true;
                         }
@@ -374,8 +546,9 @@ namespace GateHelper.LogValidator.Core
                 {
                     if (LogPatternMatcher.IsMatch(_regexes[scan], logMessage))
                     {
+                        if (logTime != DateTime.MinValue) state.LastMatchedTime = logTime;
                         state.CurrentStepIndex = scan + 1;
-                        EnterNextOrComplete(state);
+                        EnterNextOrComplete(state, logTime);
                         return true;
                     }
                     scan++;
@@ -390,15 +563,17 @@ namespace GateHelper.LogValidator.Core
                         {
                             if (LogPatternMatcher.IsMatch(_regexes[i], logMessage))
                             {
-                                EnterGroupWithFirstMatch(state, scan, endIdx, i);
+                                if (logTime != DateTime.MinValue) state.LastMatchedTime = logTime;
+                                EnterGroupWithFirstMatch(state, scan, endIdx, i, logTime);
                                 return true;
                             }
                         }
                     }
                     else if (LogPatternMatcher.IsMatch(_regexes[scan], logMessage))
                     {
+                        if (logTime != DateTime.MinValue) state.LastMatchedTime = logTime;
                         state.CurrentStepIndex = scan + 1;
-                        EnterNextOrComplete(state);
+                        EnterNextOrComplete(state, logTime);
                         return true;
                     }
                 }
@@ -422,12 +597,14 @@ namespace GateHelper.LogValidator.Core
                 return LogPatternMatcher.IsMatch(_regexes[0], logMessage);
             }
 
-            private void ResetToCycleStart(ShadowUnitState state, string logMessage)
+            private void ResetToCycleStart(ShadowUnitState state, string logMessage, DateTime logTime)
             {
                 state.InCycle = true;
                 state.HasSeenCycle = true;
                 state.SuppressedForCurrentCycle = false;
                 state.SuppressedWhileIdle = false;
+                state.LastMatchedTime = logTime;
+                state.GroupEnteredTime = DateTime.MinValue;
                 state.ClearGroup();
 
                 if (Steps[0].GroupId > 0)
@@ -438,16 +615,16 @@ namespace GateHelper.LogValidator.Core
                     {
                         if (LogPatternMatcher.IsMatch(_regexes[i], logMessage)) { matchedIdx = i; break; }
                     }
-                    EnterGroupWithFirstMatch(state, 0, endIdx, matchedIdx);
+                    EnterGroupWithFirstMatch(state, 0, endIdx, matchedIdx, logTime);
                 }
                 else
                 {
                     state.CurrentStepIndex = 1;
-                    EnterNextOrComplete(state);
+                    EnterNextOrComplete(state, logTime);
                 }
             }
 
-            private void EnterGroupWithFirstMatch(ShadowUnitState state, int startIdx, int endIdx, int matchedIdx)
+            private void EnterGroupWithFirstMatch(ShadowUnitState state, int startIdx, int endIdx, int matchedIdx, DateTime logTime)
             {
                 string gType = string.Equals(Steps[startIdx].GroupType, ValidatorConstants.GROUP_OR, StringComparison.OrdinalIgnoreCase)
                     ? ValidatorConstants.GROUP_OR
@@ -457,13 +634,15 @@ namespace GateHelper.LogValidator.Core
                 {
                     state.ClearGroup();
                     state.CurrentStepIndex = endIdx + 1;
-                    EnterNextOrComplete(state);
+                    EnterNextOrComplete(state, logTime);
                     return;
                 }
 
                 state.ActiveGroupId = Steps[startIdx].GroupId;
                 state.ActiveGroupType = gType;
+                state.ActiveGroupStartIndex = startIdx;
                 state.ActiveGroupLastIndex = endIdx;
+                state.GroupEnteredTime = logTime;
                 state.CurrentStepIndex = startIdx;
                 state.PendingGroupIndices.Clear();
                 for (int i = startIdx; i <= endIdx; i++)
@@ -474,17 +653,19 @@ namespace GateHelper.LogValidator.Core
                 {
                     state.ClearGroup();
                     state.CurrentStepIndex = endIdx + 1;
-                    EnterNextOrComplete(state);
+                    EnterNextOrComplete(state, logTime);
                 }
             }
 
-            private void EnterNextOrComplete(ShadowUnitState state)
+            private void EnterNextOrComplete(ShadowUnitState state, DateTime logTime)
             {
                 if (state.CurrentStepIndex >= Steps.Count)
                 {
                     state.InCycle = false;
                     state.CurrentStepIndex = 0;
                     state.SuppressedForCurrentCycle = false;
+                    state.LastMatchedTime = DateTime.MinValue;
+                    state.GroupEnteredTime = DateTime.MinValue;
                     state.ClearGroup();
                     return;
                 }
@@ -497,7 +678,9 @@ namespace GateHelper.LogValidator.Core
                     state.ActiveGroupType = string.Equals(Steps[startIdx].GroupType, ValidatorConstants.GROUP_OR, StringComparison.OrdinalIgnoreCase)
                         ? ValidatorConstants.GROUP_OR
                         : ValidatorConstants.GROUP_AND;
+                    state.ActiveGroupStartIndex = startIdx;
                     state.ActiveGroupLastIndex = endIdx;
+                    state.GroupEnteredTime = logTime;
                     state.PendingGroupIndices.Clear();
                     for (int i = startIdx; i <= endIdx; i++)
                         state.PendingGroupIndices.Add(i);
@@ -564,7 +747,10 @@ namespace GateHelper.LogValidator.Core
             public int CurrentStepIndex { get; set; }
             public int ActiveGroupId { get; set; }
             public string ActiveGroupType { get; set; } = ValidatorConstants.GROUP_AND;
+            public int ActiveGroupStartIndex { get; set; } = -1;
             public int ActiveGroupLastIndex { get; set; } = -1;
+            public DateTime LastMatchedTime { get; set; } = DateTime.MinValue;
+            public DateTime GroupEnteredTime { get; set; } = DateTime.MinValue;
             public List<int> PendingGroupIndices { get; } = new List<int>();
             public bool SuppressedForCurrentCycle { get; set; }
             public bool SuppressedWhileIdle { get; set; }
@@ -573,8 +759,27 @@ namespace GateHelper.LogValidator.Core
             {
                 ActiveGroupId = 0;
                 ActiveGroupType = ValidatorConstants.GROUP_AND;
+                ActiveGroupStartIndex = -1;
                 ActiveGroupLastIndex = -1;
+                GroupEnteredTime = DateTime.MinValue;
                 PendingGroupIndices.Clear();
+            }
+
+            public void AdoptFrom(ShadowUnitState other)
+            {
+                InCycle = other.InCycle;
+                HasSeenCycle = HasSeenCycle || other.HasSeenCycle;
+                CurrentStepIndex = other.CurrentStepIndex;
+                ActiveGroupId = other.ActiveGroupId;
+                ActiveGroupType = other.ActiveGroupType;
+                ActiveGroupStartIndex = other.ActiveGroupStartIndex;
+                ActiveGroupLastIndex = other.ActiveGroupLastIndex;
+                LastMatchedTime = other.LastMatchedTime;
+                GroupEnteredTime = other.GroupEnteredTime;
+                SuppressedForCurrentCycle = other.SuppressedForCurrentCycle;
+                SuppressedWhileIdle = false;
+                PendingGroupIndices.Clear();
+                PendingGroupIndices.AddRange(other.PendingGroupIndices);
             }
         }
     }

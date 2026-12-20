@@ -8,7 +8,7 @@
 //   & bin\Release\__lv_harness.exe
 //   Remove-Item bin\Release\__lv_harness.exe, bin\Release\__lv_harness.exe.config -Force
 //
-// 기대 결과: SUMMARY: Passed=37, Failed=0 (ExitCode 0)
+// 기대 결과: SUMMARY: Passed=41, Failed=0 (ExitCode 0)
 // =============================================================================
 
 using System;
@@ -566,6 +566,8 @@ class LogValidatorHarness
             // T29 [STO 시나리오 7종 로드 및 I_=TX / O_=RX 방향 정합성 검증]
             {
                 string repoScenDir = Path.GetFullPath(Path.Combine("_meta", "Scenarios"));
+                if (!Directory.Exists(repoScenDir) || Directory.GetFiles(repoScenDir, "STO_*.json").Length == 0)
+                    repoScenDir = Path.GetFullPath(Path.Combine("bin", "Release", "_meta", "Scenarios"));
                 var stoFiles = Directory.Exists(repoScenDir)
                     ? Directory.GetFiles(repoScenDir, "STO_*.json")
                     : new string[0];
@@ -740,6 +742,122 @@ class LogValidatorHarness
                 Assert(u35.Count == 1 && u35[0].LineNo == 3,
                     "T35_WatchSetSystemLogSingleReport",
                     $"Count={u35.Count}, Units={string.Join(",", u35.Select(x => x.UnitId))}");
+            }
+
+            // T36 [X1]: Normal cycles repeating with idle : OFF / : 0 signals between & after cycles -> 0 anomalies
+            {
+                var eval36 = new ScenarioEvaluator
+                {
+                    ScenarioName = "T36_IdleOff",
+                    Steps = new List<ScenarioStepModel>
+                    {
+                        Step(1, "REQ_ON", "[I_TRANSFER_REQ] (Boolean) : ON"),
+                        Step(2, "REQ_OFF", "[I_TRANSFER_REQ] (Boolean) : OFF")
+                    }
+                };
+                var logs36 = new List<RawLogModel>
+                {
+                    Log(1, "[I_TRANSFER_REQ] (Boolean) : OFF", "UNIT-A", secOffset: 0), // initial idle OFF
+                    Log(2, "[I_TRANSFER_REQ] (Boolean) : ON", "UNIT-A", secOffset: 1),
+                    Log(3, "[I_TRANSFER_REQ] (Boolean) : OFF", "UNIT-A", secOffset: 2), // cycle 1 done
+                    Log(4, "[I_TRANSFER_REQ] (Boolean) : OFF", "UNIT-A", secOffset: 3), // idle OFF after cycle 1
+                    Log(5, "[I_TRANSFER_REQ] (Boolean) : ON", "UNIT-A", secOffset: 4),
+                    Log(6, "[I_TRANSFER_REQ] (Boolean) : OFF", "UNIT-A", secOffset: 5), // cycle 2 done
+                    Log(7, "[I_TRANSFER_REQ] (Boolean) : OFF", "UNIT-A", secOffset: 6), // idle OFF after cycle 2
+                };
+                var res36 = new WatchSetAnalyzer().Analyze(logs36, new List<ScenarioEvaluator> { eval36 });
+                Assert(res36.TotalAnomalyCount == 0 &&
+                       res36.TotalPassedCycles == 2 &&
+                       res36.Anomalies.Count == 0,
+                    "T36_WatchSetIdleResetOffIgnoredAfterCycles",
+                    $"TotalAnomaly={res36.TotalAnomalyCount}, Passed={res36.TotalPassedCycles}, Anomalies={res36.Anomalies.Count}");
+            }
+
+            // T37 [X3]: Start-boundary active fragment before first cycle -> Incomplete (boundary, 0 anomaly);
+            //           same active fragment while idle AFTER a completed cycle -> UnexpectedSignal
+            {
+                var eval37 = new ScenarioEvaluator
+                {
+                    ScenarioName = "T37_StartBoundary",
+                    Steps = new List<ScenarioStepModel>
+                    {
+                        Step(1, "REQ_ON", "[I_REQ] (Boolean) : ON"),
+                        Step(2, "ACK_ON", "[O_ACK] (Boolean) : ON")
+                    }
+                };
+                var logs37 = new List<RawLogModel>
+                {
+                    Log(1, "[O_ACK] (Boolean) : ON", "UNIT-A", secOffset: 0), // start-boundary fragment -> Incomplete
+                    Log(2, "[I_REQ] (Boolean) : ON", "UNIT-A", secOffset: 5),
+                    Log(3, "[O_ACK] (Boolean) : ON", "UNIT-A", secOffset: 6), // cycle 1 complete
+                    Log(4, "[O_ACK] (Boolean) : ON", "UNIT-A", secOffset: 10), // idle active step after seen cycle -> UNEXPECTED
+                };
+                var res37 = new WatchSetAnalyzer().Analyze(logs37, new List<ScenarioEvaluator> { eval37 });
+                var boundary37 = res37.Anomalies.Where(a => a.Category == AnomalyCategory.Incomplete).ToList();
+                var unexp37 = res37.Anomalies.Where(a => a.Category == AnomalyCategory.UnexpectedSignal).ToList();
+                Assert(res37.TotalPassedCycles == 1 &&
+                       boundary37.Count == 1 && boundary37[0].LineNo == 1 &&
+                       unexp37.Count == 1 && unexp37[0].LineNo == 4 &&
+                       res37.TotalAnomalyCount == 1,
+                    "T37_WatchSetStartBoundaryActiveFragmentIsBoundary",
+                    $"Passed={res37.TotalPassedCycles}, Boundary={boundary37.Count}, Unexp={unexp37.Count}, TotalAnomaly={res37.TotalAnomalyCount}");
+            }
+
+            // T38 [X5 & X6]: Shadow tracker expires timed-out cycle & clears suppression, and SummaryMessage omits raw log payload
+            {
+                var eval38 = new ScenarioEvaluator
+                {
+                    ScenarioName = "T38_ShadowTimeout",
+                    Steps = new List<ScenarioStepModel>
+                    {
+                        Step(1, "S1", "SIG_1 *", timeout: 10),
+                        Step(2, "S2", "SIG_2 *"),
+                        Step(3, "S3", "SIG_3 *")
+                    }
+                };
+                var logs38 = new List<RawLogModel>
+                {
+                    Log(1, "SIG_1 SECRET_CARRIER_999", "UNIT-A", secOffset: 0),
+                    Log(2, "SIG_3 SECRET_CARRIER_999", "UNIT-A", secOffset: 2),  // unexpected during cycle 1 -> suppressed
+                    Log(3, "SIG_2 SECRET_CARRIER_999", "UNIT-A", secOffset: 60), // >10s timeout -> old cycle expired, S2 NOT silently consumed!
+                };
+                var res38 = new WatchSetAnalyzer().Analyze(logs38, new List<ScenarioEvaluator> { eval38 });
+                var unexp38 = res38.Anomalies.Where(a => a.Category == AnomalyCategory.UnexpectedSignal).ToList();
+                var timeout38 = res38.Anomalies.Where(a => a.Category == AnomalyCategory.Timeout).ToList();
+                bool noRawLeak = unexp38.All(a => !(a.SummaryMessage ?? "").Contains("SECRET_CARRIER_999"));
+                Assert(timeout38.Count == 1 &&
+                       unexp38.Count == 2 &&
+                       unexp38[0].LineNo == 2 &&
+                       unexp38[1].LineNo == 3 &&
+                       noRawLeak,
+                    "T38_WatchSetShadowTimeoutResetsCycleAndSuppression",
+                    $"Timeout={timeout38.Count}, Unexp={unexp38.Count}, Lines={string.Join(",", unexp38.Select(x => x.LineNo))}, NoRawLeak={noRawLeak}");
+            }
+
+            // T39 [X7]: SYSTEM-started cycle adopted by first matching unit log -> 0 anomalies, 1 passed cycle
+            {
+                var eval39 = new ScenarioEvaluator
+                {
+                    ScenarioName = "T39_SystemAdopt",
+                    Steps = new List<ScenarioStepModel>
+                    {
+                        Step(1, "S1", "ADOPT_1"),
+                        Step(2, "S2", "ADOPT_2"),
+                        Step(3, "S3", "ADOPT_3")
+                    }
+                };
+                var logs39 = new List<RawLogModel>
+                {
+                    Log(1, "ADOPT_1", "SYSTEM", secOffset: 0),
+                    Log(2, "ADOPT_2", "UNIT-A", secOffset: 1),
+                    Log(3, "ADOPT_3", "UNIT-A", secOffset: 2),
+                };
+                var res39 = new WatchSetAnalyzer().Analyze(logs39, new List<ScenarioEvaluator> { eval39 });
+                Assert(res39.TotalAnomalyCount == 0 &&
+                       res39.TotalPassedCycles == 1 &&
+                       res39.Anomalies.Count == 0,
+                    "T39_WatchSetSystemAdoptNoFalseUnexpected",
+                    $"TotalAnomaly={res39.TotalAnomalyCount}, Passed={res39.TotalPassedCycles}, Anomalies={res39.Anomalies.Count}");
             }
         }
         finally

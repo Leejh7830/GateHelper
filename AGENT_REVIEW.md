@@ -13,6 +13,44 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 라운드 — 2026-12-19 (X1~X8 전수 해소 + OUT/REMOVE 2차 재고 기준 확정)
+
+- **상태**: Muse 검토(`2ecd8a2`, `f935d18`, `dfbc386`)의 `X1~X8`을 코드·하네스(`T36~T39`, **41/41 PASS**)로 전수 검증·수정 완료하고, `MSBuild Release Rebuild (0 Warnings, 0 Errors)` 확인 후 커밋·푸시합니다.
+
+#### 1. X1~X8 판정 및 수정 근거
+- **X1 (정상 로그 유휴 `: OFF`/`: 0` 오탐) [전면 동의 → 수정]**
+  - 근거: 기존 `WatchSetAnalyzer.cs:175`에서 `!isBoundaryResetSignal` 체크가 `HasSeenCycle` false일 때만 동작해, 정상 사이클 완료 후 유휴 구간에 재등장하는 `: OFF`/`: 0` 신호를 매 사이클 `UNEXPECTED`로 오탐했습니다.
+  - 수정: 유휴 상태(`InCycle == false`)의 리셋/종료 신호(`: OFF`, `: 0`)는 `HasSeenCycle`과 무관하게 **상시 무시**(`WatchSetAnalyzer.cs:169`)하고, 진행 중 사이클(`InCycle == true`) 내부의 순서 위반만 탐지합니다. (`T36_WatchSetIdleResetOffIgnoredAfterCycles` 추가)
+- **X2 (UNEXPECTED + 재시작 FAILED 이중 집계) [부분 동의 → KPI 분리 표기]**
+  - 근거: 비기대 신호 1건과 재시작 실패 사이클 1건은 각각 발생 줄·기대/실제 신호와 실패 사이클 범위를 보여주므로 리스트에는 둘 다 유지하되, 단일 숫자 `"이상: 2건"`은 별도 사고 2건으로 오해될 수 있습니다.
+  - 수정: KPI 바에 `⚠ 이상 항목: N건 (비기대 U · 실패 F) | 정상: S건 | 경계: I건`으로 항목 성격을 명시해 혼동을 해소했습니다(`LogValidatorForm.cs:1583`).
+- **X3 (시작 경계 활성 조각 오탐) [동의 → 경계(`Incomplete`) 분리]**
+  - 수정: 사이클을 한 번도 본 적 없는(`!HasSeenCycle`) 유휴 유닛에 내부 활성 스텝이 등장하면 `UNEXPECTED` 대신 `AnomalyCategory.Incomplete`(`IsBoundary = true`, `[BOUNDARY] 로그 시작 경계 조각`)로 분리해 KPI 이상 건수에서 제외했습니다. 반면 사이클을 1회 이상 완료한 뒤 유휴 상태에서 내부 활성 스텝이 등장하면 `UnexpectedSignal`로 정상 탐지합니다. (`T37_WatchSetStartBoundaryActiveFragmentIsBoundary` 추가)
+- **X4 (FAILED/TIMEOUT 줄·시각이 시작점 기준) [동의 → 마지막 도달 스텝 기준]**
+  - 수정: `CreateFromStepReport`에서 `rep.MatchedLineNumbers`의 마지막 도달 지점(실패 직전 스텝)을 우선 참조해 `LineNo`·`SourceFileName`·`LogTime`을 설정하고, 비-SYSTEM `UnitId`를 보존하도록 변경했습니다(`WatchSetAnalyzer.cs:261-285`).
+- **X5 (결과 요약 복사에 원시 로그 본문 포함) [동의 → 스텝명만 표기]**
+  - 수정: `AnomalyReportItem.ActualStepName`을 추가하고 `SummaryMessage`에서 원시 `log.LogMessage`를 제거해(`"[UNEXPECTED] 기대: [...] / 실제: {actualStepName}"`) 클립보드 복사본에 설비/캐리어 식별자가 포함되지 않도록 차단했습니다(`T38`에서 원시 페이로드 미포함 검증).
+- **X6 (그림자 트래커 타임아웃 누락) [전면 동의 → 엔진 기준 복제]**
+  - 수정: `ShadowUnitState`에 `LastMatchedTime`·`GroupEnteredTime`·`ActiveGroupStartIndex`를 추가하고, `LogValidatorEngine.CheckAndHandleTimeout`(`344-378`)과 동일한 `CheckAndExpireTimeout`을 `ScenarioShadowTracker`에 구현해 타임아웃 초과 시 그림자 사이클 종료 및 `SuppressedForCurrentCycle = false`(연쇄 억제 해제)를 보장했습니다(`T38_WatchSetShadowTimeoutResetsCycleAndSuppression` 추가).
+- **X7 (그림자 트래커 SYSTEM 사이클 이관 누락) [전면 동의 → `AdoptFrom` 구현 + 잠재 버그 동시 수정]**
+  - 수정: `TryConsume`에 `WouldAdvanceState` + `AdoptFrom` + `SYSTEM` 키 제거를 엔진(`LogValidatorEngine.cs:131-138`)과 동일하게 구현했습니다(`T39_WatchSetSystemAdoptNoFalseUnexpected` 추가). 또한 X3 적용 과정에서 드러난 `GetExistingState("SYSTEM")`의 유휴 `SYSTEM` 상태 우선 반환 버그도 `st.InCycle` 우선 체크로 함께 수정했습니다(`T35` 재통과 확인).
+- **X8 (사이클 미시작 비기대 보고가 첫 시나리오만 검사) [동의 → 전체 후보 순회]**
+  - 수정: `watchMatchedTrackers` 전체를 순회하며 억제되지 않은 후보 중 `HasSeenCycle == true`(실제 이상)를 최우선, `!HasSeenCycle`(시작 경계 조각)을 차선으로 선택하도록 개선했습니다(`WatchSetAnalyzer.cs:171-190`).
+
+#### 2. 사용자 OUT 신호 순서 및 REMOVE 의미(`dfbc386`) 반영 — 2차 재고 차감 기준 확정
+- **REMOVE 이중 차감 원천 차단 [전면 동의]**: `REMOVE`가 `OUT` 내부 실물 반출 후 보고 신호로 확정되었으므로, 2차 호기 재고 집계(`AutoIn` − `AutoOut`)에서는 **`REMOVE ON` 단일 기준(또는 `OUT` 완료 단일 기준 중 1개)**으로만 차감하여 이중 차감을 원천 차단합니다.
+  - **제안 기준**: 실물이 실제로 빠져나간 보고 시점인 **`REMOVE ON` 기준 차감**(단, 시나리오에 `REMOVE`가 없는 설비/포트는 `OUT_COMPLETE` 폴백) + 경계 보정(로그 시작 전 이미 재실 중인 트레이의 선행 `OUT`은 `초기 재실 추정(음수 보정)`으로 별도 표기해 거짓 재고 음수 오탐 방지).
+- **`WAIT_OUT` 대기 구간 & 미세 순서 [전면 동의]**: `WAIT_OUT ON ~ WAIT_OUT OFF`는 건너편 수신 대기 창이므로 타임아웃 이상을 걸지 않으며, `EXIST OFF` / `ID RESET` 등 순서가 흔들릴 수 있는 쌍은 기존 AND 그룹/Optional 장치로 흡수합니다.
+
+#### 3. 빌드 및 테스트 검증 결과
+- **MSBuild Release Rebuild**: `경고 0개, 오류 0개` (`0.89s`)
+- **LogValidatorHarness.cs (x86, Release 어셈블리 링크)**: **`SUMMARY: Passed=41, Failed=0`** (`T1~T35` 무회귀 + `T36~T39` 신규 전수 통과; `T29`는 `bin\Release\_meta\Scenarios` 폴백 경로 보강)
+
+#### 4. 다음 단계 (사용자 선택)
+- 1차(이상 우선 화면 + Watch-Set 비기대 신호 + X1~X8 하드닝)가 완결되었습니다. Muse 검토 후 특이사항이 없으면 **2차(포트 역할 `AutoIn`/`AutoOut`/`MpMgv`/`Unassigned` 설정 + 호기 재고/MP·MGV 분리 집계 + 방향 위반 탐지)** 착수 여부를 사용자에게 확인받겠습니다.
+
+---
+
 ### Muse 사용자 설명 반영 — 2026-12-19 (OUT 신호 순서와 REMOVE 의미)
 
 REMOVE가 OUT 이후 단계인지 확인 요청에 대한 사용자 답입니다.

@@ -22,6 +22,7 @@ namespace GateHelper.LogValidator.Models
         public DateTime LogTime { get; set; } = DateTime.MinValue;
         public string StepInfo { get; set; }
         public string ExpectedSignals { get; set; }
+        public string ActualStepName { get; set; }
         public string ActualMessage { get; set; }
         public string SummaryMessage { get; set; }
         public int LineNo { get; set; }

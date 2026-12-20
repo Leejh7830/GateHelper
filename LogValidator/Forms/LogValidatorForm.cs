@@ -1576,14 +1576,19 @@ namespace GateHelper.LogValidator
                 {
                     _lastValidationResult = runResult;
 
-                    // [이상 탐지 1차] 1줄 KPI 갱신 및 이상 존재 시 '이상 우선 보기' 자동 활성화
+                    // [이상 탐지 1차 / X2] 1줄 KPI 갱신 (비기대·실패 항목 수 분리 표기) 및 이상 존재 시 '이상 우선 보기' 자동 활성화
                     if (_lblResultKpi != null)
                     {
-                        string prefix = runResult.TotalAnomalyCount > 0 ? "⚠" : "✓";
-                        _lblResultKpi.Text = $"{prefix} 이상: {runResult.TotalAnomalyCount}건  |  정상 사이클: {runResult.TotalPassedCycles}건  |  경계(EOF): {runResult.TotalIncompleteCycles}건";
-                        _lblResultKpi.ForeColor = runResult.TotalAnomalyCount > 0
-                            ? System.Drawing.Color.Crimson
-                            : (runResult.TotalPassedCycles > 0 ? System.Drawing.Color.SeaGreen : System.Drawing.Color.DimGray);
+                        if (runResult.TotalAnomalyCount > 0)
+                        {
+                            _lblResultKpi.Text = $"⚠ 이상 항목: {runResult.TotalAnomalyCount}건 (비기대 {runResult.UnexpectedSignalCount} · 실패 {runResult.TotalFailedCycles})  |  정상: {runResult.TotalPassedCycles}건  |  경계: {runResult.TotalIncompleteCycles}건";
+                            _lblResultKpi.ForeColor = System.Drawing.Color.Crimson;
+                        }
+                        else
+                        {
+                            _lblResultKpi.Text = $"✓ 이상: 0건  |  정상 사이클: {runResult.TotalPassedCycles}건  |  경계: {runResult.TotalIncompleteCycles}건";
+                            _lblResultKpi.ForeColor = runResult.TotalPassedCycles > 0 ? System.Drawing.Color.SeaGreen : System.Drawing.Color.DimGray;
+                        }
                     }
                     if (_btnResultViewMode != null)
                     {
