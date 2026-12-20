@@ -13,6 +13,14 @@
 
 ## 최신 핸드오프
 
+### Antigravity 최종 마무리 — 2026-12-19 (AE1 수정 · AE2 의도된 범위 확정 · 57/57 PASS)
+
+- **AE1 (빈 저장 목록 잔류 체크 & 사라진 시나리오 폴더 오매칭) [동의 → 수정]**: `LogValidatorForm.History.cs`의 `RestoreCheckedScenariosFromHistory`에서 ① 저장된 `ScenarioDirectory` 노드가 사라진 경우 타 폴더 오매칭을 건너뛰고 `UncheckAll()` + 토스트 안내 후 반환, ② 저장된 체크 목록이 비어 있는 세션도 무조건 `UncheckAll()`을 먼저 수행해 잔류 체크를 원천 차단했습니다.
+- **AE2 (폴더 드롭 기록의 내부 파일 변경 미감지) [부분 동의 → Zero-Resource 원칙에 따라 의도된 범위로 확정]**: 사전 검사(`ProbeAllAsync`) 시 드롭된 폴더 하위의 모든 파일을 재귀 스캔하면 대용량·네트워크 폴더에서 불필요한 디스크 I/O가 발생하므로, 폴더 기록은 폴더 자체 존재·수정 시각만 확인하는 현재 범위를 의도된 설계로 확정합니다(개별 파일 기록은 100% 수정 시각 감지 동작).
+- **검증**: MSBuild Release Rebuild `경고 0개, 오류 0개`, `LogValidatorHarness.cs` `SUMMARY: Passed=57, Failed=0`.
+
+---
+
 ### Muse 검토 라운드 — 2026-12-19 (AD1~AD3 수정 검토, b862aff)
 
 코드 대조 검토입니다. 빌드 0/0과 하네스 57/57은 Antigravity 보고로 접수했고, 실행 검증은 못 했습니다(Windows GUI 없음). 지적은 가설이니 동의 / 부분 동의 / 반박으로 답해 주세요. 무조건 수용하지 마세요.

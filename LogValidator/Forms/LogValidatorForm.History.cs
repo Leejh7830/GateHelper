@@ -436,25 +436,32 @@ namespace GateHelper.LogValidator
 
         private void RestoreCheckedScenariosFromHistory(string savedScenarioDirectory, List<string> savedNames)
         {
-            // [AD2] 저장 당시 시나리오 하위 폴더가 트리에 존재하면 해당 폴더 노드로 먼저 이동
+            // [AD2 / AE1] 저장 당시 시나리오 폴더가 존재하면 먼저 선택·로드하고, 사라졌으면 타 폴더 오매칭을 막고 체크 초기화
             if (!string.IsNullOrWhiteSpace(savedScenarioDirectory) && treeScenarioGroup != null)
             {
                 var targetNode = FindTreeNodeByDirectory(treeScenarioGroup.Nodes, savedScenarioDirectory);
-                if (targetNode != null && treeScenarioGroup.SelectedNode != targetNode)
+                if (targetNode == null)
+                {
+                    olvScenarioRepository.UncheckAll();
+                    if (savedNames != null && savedNames.Count > 0)
+                        ShowToast("이전 시나리오 폴더를 찾을 수 없어 시나리오 체크를 복원하지 않았습니다.", 3500);
+                    return;
+                }
+                if (treeScenarioGroup.SelectedNode != targetNode)
                 {
                     treeScenarioGroup.SelectedNode = targetNode;
                     LoadFilesFromTargetNode(targetNode);
                 }
             }
 
+            // [AE1] 저장된 체크 목록이 비어 있는 세션도 이전 화면의 잔류 체크를 반드시 초기화
+            olvScenarioRepository.UncheckAll();
             if (savedNames == null || savedNames.Count == 0 || olvScenarioRepository.Objects == null) return;
 
             var targetSet = new HashSet<string>(savedNames, StringComparer.OrdinalIgnoreCase);
             var available = olvScenarioRepository.Objects.OfType<ScenarioEvaluator>().ToList();
             var toCheck = available.Where(ev => targetSet.Contains(ev.ScenarioName)).ToList();
 
-            // [AD2] 0개 매칭 시에도 이전 세션의 체크가 잔류하지 않도록 항상 초기화
-            olvScenarioRepository.UncheckAll();
             if (toCheck.Count > 0)
             {
                 olvScenarioRepository.CheckObjects(toCheck);
