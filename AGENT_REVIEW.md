@@ -13,6 +13,31 @@
 
 ## 최신 핸드오프
 
+### [현장 순서] 케이스 2: 크레인 → 아웃포트 이동 (2026-12-20)
+- **작성자**: Muse (사용자 제공 현장 순서 기록, "사이클의 사이클" 설계 참고 자료)
+- **순서**:
+  1. 크레인 o_transfer_req ON
+  2. 크레인 job ready OFF
+  3. 크레인 equipment_state 3 (run)
+  4. 크레인 fork1(또는 fork2) carrier_exist ON
+  5. 크레인 fork1(또는 fork2) carrier_id (자재 ID)
+  6. 아웃포트 output_enable OFF (비동기)
+  7. 아웃포트 carrier_exist ON
+  8. 크레인 fork_carrier_exist OFF
+  9. 아웃포트 carrier_out_complete ON
+  10. 아웃포트 skid_box_id (자재 ID)
+  11. 크레인 job ready ON (비동기)
+  12. 아웃포트 wait out ON
+  13. 아웃포트 carrier exist OFF
+  14. 아웃포트 skid box id 리셋
+  15. 아웃포트 remove complete ON
+  16. 아웃포트 wait out OFF
+  17. 아웃포트 output enable ON
+- **비고**: 중간중간 순서가 중요하지 않은 부분이 있으며, 비동기로 표시된 항목(output_enable OFF, job ready ON)은 상대 순서가 고정되지 않음. 참고 자료로만 두고 엄격한 전체 순서로 확정 설계하지 말 것. 디테일은 나중에 사용자와 수정 예정. 실제 자재 ID 값은 기록하지 않음.
+- **원칙**: 무조건 수용하지 말고, 설계에 반영할 때는 동의 / 부분 동의 / 반박을 근거와 함께 남길 것.
+
+---
+
 ### [현장 순서] 케이스 1: 입고포트 → 크레인 이동 (2026-12-20)
 - **작성자**: Muse (사용자 제공 현장 순서 기록)
 - **순서**:
