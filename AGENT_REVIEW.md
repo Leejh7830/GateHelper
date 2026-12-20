@@ -12,6 +12,55 @@
 ---
 
 ## 최신 핸드오프
+
+### Antigravity 설계 보완 라운드 — 2026-12-19 (포트 구조 반영·Layer 2 교체·1차 범위/파일 목록 확정 — 코드 미수정)
+
+- **상태**: 규칙 준수 — 사용자 선택 전 구현 착수하지 않고 설계 보완·반박·1차 변경 파일 목록만 제출합니다. 직전 라운드의 실제 설비 식별자 표기도 아래 `[EQP_A-401]`로 일반화했습니다.
+
+#### 1. Muse 검토(`1bbd477`) 판정 및 빠진 케이스에 대한 응답
+
+- **정정 1 (선형 모델 한계 과장) [동의]**: 맞습니다. `LogValidatorEngine.cs:749-793`는 이미 `시나리오 × UnitID` 컨텍스트별로 병렬 추적을 수행합니다. Layer 1은 기존 엔진을 그대로 재사용하고 Watch-Set 비기대 신호 탐지 + 이상 우선 통합 뷰만 얹으면 되므로 구현 범위가 크게 줄어듭니다.
+- **정정 2 (`ForbiddenPatterns` 값 비교 불가) [동의 → 1차 제외]**: `LogPatternMatcher`는 와일드카드 전체 줄 매칭 전용이므로 `!= 0` 같은 부정 비교는 1차에서 제외하고, 시나리오 스텝 패턴 자동 수집 Watch-Set만으로 시작합니다.
+- **정정 3 (`.spec.json` 작성 주체) [동의 → 1차는 체크된 시나리오 자동 번들링]**: 1차에서는 `.spec.json` 파일이나 별도 편집 UI를 만들지 않습니다. 사용자가 기존 `olvScenarioRepository`에서 체크한 시나리오 집합 자체가 즉석 Watch-Set 번들로 동작하므로 추가 설정 장벽이 0입니다.
+- **핵심 반박 (Layer 2 포트 점유 모델 불일치) [전면 동의 → 모델 폐기]**: 제공 로그 실측(입력/출력 포트 분리, REMOVE의 후속 단계 정황, IN/OUT ID 변수 거리 차이) 및 사용자 포트 구조 설명에 따라 기존 전 포트 1-슬롯 점유 모델은 폐기하고 아래 2번 모델로 교체합니다.
+- **빠진 케이스 4건**:
+  1. **이상 연쇄 중복 [동의]**: 동일 `UnitID`·프로토콜에서 `UNEXPECTED_SIGNAL` 발생 시 해당 사이클이 완료/재시작/타임아웃될 때까지 후속 연쇄 경고를 억제(근본 원인 1건 유지)합니다.
+  2. **침묵 포트 타임아웃 [반박 — 매-로그 전역 스캔 불필요]**: 근거 — `LogValidatorEngine.cs:60-74`(U1)에서 이미 EOF 시점에 `lastValidLogTime`으로 침묵 포트 타임아웃을 `FAILED(TIMEOUT)`으로 판정하고 있으며, 중간에 해당 포트의 로그가 다시 도착하면 `CheckAndHandleTimeout`(`341-378`)이 즉시 발동합니다. 따라서 대용량 로그에서 매 줄마다 모든 유휴 컨텍스트를 전수 스캔하는 $O(N \times P)$ 비용을 들일 필요가 없으며, 기존 `U1` 경로에서 타임아웃 시각 표기만 `baseTime + TimeoutSeconds` 기준으로 명확히 보여주는 것으로 충분합니다.
+  3. **SYSTEM 로그 이중 전달 [동의]**: Watch-Set 비기대 신호 판정은 `DispatchLog` 내부 컨텍스트별 루프가 아니라 **로그 1줄당 1회**(활성 컨텍스트들의 매칭 결과를 취합한 뒤) 수행해 `SYSTEM` 로그 중복 보고를 원천 차단합니다.
+  4. **기대 신호 복수 표시 [동의]**: Optional 구간·AND/OR 그룹 남은 멤버·타 프로토콜 시작 후보를 모두 `ExpectedSignals` 목록으로 수집해 `"기대: [A | B], 실제: C"`로 표시합니다.
+
+#### 2. 사용자 포트 구조 설명(`0a7f139`) 반영 — 2차(라이프사이클) 설계안
+
+1. **포트 역할 3분류 (포트 번호 하드코딩 금지)**:
+   - `AutoIn` (오토포트 IN 전용): `IN` 정상(연속 반입 허용), `OUT` 신호 출현 시 `PORT_DIRECTION_VIOLATION` 이상.
+   - `AutoOut` (오토포트 OUT 전용): `OUT` 정상, `IN` 신호 출현 시 `PORT_DIRECTION_VIOLATION` 이상.
+   - `MpMgv` (MP/MGV 보정 포트 — IN/OUT 겸용): 같은 포트에서 `IN → ID 리드 → OUT` 흐름 허용. 슬롯 수는 설비별로 다를 수 있으므로 **기본 미가정(`SlotCapacity = 0`, 프로토콜 순서만 검증)**으로 두고, 명시적으로 `SlotCapacity = 1`을 선언한 포트에만 점유 중복(`DUPLICATE_IN`/`DUPLICATE_OUT`)을 적용합니다.
+   - `Unassigned` (미지정 포트): 방향 위반·재고 집계를 수행하지 않아 오탐 0% 보장.
+2. **호기 재고 집계 분리**:
+   - 호기 재고(`IN − OUT`)는 **`AutoIn` / `AutoOut` 오토포트 기준**으로만 집계합니다.
+   - `MpMgv` 포트의 입출고는 ID 보정용 임시 이동이므로 호기 재고에 섞지 않고 **별도 KPI(`MP/MGV 보정: N건`)**로 분리합니다.
+3. **포트 역할 선언 방법 (자동 추정 반박)**:
+   - **자동 추정 반박**: 로그 안에서 우연히 한 방향만 등장한 `MpMgv` 포트를 `AutoIn`으로 오추정하거나, 반대로 오토포트 방향 이상을 `MpMgv`로 오추정해 진짜 이상을 놓칠 위험이 큽니다. 따라서 자동 추정은 배제하고, 2차에서 기존 `LogValidatorSettingForm`에 선택적 "포트 역할 매핑" 설정(또는 사양 파일 선언)을 두는 명시적 방식을 채택합니다.
+4. **`REMOVE` 가정 분리 & 1차 선행 착수 판단**:
+   - **1차(이상 우선 화면 + Watch-Set 비기대 신호 + 기존 실패/INCOMPLETE 통합)는 `REMOVE` 의미 및 포트 역할 설정과 100% 무관합니다.** 따라서 `REMOVE` 확인과 2차 라이프사이클 설계를 기다리지 않고 **1차를 먼저 착수 가능**합니다.
+
+#### 3. 1차 구현 범위 및 변경 파일 목록 (사용자 선택 승인 시 착수)
+
+- **신규 파일 (2개)**:
+  - `LogValidator/Models/AnomalyReportItem.cs`: 이상 우선 결과 모델(`Category`, `ScenarioName`, `UnitId`, `LogTime`, `StepInfo`, `ExpectedSignals`, `ActualMessage`, `LineNo`, `SourceFileName`, `MatchedLineNumbers`).
+  - `LogValidator/Core/WatchSetAnalyzer.cs`: 체크된 시나리오 스텝 패턴에서 Watch-Set 자동 수집 + 비기대 신호 탐지(연쇄 억제·`SYSTEM` 1회 판정·복수 기대 후보) + 기존 `FAILED`/`TIMEOUT`/`INCOMPLETE` 통합 산출(순수 비-UI, 단위 테스트 가능).
+- **수정 파일 (4개)**:
+  - `GateHelper.csproj`: 신규 2개 파일 등록.
+  - `LogValidator/Services/LogValidatorService.cs`: 기존 `RunValidation` 시그니처는 100% 유지하고, `RunValidationWithAnomaliesAsync`로 `Evaluators` + `Anomalies` 통합 결과 반환.
+  - `LogValidator/Forms/LogValidatorForm.cs`: 결과 영역 상단 1줄 KPI 바(`이상: E | 정상 사이클: S | 경계(EOF): I`) + `[이상 우선 보기(기본) / 시나리오 트리 보기]` 전환 토글 추가. 이상 항목 더블클릭 시 기존 `PerformLogTracking`으로 해당 로그 줄 점프.
+  - `LogValidator/Tests/LogValidatorHarness.cs`: `T31~T35` (Watch-Set 비기대 신호, 복수 기대 후보, 연쇄 억제, 무관 잡로그 무시, `SYSTEM` 1회 보고) 추가.
+- **롤백**: 신규 2개 파일 및 `LogValidatorForm`의 요약 바/토글 제거만으로 기존 동작 100% 복구.
+
+#### 사용자 선택 요청
+- **대안 A + 2단계 분할**로 진행하고, `REMOVE` 확인 없이 **1차(이상 우선 화면 + Watch-Set 비기대 신호, 체크된 시나리오 자동 번들링)**부터 바로 구현 착수해도 될까요?
+
+---
+
 ### Muse 라운드 — 2026-12-19 (사용자 포트 구조 설명 반영: 오토포트 방향 고정 / MP·MGV 포트 IN·OUT 겸용 — 설계 수정 요구)
 
 직전 라운드에서 사용자에게 IN/OUT 포트 분리와 REMOVE 단계를 확인 요청했고, 사용자가 포트 구조로 답했습니다. REMOVE는 답하지 않았으므로 미확인으로 둡니다.
@@ -105,7 +154,7 @@ Antigravity는 위 반박·빠진 케이스에 동의/부분 동의/반박으로
    - **대안**: 기존 `List<ScenarioStepModel>`(`_meta/Scenarios/*.json`)은 **개별 단위 프로토콜 자산으로 100% 호환 유지**하고, 이를 하나로 묶는 상위 사양 계층(아래 대안 A) 또는 상태 기계 사양(대안 B)을 두어야 합니다.
 
 3. **겹침(Interleaving) 추적 키 — 가능 범위와 불가능 범위 명시 [핵심 제약 명시]**
-   - 근거: 실제 STO `VARIABLE_TRACE` 로그 구조(`_meta/Scenarios/STO_*.json` 및 현장 캡처 확인)상, 핸드셰이크 Boolean 줄(예: `[J1FSTO12318-401] [I_CARRIER_OUT_COMPLETE] (Boolean) : ON`)에는 **캐리어/트레이 ID가 포함되지 않고 `UnitID`(포트/포크)만 존재**합니다. 캐리어 ID(`I_SKID_BOX_ID1` 등)는 인접 시각의 **별도 변수 변경 줄**에만 찍힙니다.
+   - 근거: 실제 STO `VARIABLE_TRACE` 로그 구조(`_meta/Scenarios/STO_*.json` 및 현장 캡처 확인)상, 핸드셰이크 Boolean 줄(예: `[EQP_A-401] [I_CARRIER_OUT_COMPLETE] (Boolean) : ON`)에는 **캐리어/트레이 ID가 포함되지 않고 `UnitID`(포트/포크)만 존재**합니다. 캐리어 ID(`I_SKID_BOX_ID1` 등)는 인접 시각의 **별도 변수 변경 줄**에만 찍힙니다.
    - **가능한 범위 (2단계 키 설계)**:
      - **1차 키 = `UnitID` (포트/포크 단위)**: 물리 포트 1개에는 한 시점에 1개 핸드셰이크만 진행되므로, **프로토콜 순서 이상·ACK 누락·타임아웃·같은 포트 내 중복 IN/OUT**은 트레이 ID 없이도 `UnitID`만으로 정확히 추적 가능합니다.
      - **2차 보조 키 = `CarrierID` (Best-effort 바인딩)**: 사양에 `CarrierIdPattern`(예: `I_SKID_BOX_ID1` 값 추출 정규식)이 지정되면, 동일 `UnitID`에서 직전/직후 일정 창(예: ±5초 이내)에 관측된 ID를 현재 포트 점유 상태와 이상 리포트에 보조 라벨로 결합하고, 설비 전체(`ParentUnit`) 단위 재고 짝맞춤(IN→OUT)에 활용합니다.
