@@ -50,6 +50,7 @@ namespace GateHelper.LogValidator
         {
             InitializeComponent();
             _skinManager.AddFormToManage(this);
+            this.ResizeRedraw = true;
 
             InitializeRawLogGridView();
             InitializeUnitRepositoryGridView();
@@ -59,6 +60,12 @@ namespace GateHelper.LogValidator
             InitializeSideToggle();         // 💡 우측 컨트롤 패널 슬라이드 토글
             ApplyPhase3UiPolish();          // 💡 [LV-12 / LV-13] 리사이즈 Anchor, 재드롭, BMP 버튼 텍스트 적용
             MarkScenarioClean();            // 💡 [UX-8(d)] 초기 깨끗한 스냅샷 기록
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            LogValidatorFormBorder.Draw(this, e.Graphics, _skinManager);
         }
 
         private string BuildScenarioSnapshot()

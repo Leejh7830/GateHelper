@@ -137,4 +137,21 @@ namespace GateHelper.LogValidator.UI
             ClearActiveToast();
         }
     }
+
+    /// <summary>
+    /// OptionForm과 동일한 정적 Pen(제로 리소스)으로 폼 외곽 2px 테두리를 그려 메인 폼과 시각적으로 구분합니다.
+    /// </summary>
+    public static class LogValidatorFormBorder
+    {
+        private static readonly Pen DarkBorderPen = new Pen(Color.FromArgb(110, 130, 155), 2f);
+        private static readonly Pen LightBorderPen = new Pen(Color.FromArgb(120, 135, 155), 2f);
+
+        public static void Draw(Form form, Graphics graphics, MaterialSkin.MaterialSkinManager skinManager)
+        {
+            if (form == null || graphics == null) return;
+            bool isDark = skinManager != null && skinManager.Theme == MaterialSkin.MaterialSkinManager.Themes.DARK;
+            var pen = isDark ? DarkBorderPen : LightBorderPen;
+            graphics.DrawRectangle(pen, 1, 1, form.Width - 2, form.Height - 2);
+        }
+    }
 }

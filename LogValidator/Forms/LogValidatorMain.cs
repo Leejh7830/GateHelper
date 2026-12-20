@@ -27,7 +27,14 @@ namespace GateHelper.LogValidator
 
             // [테마 동기화 엔진] 메인 프로그램의 다크/라이트 상태를 그대로 복제
             _skinManager.AddFormToManage(this);
+            this.ResizeRedraw = true;
             this.FormClosing += LogValidatorMain_FormClosing;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            LogValidatorFormBorder.Draw(this, e.Graphics, _skinManager);
         }
 
         private void LogValidatorMain_FormClosing(object sender, FormClosingEventArgs e)

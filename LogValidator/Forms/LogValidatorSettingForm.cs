@@ -6,6 +6,7 @@ using System.Windows.Forms;
 using GateHelper.LogValidator.Core;
 using GateHelper.LogValidator.Models;
 using GateHelper.LogValidator.Services;
+using GateHelper.LogValidator.UI;
 using MaterialSkin;
 using MaterialSkin.Controls;
 
@@ -24,9 +25,16 @@ namespace GateHelper.LogValidator
         {
             InitializeComponent();
             _skinManager.AddFormToManage(this);
+            this.ResizeRedraw = true;
             this.FormClosing += (s, e) => _skinManager?.RemoveFormToManage(this);
 
             ConfigureSettingLayout();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            LogValidatorFormBorder.Draw(this, e.Graphics, _skinManager);
         }
 
         /// <summary>

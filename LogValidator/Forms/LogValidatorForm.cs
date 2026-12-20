@@ -94,6 +94,7 @@ namespace GateHelper.LogValidator
         {
             InitializeComponent();
             _skinManager.AddFormToManage(this);
+            this.ResizeRedraw = true;
 
             tabPage1.Text = "All Logs";
             // [LV-11] 디자이너에 잔존한 빈 더미 tabPage2 제거
@@ -116,6 +117,12 @@ namespace GateHelper.LogValidator
             ApplyPhase3UiPolish();            // 💡 [LV-11 / LV-13] 필터 툴바 이동·BMP 버튼 텍스트·빈 목록 안내
 
             ScenarioEventBroker.OnScenarioSaved += OnRuntimeScenarioRefresh;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            LogValidatorFormBorder.Draw(this, e.Graphics, _skinManager);
         }
 
         /// <summary>
