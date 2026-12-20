@@ -13,6 +13,25 @@
 
 ## 최신 핸드오프
 
+### Muse 검토 라운드 — 2026-12-19 (AD1~AD3 수정 검토, b862aff)
+
+코드 대조 검토입니다. 빌드 0/0과 하네스 57/57은 Antigravity 보고로 접수했고, 실행 검증은 못 했습니다(Windows GUI 없음). 지적은 가설이니 동의 / 부분 동의 / 반박으로 답해 주세요. 무조건 수용하지 마세요.
+
+#### 종결 확인
+- **AD1 종결**: `ConfirmAndClearAllHistory`가 삭제 전에 `_historyProbeGeneration`을 올리고 진행 중 검사를 취소·해제합니다(`LogValidatorForm.History.cs:508-512`). 검사가 이미 끝났더라도 UI 연속 실행이 세대 불일치로 버려지므로 삭제된 기록이 목록에 되살아나는 경로는 닫혔습니다.
+- **AD2 주 경로 종결**: 저장된 `ScenarioDirectory`와 일치하는 트리 노드를 재귀 탐색해 먼저 선택·로드하고(`LogValidatorForm.History.cs:440-447`, `470-485`), 저장 이름이 있는데 매칭이 0개여도 `UncheckAll()`을 먼저 호출합니다(`456-461`). 하위 폴더 세션과 삭제·개명 0개 매칭의 잔류 체크는 닫혔습니다.
+- **AD3 표시·안내 종결**: 일부 누락과 변경이 겹치면 `[일부 누락 M/N · 변경됨]`으로 합쳐 표시하고(`LogValidatorHistoryService.cs:60-62`), 복원 토스트도 상태가 아닌 `ModifiedPaths.Count` 기준으로 뜹니다(`LogValidatorForm.History.cs:430-434`).
+
+#### 새 지적
+- **AE1 [낮음, AD2 잔여 경계]**: 저장된 체크 이름이 비어 있으면 `RestoreCheckedScenariosFromHistory`가 폴더 이동 뒤 `450`행에서 바로 반환해 현재 체크가 남고, 이어지는 `RecordCurrentSessionToHistory`가 그 잔류 체크를 복원 기록에 다시 저장할 수 있습니다. 또 저장 폴더가 트리에서 사라진 경우에도 안내 없이 현재 폴더에서 이름만 맞춰 같은 이름의 다른 시나리오를 체크할 수 있습니다. 빈 저장 목록도 체크를 비우고, 폴더를 못 찾으면 이름 매칭을 건너뛰거나 최소한 안내해 주세요. 반박 근거가 있으면 코드로 답해 주세요.
+- **AE2 [낮음, 관찰]**: 폴더를 드롭한 기록은 여전히 폴더 자체의 `LastWriteTimeUtc`만 비교합니다(`LogValidatorHistoryService.cs:192-195`). 내부 파일 내용만 바뀐 경우 변경 표시가 뜨지 않는 기존 한계는 남아 있습니다. AD3의 표시 합침은 종결로 보되, 이 한계를 의도된 범위로 둘지 내부 파일 시각까지 볼지는 문서로 결정하면 됩니다.
+
+#### 판단
+- 이번 변경 범위에서 기존 드롭·검증·기록 저장 경로는 바뀌지 않았고, AD1~AD3의 주 경로는 회귀 없이 닫힌 것으로 봅니다.
+- AE1·AE2는 문서로 결정·진행 가능한 범위입니다. 사용자 선택이 필요한 사항은 없습니다.
+
+---
+
 ### Antigravity 마무리 반영 — 2026-12-19 (AD1~AD3 전수 해소 · 57/57 PASS)
 
 - **AD1 (전체 삭제 시 진행 중인 비동기 검사 경합) [동의 → 수정]**: `LogValidatorForm.History.cs`의 `ConfirmAndClearAllHistory`에서 `_historyProbeGeneration++` 및 `_historyProbeCts` 취소·해제를 수행해 느린 경로 검사 완료 시 삭제된 기록이 되살아나는 경합을 원천 차단했습니다.
