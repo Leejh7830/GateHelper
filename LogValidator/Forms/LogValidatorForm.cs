@@ -1194,22 +1194,36 @@ namespace GateHelper.LogValidator
 
         // 💡 우측 메뉴 슬라이드 토글
         // ─────────────────────────────────────────────
+        private static readonly System.Drawing.Pen _swatchBorderPen = new System.Drawing.Pen(System.Drawing.Color.FromArgb(130, 138, 150), 1f);
+        private System.Drawing.SolidBrush _swatchBrush;
+
         private void InitializeHighlightColorButton()
         {
-            // 💡 팔레트 버튼: panel1 오른쪽 끝에 배치 (Abnormal Logs 레이블 왼쪽)
-            // 클릭 시 ColorDialog → 선택한 색으로 하이라이팅 + 텍스트 필터 색상 동시 변경
+            // 💡 하이라이트 색상 선택 버튼: 어색한 기호(■) 대신 깔끔한 컬러 스와치 + "색상" 라벨로 구성
+            bool isDark = _skinManager.Theme == MaterialSkinManager.Themes.DARK;
+            _swatchBrush = new System.Drawing.SolidBrush(_highlightColor);
             var btnColor = new Button
             {
-                Size = new System.Drawing.Size(28, 28),
+                Size = new System.Drawing.Size(66, 28),
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand,
-                Anchor = AnchorStyles.Right | AnchorStyles.Top,
-                BackColor = _highlightColor,
-                Text = "■",
-                Font = new System.Drawing.Font("Malgun Gothic", 10f, System.Drawing.FontStyle.Bold),
+                BackColor = isDark ? System.Drawing.Color.FromArgb(56, 60, 68) : System.Drawing.Color.FromArgb(245, 247, 250),
+                ForeColor = isDark ? System.Drawing.Color.FromArgb(230, 235, 242) : System.Drawing.Color.FromArgb(40, 44, 52),
+                Text = "색상",
+                TextAlign = System.Drawing.ContentAlignment.MiddleRight,
+                Padding = new Padding(0, 0, 8, 0),
+                Font = new System.Drawing.Font("Malgun Gothic", 8.5f, System.Drawing.FontStyle.Bold),
             };
-            btnColor.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(180, 180, 180);
+            btnColor.FlatAppearance.BorderColor = isDark ? System.Drawing.Color.FromArgb(95, 102, 115) : System.Drawing.Color.FromArgb(185, 192, 202);
             btnColor.FlatAppearance.BorderSize = 1;
+            btnColor.Paint += (s, pe) =>
+            {
+                var swatchRect = new System.Drawing.Rectangle(8, 7, 14, 14);
+                if (_swatchBrush != null)
+                    pe.Graphics.FillRectangle(_swatchBrush, swatchRect);
+                pe.Graphics.DrawRectangle(_swatchBorderPen, swatchRect);
+            };
+            btnColor.Disposed += (s, e) => { _swatchBrush?.Dispose(); _swatchBrush = null; };
 
             // [LV-11] pnlTimeJump 우측에 상대 배치해 좁은 화면에서도 겹침 원천 차단
             btnColor.Anchor = AnchorStyles.Left | AnchorStyles.Top;
@@ -1234,7 +1248,9 @@ namespace GateHelper.LogValidator
                     if (dlg.ShowDialog() != DialogResult.OK) return;
 
                     _highlightColor = dlg.Color;
-                    btnColor.BackColor = _highlightColor;
+                    _swatchBrush?.Dispose();
+                    _swatchBrush = new System.Drawing.SolidBrush(_highlightColor);
+                    btnColor.Invalidate();
 
                     // 이미 하이라이팅된 상태라면 즉시 갱신
                     if (_currentSelectedStartLineNo > 0)

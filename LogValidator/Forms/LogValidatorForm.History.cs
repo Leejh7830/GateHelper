@@ -29,6 +29,7 @@ namespace GateHelper.LogValidator
         private Button _btnTopRecentHistory;
         private Button _btnTopOpenNewLog;
         private ContextMenuStrip _recentHistoryMenu;
+        private DateTime _recentMenuClosedUtc = DateTime.MinValue;
 
         // 제로 리소스: OwnerDraw ListBox용 정적 Font/Brush 캐시
         private static readonly Font _histItemFont = new Font("Malgun Gothic", 9.5f, FontStyle.Regular);
@@ -51,6 +52,17 @@ namespace GateHelper.LogValidator
             {
                 const int barH = 24;
                 _recentHistoryMenu = new ContextMenuStrip();
+                _recentHistoryMenu.Opening += (s, e) =>
+                {
+                    if (_btnTopRecentHistory != null && !_btnTopRecentHistory.IsDisposed)
+                        _btnTopRecentHistory.Text = "↺ 최근 기록 ▲";
+                };
+                _recentHistoryMenu.Closed += (s, e) =>
+                {
+                    _recentMenuClosedUtc = DateTime.UtcNow;
+                    if (_btnTopRecentHistory != null && !_btnTopRecentHistory.IsDisposed)
+                        _btnTopRecentHistory.Text = "↺ 최근 기록 ▼";
+                };
 
                 _btnTopRecentHistory = new Button
                 {
@@ -65,7 +77,7 @@ namespace GateHelper.LogValidator
                     Width = 104
                 };
                 _btnTopRecentHistory.FlatAppearance.BorderSize = 0;
-                _btnTopRecentHistory.Click += (s, e) => ShowRecentHistoryDropdown();
+                _btnTopRecentHistory.Click += (s, e) => ToggleRecentHistoryDropdown();
 
                 _btnTopOpenNewLog = new Button
                 {
@@ -326,6 +338,22 @@ namespace GateHelper.LogValidator
 
             if (_btnClearHistory != null && !_btnClearHistory.IsDisposed)
                 _btnClearHistory.Enabled = _latestHistoryProbes.Count > 0;
+        }
+
+        private void ToggleRecentHistoryDropdown()
+        {
+            if (_recentHistoryMenu == null || _btnTopRecentHistory == null) return;
+
+            // 이미 열려 있을 때 버튼을 다시 누르면 MouseDown에서 닫히고 직후 Click이 들어오므로 재오픈을 막아 토글 완성
+            if (_recentHistoryMenu.Visible)
+            {
+                _recentHistoryMenu.Close();
+                return;
+            }
+            if ((DateTime.UtcNow - _recentMenuClosedUtc).TotalMilliseconds < 250)
+                return;
+
+            ShowRecentHistoryDropdown();
         }
 
         private void ShowRecentHistoryDropdown()
