@@ -22,6 +22,9 @@ namespace GateHelper
         private SolidBrush _indicatorBrush = new SolidBrush(Color.FromArgb(0, 176, 255));
 
         private int _hoverIndex = -1;
+        private ToolTip _tabToolTip;
+        private string[] _tabTips;
+        private int _lastTipIndex = -1;
         private bool _disposed;
 
         public ProportionalTabSelector(TabControl baseTabControl, Control mirrorTarget)
@@ -85,6 +88,13 @@ namespace GateHelper
             return new Rectangle(x0, 0, Math.Max(1, x1 - x0), this.Height);
         }
 
+        public void SetTabTooltips(ToolTip toolTip, string[] tips)
+        {
+            _tabToolTip = toolTip;
+            _tabTips = tips;
+            _lastTipIndex = -1;
+        }
+
         private int HitTestTab(int x)
         {
             int count = _tabControl.TabCount;
@@ -104,6 +114,12 @@ namespace GateHelper
                 _hoverIndex = idx;
                 this.Invalidate();
             }
+            if (_tabToolTip != null && _tabTips != null && idx != _lastTipIndex)
+            {
+                _lastTipIndex = idx;
+                string tip = (idx >= 0 && idx < _tabTips.Length) ? _tabTips[idx] : string.Empty;
+                _tabToolTip.SetToolTip(this, tip);
+            }
         }
 
         protected override void OnMouseLeave(EventArgs e)
@@ -113,6 +129,11 @@ namespace GateHelper
             {
                 _hoverIndex = -1;
                 this.Invalidate();
+            }
+            if (_lastTipIndex != -1)
+            {
+                _lastTipIndex = -1;
+                _tabToolTip?.SetToolTip(this, string.Empty);
             }
         }
 

@@ -45,7 +45,7 @@ namespace GateHelper
             this.CBox_AutoPreloadAiTrend = new MaterialSkin.Controls.MaterialCheckbox();
             this.CBox_EnablePerfProfiling = new MaterialSkin.Controls.MaterialCheckbox();
             this.CBox_ShowRdpServerBanner = new MaterialSkin.Controls.MaterialCheckbox();
-            this.BtnRdpBannerSettings = new MaterialSkin.Controls.MaterialButton();
+            this.BtnRdpBannerSettings = new System.Windows.Forms.Button();
             this.CBox_EnableRdpSwitcherHotkey = new MaterialSkin.Controls.MaterialCheckbox();
             this.LblRdpSwitcherKey = new System.Windows.Forms.Label();
             this.CBox_EnableBringMainHotkey = new MaterialSkin.Controls.MaterialCheckbox();
@@ -211,9 +211,9 @@ namespace GateHelper
             this.BtnOpenMappingConfig.MouseState = MaterialSkin.MouseState.HOVER;
             this.BtnOpenMappingConfig.Name = "BtnOpenMappingConfig";
             this.BtnOpenMappingConfig.NoAccentTextColor = System.Drawing.Color.Empty;
-            this.BtnOpenMappingConfig.Size = new System.Drawing.Size(70, 39);
+            this.BtnOpenMappingConfig.Size = new System.Drawing.Size(86, 39);
             this.BtnOpenMappingConfig.TabIndex = 104;
-            this.BtnOpenMappingConfig.Text = "MAPPING";
+            this.BtnOpenMappingConfig.Text = "SERVER MAPPING";
             this.BtnOpenMappingConfig.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
             this.BtnOpenMappingConfig.UseAccentColor = false;
             this.BtnOpenMappingConfig.UseVisualStyleBackColor = true;
@@ -227,7 +227,7 @@ namespace GateHelper
             this.BtnGeminiApiKey.Depth = 0;
             this.BtnGeminiApiKey.HighEmphasis = true;
             this.BtnGeminiApiKey.Icon = null;
-            this.BtnGeminiApiKey.Location = new System.Drawing.Point(95, 490);
+            this.BtnGeminiApiKey.Location = new System.Drawing.Point(111, 490);
             this.BtnGeminiApiKey.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.BtnGeminiApiKey.MouseState = MaterialSkin.MouseState.HOVER;
             this.BtnGeminiApiKey.Name = "BtnGeminiApiKey";
@@ -322,23 +322,16 @@ namespace GateHelper
             // 
             // BtnRdpBannerSettings
             // 
-            this.BtnRdpBannerSettings.AutoSize = false;
-            this.BtnRdpBannerSettings.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.BtnRdpBannerSettings.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Dense;
-            this.BtnRdpBannerSettings.Depth = 0;
-            this.BtnRdpBannerSettings.HighEmphasis = true;
-            this.BtnRdpBannerSettings.Icon = null;
+            this.BtnRdpBannerSettings.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.BtnRdpBannerSettings.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.BtnRdpBannerSettings.Font = new System.Drawing.Font("맑은 고딕", 8.5F, System.Drawing.FontStyle.Bold);
             this.BtnRdpBannerSettings.Location = new System.Drawing.Point(272, 373);
             this.BtnRdpBannerSettings.Margin = new System.Windows.Forms.Padding(0);
-            this.BtnRdpBannerSettings.MouseState = MaterialSkin.MouseState.HOVER;
             this.BtnRdpBannerSettings.Name = "BtnRdpBannerSettings";
-            this.BtnRdpBannerSettings.NoAccentTextColor = System.Drawing.Color.Empty;
             this.BtnRdpBannerSettings.Size = new System.Drawing.Size(50, 22);
             this.BtnRdpBannerSettings.TabIndex = 110;
             this.BtnRdpBannerSettings.Text = "설정";
-            this.BtnRdpBannerSettings.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Outlined;
-            this.BtnRdpBannerSettings.UseAccentColor = false;
-            this.BtnRdpBannerSettings.UseVisualStyleBackColor = true;
+            this.BtnRdpBannerSettings.UseVisualStyleBackColor = false;
             this.BtnRdpBannerSettings.Click += new System.EventHandler(this.BtnRdpBannerSettings_Click);
             // 
             // CBox_EnableRdpSwitcherHotkey
@@ -457,7 +450,7 @@ namespace GateHelper
         private MaterialSkin.Controls.MaterialCheckbox CBox_AutoPreloadAiTrend;
         private MaterialSkin.Controls.MaterialCheckbox CBox_EnablePerfProfiling;
         private MaterialSkin.Controls.MaterialCheckbox CBox_ShowRdpServerBanner;
-        private MaterialSkin.Controls.MaterialButton BtnRdpBannerSettings;
+        private System.Windows.Forms.Button BtnRdpBannerSettings;
         private MaterialSkin.Controls.MaterialCheckbox CBox_EnableRdpSwitcherHotkey;
         private System.Windows.Forms.Label LblRdpSwitcherKey;
         private MaterialSkin.Controls.MaterialCheckbox CBox_EnableBringMainHotkey;

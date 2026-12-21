@@ -15,14 +15,49 @@ namespace GateHelper.Dashboard
         private readonly MaterialSkinManager _materialSkinManager;
         private bool _showOnlyAlerts = false;
         private Font _gridBoldFont;
+        private static readonly Pen DarkBorderPen = new Pen(Color.FromArgb(110, 130, 155), 2f);
+        private static readonly Pen LightBorderPen = new Pen(Color.FromArgb(120, 135, 155), 2f);
 
         public DashboardForm()
         {
             InitializeComponent();
+            this.Sizable = false; // 고정 카드/차트 레이아웃 유지 (드래그 확장 방지)
 
             _materialSkinManager = MaterialSkinManager.Instance;
             _materialSkinManager.AddFormToManage(this);
             _gridBoldFont = new Font("맑은 고딕", 9F, FontStyle.Bold);
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            SyncAllLabelBackgrounds(this);
+        }
+
+        private static void SyncAllLabelBackgrounds(Control root)
+        {
+            if (root == null || root.IsDisposed) return;
+            foreach (Control child in root.Controls)
+            {
+                if (child is Label lbl && !(lbl is MaterialLabel))
+                {
+                    if (lbl.Parent != null && lbl.BackColor != lbl.Parent.BackColor)
+                    {
+                        lbl.BackColor = lbl.Parent.BackColor;
+                    }
+                }
+                if (child.HasChildren)
+                {
+                    SyncAllLabelBackgrounds(child);
+                }
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            bool isDark = ThemeManager.IsDarkBased(ThemeManager.ActiveMode);
+            e.Graphics.DrawRectangle(isDark ? DarkBorderPen : LightBorderPen, 1, 1, this.Width - 2, this.Height - 2);
         }
 
         private void DashboardForm_Load(object sender, EventArgs e)
@@ -352,6 +387,9 @@ namespace GateHelper.Dashboard
             pnlResourceContent.BackColor = contentBg;
             pnlServerContent.BackColor = contentBg;
             pnlLogContent.BackColor = contentBg;
+
+            // MaterialSkinManager가 덮어쓴 Label 배경색(검은 띠)을 부모 컨테이너 배경색으로 일괄 동기화
+            SyncAllLabelBackgrounds(this);
 
             // 데이터그리드뷰 테마 스타일
             foreach (DataGridView dgv in new[] { dgvTopServers, dgvRecentLogs })

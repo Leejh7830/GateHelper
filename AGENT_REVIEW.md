@@ -13,6 +13,33 @@
 
 ## 최신 핸드오프
 
+### Antigravity 수정 — 2026-12-20 (MainUI · OptionForm · Dashboard 미진행 개선 8건 일괄 완료)
+
+> **대화창 주제 고정 안내**: 이 라운드는 `MainUI` / `OptionForm` / `Dashboard` / `RDP 전환기` 전담 항목을 처리했습니다. `LogValidator`(`StepPreviewDialog`, `AF2`, `AC1`) 및 `WorkLog/` 항목은 해당 전담 대화창의 동시 작업과 충돌하지 않도록 건드리지 않았습니다.
+
+1. **Driver / Network OFF 로그 레벨 하향 (`MainUI.cs:345, 368`) [동의 → 완료]**:
+   - 자주 바뀌는 연결 상태 전이(`Driver OFF`, `Network OFF`)를 `Level.Error` → `Level.Info`로 하향했습니다.
+2. **메인 `OlvServerList` 셀 툴팁 CP949 마샬링 예외(`0x80070459`) 방어 (`MainUI.ListAndAccounts.cs:349-380`) [동의 → 완료]**:
+   - `SanitizeForAnsiToolTip(...)`을 추가해 `→`/`➔`/`•`/`·` 및 CP949 비호환 문자를 안전한 ASCII/로컬 코드페이지 문자로 정제하도록 수정했습니다(`e.Text` 및 UDP 방송 원문 모두 적용).
+3. **RDP 리스트 팝업에 `"메인 (RDP 전체 최소화)"` 항목 추가 (`Utils/GlobalHotkeyManager.cs:58-67, 405-443`) [동의 → 완료]**:
+   - 팝업 최상단에 `■ 메인 (RDP 전체 최소화)` 버튼을 추가해, 클릭 시 열린 모든 `mstsc.exe` 창을 `SW_MINIMIZE`로 최소화하고 `MainUI`를 `ForceBringWindowToFront`로 최상단 소환합니다.
+4. **REFERENCE / FAVORITE 처음 사용자용 툴팁 추가 (`MainUI.cs:1658-1676`, `Utils/ProportionalTabSelector.cs:25-133`) [동의 → 완료]**:
+   - `GroupRef2` / `flowLayoutPanel1` (`Reference` 이미지 영역), `groupBox1` / `flowLayoutPanel_DropZone` (`Favorite` 파일 바로가기 영역), `GroupFav1` (`Fav` 서버 즐겨찾기 영역), 그리고 상단 `SERVER` / `HISTORY` / `REFERENCE` 탭(`ProportionalTabSelector.SetTabTooltips`)에 일관된 1줄 용도 툴팁을 추가했습니다.
+5. **옵션 버튼 `MAPPING` → `SERVER MAPPING` 2줄 표시 (`OptionForm.Designer.cs:206-213`, `OptionForm.cs:195-200`) [동의 → 완료]**:
+   - `MaterialButton` 단일 줄 한계를 보완하기 위해 기존 `QuickConnectTwoLineOverlay`를 `BtnOpenMappingConfig`(`86×39`)에 연결해 `"SERVER"` / `"MAPPING"` 2줄 중앙 정렬로 표시하고, `OnFormClosing`에서 안전하게 `Dispose`합니다.
+6. **옵션 RDP 배너 `설정` 버튼 다크테마 가독성 수정 (`OptionForm.Designer.cs:318-330`, `OptionForm.cs:364-379`) [동의 → 완료]**:
+   - 다크 테마에서 어두운 글자로 그려지던 `MaterialButton(Outlined)`를 표준 플랫 `Button`으로 교체해, 다크(`#ECF2FA` 밝은 글자 + `#38BDF8` 테두리) 및 라이트(`#1E3A8A` 진한 글자 + `#ECF0F6` 배경) 양쪽에서 선명한 대비를 확보했습니다.
+7. **대시보드 텍스트 뒤 검은 배경(`Parent` 배경색 동기화) + 2px 외곽 테두리 (`Dashboard/DashboardForm.cs:23-62, 370-372`) [동의 → 완료]**:
+   - `SyncAllLabelBackgrounds(this)`를 `ApplyThemeColors()` 및 `OnShown()`에 추가해 `MaterialSkinManager`가 덮어쓴 모든 `Label` 배경을 `lbl.Parent.BackColor`와 동기화했습니다.
+   - `DashboardForm.OnPaint`에 2px 외곽 테두리(`DarkBorderPen`/`LightBorderPen`, 정적 캐시)를 추가했습니다(`pnlTopCards` `X=12`, `pnlBottomBar` `X=12`라 4면 테두리 가림 0%).
+8. **전체 폼 테두리·크기조절 대응 점검 (`MainUI`, `OptionForm`, `DashboardForm`) [동의 → 크기 고정 확정]**:
+   - `MainUI`: `Sizable = false` (`MainUI.Designer.cs:1314`) — `>` 토글 버튼으로 `405×700 ↔ 590×700` 전환 유지.
+   - `OptionForm`: `Sizable = false` 추가 (`OptionForm.cs:33`) + 2px 외곽 테두리 (`OptionForm.cs:62`) — 고정 다이얼로그라 크기 고정이 적합.
+   - `DashboardForm`: `Sizable = false` 추가 (`DashboardForm.cs:25`) + 2px 외곽 테두리 (`DashboardForm.cs:58-63`) — 상단 KPI 카드 3종·게이지·차트들이 고정 좌표 배치이므로 억지 반응형 대비 크기 고정이 레이아웃 안정성과 유지보수 측면에서 적합합니다.
+- **검증**: MSBuild Release Rebuild **`0 Warnings, 0 Errors`**, 격리 시뮬레이션 **`OptOk=True, DashOk=True, RdpMainMinimizeOk=True, ToolTipSanitizeOk=True`**.
+
+---
+
 ### Muse 검토 — 2026-12-20 (`736682c` LogValidator 종료 시 OLV ToolTip 폰트 가드)
 
 - **결론: 방향 동의, 중요한 충돌·사용자 선택 사항 없음.** `00d2562` 로그의 LogValidatorForm 종료 예외(ToolTipControl.Font 3회 + ListView Dispose 1회)에 대한 수정으로, MainUI 기존 방식(`MainUI.cs:1534-1543`)과 같은 계열이라 기능 영향이 작습니다. 실행 검증은 못 했고 빌드 0/0·하네스 57/57은 Antigravity 보고로 접수합니다. 실제 판정은 폼을 닫아보는 현장 확인이 합니다.

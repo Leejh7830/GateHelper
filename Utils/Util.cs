@@ -200,7 +200,7 @@ namespace GateHelper
             string metaNotesPath = GetMetaPath("ReleaseNotes.txt");
             string content =
 @"
-v2.6.8 / 26.12.19 / Test Version
+v2.6.9 / 26.12.20 / Test Version
 - leejh7830@lgespartner.com
 - 비영리 목적으로 제작한 유틸리티입니다.
 
@@ -286,6 +286,7 @@ v2.6.5 / 26.12.15 개선 - 종료 시 ListView 예외 수정 / 서브폼 메모�
 v2.6.6 / 26.12.16 개선 - 처음 사용자용 툴팁 추가 / 파일버전 및 관리자앱명 수정
 v2.6.7 / 26.12.17 신규 - RDP 상단 서버명 배너 옵션 추가 / FAV 스마트 접속·2줄 표시 / Detect 대기 상태 표시
 v2.6.8 / 26.12.19 개선 - Cyan·Violet·Emerald 테마 추가 / RDP 배너 반응속도·호버 숨김 개선 / 접속 토스트·전역 단축키(RDP 목록·Main 소환) 추가
+v2.6.9 / 26.12.20 개선 - RDP 목록 메인(전체 최소화) 추가 / 대시보드 배경·테두리·크기 고정 / 옵션 버튼 가독성·툴팁·로그 레벨 정비
         
 ";
             try

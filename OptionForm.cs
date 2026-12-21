@@ -21,6 +21,7 @@ namespace GateHelper
         // UI 보조 요소
         private MaterialLabel _descriptionLabel;
         private Dictionary<Control, string> _descriptions;
+        private QuickConnectTwoLineOverlay _mappingTwoLineOverlay;
         private static readonly Pen DarkBorderPen = new Pen(Color.FromArgb(110, 130, 155), 2f);
         private static readonly Pen LightBorderPen = new Pen(Color.FromArgb(120, 135, 155), 2f);
         private static readonly Pen DarkGroupPen = new Pen(Color.FromArgb(88, 102, 120), 1f);
@@ -40,6 +41,7 @@ namespace GateHelper
 
             this.AppSettings = appSettings;
             this.IsDarkModeEnabled = isDarkMode;
+            this.Sizable = false; // MaterialForm 테두리 드래그 크기 조절 방지 (고정 다이얼로그)
 
             materialSkinManager = MaterialSkinManager.Instance;
             materialSkinManager.AddFormToManage(this);
@@ -72,6 +74,8 @@ namespace GateHelper
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             RemoveUnlockMessageFilter();
+            _mappingTwoLineOverlay?.Dispose();
+            _mappingTwoLineOverlay = null;
             materialSkinManager?.RemoveFormToManage(this);
             base.OnFormClosing(e);
         }
@@ -196,6 +200,13 @@ namespace GateHelper
                 LblRdpSwitcherKey.Text = GlobalHotkeyManager.NormalizeHotkeyText(AppSettings.RdpSwitcherHotkey, "ScrollLock");
                 LblBringMainKey.Text = GlobalHotkeyManager.NormalizeHotkeyText(AppSettings.BringMainHotkey, "Pause");
                 ApplyHotkeyKeyCapStyle();
+
+                // [SERVER MAPPING 2줄 표시] MaterialButton 단일 줄 한계 보완
+                if (_mappingTwoLineOverlay == null)
+                {
+                    _mappingTwoLineOverlay = new QuickConnectTwoLineOverlay(BtnOpenMappingConfig, bottomReservedPx: 3);
+                }
+                _mappingTwoLineOverlay.SetServerText("SERVER MAPPING");
 
                 // 기본 비활성화 대상 옵션 초기화 (세션 중 해금된 항목만 활성화 복원, 프로그램 종료 시 초기화)
                 CBox_TestMode.Enabled = _sessionUnlockedControls.Contains(CBox_TestMode.Name);
@@ -365,8 +376,21 @@ namespace GateHelper
         {
             Color bg = IsDarkModeEnabled ? Color.FromArgb(44, 52, 66) : Color.FromArgb(236, 240, 246);
             Color fg = IsDarkModeEnabled ? Color.FromArgb(56, 189, 248) : Color.FromArgb(30, 58, 138);
+            Color btnFg = IsDarkModeEnabled ? Color.FromArgb(236, 242, 250) : Color.FromArgb(30, 58, 138);
+            Color btnBorder = IsDarkModeEnabled ? Color.FromArgb(56, 189, 248) : Color.FromArgb(148, 163, 184);
             if (LblRdpSwitcherKey != null) { LblRdpSwitcherKey.BackColor = bg; LblRdpSwitcherKey.ForeColor = fg; LblRdpSwitcherKey.BringToFront(); }
             if (LblBringMainKey != null) { LblBringMainKey.BackColor = bg; LblBringMainKey.ForeColor = fg; LblBringMainKey.BringToFront(); }
+            if (BtnRdpBannerSettings != null)
+            {
+                BtnRdpBannerSettings.BackColor = bg;
+                BtnRdpBannerSettings.ForeColor = btnFg;
+                BtnRdpBannerSettings.FlatAppearance.BorderSize = 1;
+                BtnRdpBannerSettings.FlatAppearance.BorderColor = btnBorder;
+                BtnRdpBannerSettings.FlatAppearance.MouseOverBackColor = IsDarkModeEnabled
+                    ? Color.FromArgb(58, 70, 88)
+                    : Color.FromArgb(219, 228, 242);
+                BtnRdpBannerSettings.BringToFront();
+            }
         }
 
         private void BtnSetRdpSwitcherKey_Click(object sender, EventArgs e)

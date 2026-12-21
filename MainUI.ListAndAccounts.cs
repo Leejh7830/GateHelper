@@ -346,6 +346,23 @@ namespace GateHelper
             }
         }
 
+        // [CP949 마샬링 방어] ObjectListView 내부 ANSI 툴팁 구조체 마샬링 시 0x80070459 예외를 유발하는 문자 정제
+        private static string SanitizeForAnsiToolTip(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return string.Empty;
+            string cleaned = text.Replace("→", "->").Replace("➔", "->").Replace("•", "-").Replace("·", "/");
+            try
+            {
+                var cp = System.Text.Encoding.Default;
+                byte[] bytes = cp.GetBytes(cleaned);
+                return cp.GetString(bytes);
+            }
+            catch
+            {
+                return cleaned;
+            }
+        }
+
         // [UDP] 툴팁 표시, 사용자의 로컬 시간대로 변환하여 표시
         private void ObjectListView1_CellToolTipShowing(object sender, BrightIdeasSoftware.ToolTipShowingEventArgs e)
         {
@@ -353,7 +370,7 @@ namespace GateHelper
             {
                 if (ServerCredentialManager.TryGetCredential(info.ServerName, out string keyCredId, out _))
                 {
-                    e.Text = $"전용 계정 사용 중 (ID: {keyCredId})\n우클릭 → '전용 ID/PW 설정'에서 수정/해제";
+                    e.Text = SanitizeForAnsiToolTip($"전용 계정 사용 중 (ID: {keyCredId})\n우클릭 -> '전용 ID/PW 설정'에서 수정/해제");
                     return;
                 }
 
@@ -363,7 +380,7 @@ namespace GateHelper
                     return;
                 }
 
-                string msg = info.LastBroadcastMessage;
+                string msg = SanitizeForAnsiToolTip(info.LastBroadcastMessage);
 
                 try
                 {

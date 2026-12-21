@@ -24,6 +24,7 @@ namespace GateHelper
 
         private const int SW_RESTORE = 9;
         private const int SW_SHOW = 5;
+        private const int SW_MINIMIZE = 6;
         private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
         private static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);
         private const uint SWP_NOSIZE = 0x0001;
@@ -62,6 +63,16 @@ namespace GateHelper
 
         [DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+        public static void MinimizeWindows(IEnumerable<IntPtr> hwnds)
+        {
+            if (hwnds == null) return;
+            foreach (var h in hwnds)
+            {
+                if (h == IntPtr.Zero) continue;
+                try { ShowWindow(h, SW_MINIMIZE); } catch { }
+            }
+        }
 
         /// <summary>
         /// Windows 포그라운드 잠금(작업표시줄 깜빡임만 되는 현상)을 우회해
@@ -460,11 +471,13 @@ namespace GateHelper
 
             int rowHeight = 36;
             int headerHeight = 34;
+            int mainRowHeight = 36;
+            int mainRowGap = 8;
             int bottomPad = 10;
             int width = 340;
             int maxVisible = Math.Min(windows.Count, 12);
             int listHeight = maxVisible * (rowHeight + 4);
-            int totalHeight = headerHeight + listHeight + bottomPad;
+            int totalHeight = headerHeight + mainRowHeight + mainRowGap + listHeight + bottomPad;
 
             this.ClientSize = new Size(width, totalHeight);
 
@@ -486,10 +499,42 @@ namespace GateHelper
             };
             this.Controls.Add(lblHeader);
 
+            // 최상단 고정 항목: "메인 (RDP 전체 최소화)" — 클릭 시 열린 RDP 전체 최소화 후 MainUI 최상단 소환
+            var allRdpHandles = windows.Select(w => w.Hwnd).ToList();
+            var btnMain = new Button
+            {
+                Text = "■  메인 (RDP 전체 최소화)",
+                Location = new Point(10, headerHeight),
+                Size = new Size(width - 20, mainRowHeight),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(18, 44, 38),
+                ForeColor = Color.FromArgb(52, 211, 153),
+                Font = new Font("맑은 고딕", 9.5f, FontStyle.Bold),
+                TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(8, 0, 8, 0),
+                Cursor = Cursors.Hand
+            };
+            btnMain.FlatAppearance.BorderSize = 1;
+            btnMain.FlatAppearance.BorderColor = Color.FromArgb(52, 211, 153);
+            btnMain.FlatAppearance.MouseOverBackColor = Color.FromArgb(24, 62, 54);
+            btnMain.Click += (s, e) =>
+            {
+                this.Close();
+                GlobalHotkeyManager.MinimizeWindows(allRdpHandles);
+                if (owner != null && !owner.IsDisposed)
+                {
+                    if (owner.WindowState == FormWindowState.Minimized)
+                        owner.WindowState = FormWindowState.Normal;
+                    GlobalHotkeyManager.ForceBringWindowToFront(owner.Handle, keepTopMost: owner.TopMost);
+                    owner.Activate();
+                }
+            };
+            this.Controls.Add(btnMain);
+
             // 12개 초과 시에도 모든 RDP 창에 접근할 수 있도록 스크롤 컨테이너 사용
             var listHost = new Panel
             {
-                Location = new Point(4, headerHeight),
+                Location = new Point(4, headerHeight + mainRowHeight + mainRowGap),
                 Size = new Size(width - 8, listHeight),
                 BackColor = Color.FromArgb(14, 18, 26),
                 AutoScroll = windows.Count > 12

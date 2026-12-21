@@ -342,7 +342,7 @@ namespace GateHelper
             if (_lastDriverStatus != newDriverStatus)
             {
                 if (driverOn && _lastDriverStatus == "OFF") _statusBadgePulser?.Trigger(lblDriverStatus);
-                LogMessage($"[Status Change] Driver {newDriverStatus}", driverOn ? Level.Info : Level.Error);
+                LogMessage($"[Status Change] Driver {newDriverStatus}", Level.Info);
                 _lastDriverStatus = newDriverStatus;
             }
 
@@ -365,7 +365,7 @@ namespace GateHelper
             if (_lastInternetStatus != newNetStatus)
             {
                 if (netOn && _lastInternetStatus == "OFF") _statusBadgePulser?.Trigger(lblInternetStatus);
-                LogMessage($"[Status Change] Network {newNetStatus}", netOn ? Level.Info : Level.Error);
+                LogMessage($"[Status Change] Network {newNetStatus}", Level.Info);
                 _lastInternetStatus = newNetStatus;
             }
 
@@ -1655,6 +1655,24 @@ return [0, cells.length];";
                 toolTip_Question1.SetToolTip(innerQuickSearch, mappingTip);
             }
             toolTip_Question1.SetToolTip(BtnQuickConnect, mappingTip);
+
+            // [처음 사용자 UX] REFERENCE / FAVORITE 영역 및 상단 탭 툴팁
+            const string refAreaTip = "참고 이미지 보관함 (OPEN IMAGES 폴더에 이미지를 넣으면 바로 확인)";
+            toolTip_Question1.SetToolTip(GroupRef2, refAreaTip);
+            toolTip_Question1.SetToolTip(flowLayoutPanel1, refAreaTip);
+
+            const string favFileTip = "자주 쓰는 파일·폴더를 드래그 앤 드롭해 원클릭 바로가기로 등록";
+            toolTip_Question1.SetToolTip(groupBox1, favFileTip);
+            toolTip_Question1.SetToolTip(flowLayoutPanel_DropZone, favFileTip);
+
+            toolTip_Question1.SetToolTip(GroupFav1, "자주 접속하는 서버 즐겨찾기 버튼 (OPEN CONFIG에서 설정)");
+
+            _proportionalTabSelector?.SetTabTooltips(toolTip_Question1, new[]
+            {
+                "SERVER: 서버 검색·접속 및 즐겨찾기/프리셋 관리",
+                "HISTORY: 최근 접속한 서버 이력 (더블클릭 접속 · 우클릭 전용 계정/즐겨찾기)",
+                "REFERENCE: 참고 이미지·파일 바로가기(Favorite)·WorkLog·LogValidator"
+            });
         }
 
         private void SystemEvents_DisplaySettingsChanged(object sender, EventArgs e)
