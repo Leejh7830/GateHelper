@@ -1248,7 +1248,7 @@ namespace GateHelper
             this.BtnLogValidator.NoAccentTextColor = System.Drawing.Color.Empty;
             this.BtnLogValidator.Size = new System.Drawing.Size(134, 40);
             this.BtnLogValidator.TabIndex = 103;
-            this.BtnLogValidator.Text = "LogValidator";
+            this.BtnLogValidator.Text = "Log Validator";
             this.BtnLogValidator.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
             this.BtnLogValidator.UseAccentColor = false;
             this.BtnLogValidator.UseVisualStyleBackColor = true;
