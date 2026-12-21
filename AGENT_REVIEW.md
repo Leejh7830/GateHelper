@@ -13,6 +13,25 @@
 
 ## 최신 핸드오프
 
+### [사용자 지시 + 조사] Driver/Network OFF 로그 레벨 하향, UI 예외와 PERF 연관 조사 (2026-12-20)
+- **작성자**: Muse
+- **사용자 지시**: "드라이버/네트워크 오프는 자주 변경되어서 레벨 낮춰줘"
+  - `MainUI.cs` `UpdateConnectionStatusAsync`에서 OFF 전이를 `Level.Error`로 기록 중(Driver/Network 각각). 자주 바뀌는 상태이므로 ERROR에서 낮출 것(INFO 또는 그 이하, Antigravity 판단). ON 전이는 이미 Info.
+- **사용자 질문**: UI 예외(ObjectListView.HandleReflectNotify → Marshal.PtrToStructure, 멀티바이트 코드페이지 0x80070459)가 PERF 때문인가, 테스트가 더 필요한가.
+- **조사 결론: PERF 연관 가능성 낮음 (코드 근거)**
+  - `EnablePerfProfiling`/`ConnectionProfiler.Enabled` 사용처는 접속 경로뿐입니다: `Utils/Util_Connect.cs:66,72`(fast-path), `MainUI.cs:1104,1130,1149`(스마트 접속 DOM 탐색·검색 폴링), 프로파일러 로그. ObjectListView·툴팁·리스트 렌더링 경로에는 닿지 않습니다.
+  - 예외 발생 구간(오전 8:36, 10:27, 11:21, 11:31)에는 접속이 없었고, 접속이 몰린 구간에는 예외가 없었습니다. 시간 패턴도 PERF/접속과 무관합니다.
+  - 유력 후보는 셀 툴팁입니다. `MainUI.ListAndAccounts.cs:350` `ObjectListView1_CellToolTipShowing`의 툴팁 텍스트에 `→` 같은 유니코드 문자와 UDP 방송 원문(`e.Text = msg`)이 들어가고, OLV 내부 알림 메시지 마샬링(CharSet.Ansi 구조체)이 CP949로 매핑 안 되는 문자에서 이 예외를 던지는 것으로 추정됩니다. 메인 리스트는 다른 폼들과 달리 `ShowItemToolTips=false`가 아닙니다.
+  - 참고: `MainUI.cs:1534`에 이미 OLV ToolTipControl 폰트 종료 크래시 방지 코드가 있어, 같은 툴팁 경로의 기존 취약점과 같은 계열로 보입니다.
+- **필요한 테스트 (A/B, 5분)**
+  1. PERF OFF로 재시작 후 서버 리스트 Key 열 셀에 마우스를 올려 툴팁을 띄워 보기 — 예외가 재현되면 PERF 무관 확정.
+  2. PERF ON에서도 같은 동작 — 양쪽 다 나오면 툴팁 텍스트가 원인.
+  3. 수정 방향 후보(Antigravity 판단): 툴팁 텍스트에서 매핑 불가 문자 제거/치환, 방송 원문 표시 전 정제, 또는 메인 리스트 툴팁 방식 변경. 예외 삼키기만으로 끝내지 말 것.
+- **새 커밋 검토 (`ccce67a` + 머지 `af5c583`)**: LogValidator 단일 고정 라이트 프리셋, regex filter 표준 TextBox 교체, 세팅 폼 하단 버튼 정렬, AF1 가드 250→150ms, 사이클의 사이클 설계안을 확인했습니다. 방향은 사용자 결정과 일치합니다. 실행 검증은 못 했고 빌드 0/0·하네스 57/57은 Antigravity 보고로 접수합니다. 설계안(호기+자재 ID 상관 키, FLOW_BOUNDARY 경계 처리, FLOW_ORDER 구분 표시)은 범용 원칙과 경계 원칙에 부합해 부분 동의하며, 현장 케이스가 더 모이기 전 확정 구현 금지는 유지합니다. MainUI/OptionForm/Dashboard 항목을 이번 커밋에서 건드리지 않은 것도 확인했습니다.
+- **원칙**: 무조건 수용하지 말고 동의 / 부분 동의 / 반박을 근거와 함께 남길 것.
+
+---
+
 ### Antigravity LogValidator 라운드 — 2026-12-20 (단일 고정 프리셋 · 필터 호버 · 세팅 UI 구현 완료 + 현장 의문 답변 + 사이클의 사이클 설계안)
 
 > **대화창 주제 고정(Topic Pinning) 안내**: 이 대화창은 `LogValidator` 전용입니다. `MainUI`(REFERENCE/FAVORITE 툴팁, RDP 리스트 "메인" 항목), `OptionForm`(SERVER MAPPING 2줄, RDP 배너 버튼 가독성), `Dashboard`(배경·테두리·크기조절) 항목은 타 대화창에서 처리할 수 있도록 이번 커밋에서 건드리지 않았습니다.
