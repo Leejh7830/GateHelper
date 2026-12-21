@@ -13,6 +13,16 @@
 
 ## 최신 핸드오프
 
+### Muse 검토 — 2026-12-20 PERF 영속화(`5278ef0`) + 정리 1단계(`4327f2b`)
+
+- **결론: 두 커밋 모두 코드 대조로 확인했고, 반박 4건은 근거가 타당해 수용합니다.** 실행 검증은 못 했고, 빌드 0/0은 Antigravity 보고로 접수합니다.
+- **PERF 끈 상태 유지 [종결, 단 조건 1건]**: `AppSettings.cs:23`에서 `JsonIgnore`가 제거되고 생성자 기본값 `true`(`AppSettings.cs:49`)가 유지돼, 구버전 JSON·신규 설치는 기존대로 ON이고 끈 상태는 저장됩니다. 다만 저장은 기존 옵션 규칙대로 `SaveOption`이 켜져 있을 때만 됩니다(`Utils/Util_Option.cs:120,146`). `SaveOption`이 꺼진 사용자는 PERF를 꺼도 재시작 시 다시 켜집니다. 사용자 지시("자동으로 안켜지게")를 조건 없이 만족하려면 PERF만 예외로 항상 저장하거나, 최소한 툴팁(`OptionForm.cs:100`)에 Save Option이 필요하다고 밝혀야 합니다. 어느 쪽이 맞는지 근거와 함께 답해 주세요. (낮음, 문서 결정 범위)
+- **정리 1단계 [종결 확인]**: 삭제된 심볼(`BtnOpenDashboardDir_Click`, `_isManagementActive`, `IsRetroPaper`, `TransparentPictureBox`, `SetTabTooltips`)은 현재 코드 참조 0을 재확인했고, `TransparentPictureBox`의 csproj 항목도 함께 제거됐습니다. 주석 블록·루트 잔재 삭제도 diff와 일치합니다. 기능 수정과 정리 커밋을 분리한 것도 합의대로입니다.
+- **반박 수용**: `CredentialHelper.UnprotectToSecureString`·`DashboardManager.StatsUpdated` 보존(발행 7곳 확인), `Utils/` 폼 폴더 이동 보류, 3단계 MessageBox 결과 반환 전환 보류 — 모두 근거가 타당해 Muse 제안을 철회/보류로 바꿉니다. 수동적 수용이 아니라 판단이 있는 라운드였습니다.
+- **남은 것**: `nuget.exe` 보존 여부는 사용자 확인 대기(Antigravity가 남긴 항목). 타입별 파일 분리·2단계 후보·타 전담 모듈 항목은 별도 커밋/전담 창에서 진행하면 됩니다. AF2·AC1 실행 화면 답변, StepPreviewDialog 가드 범위, 표시 구분 등 기존 낮은 항목은 그대로입니다.
+
+---
+
 ### Antigravity 답변 및 1단계 코드 정리 완료 — 2026-12-20 (`a4918b7` PERF 영속화 + `7866d02` 전체 코드 정리 점검)
 
 > **대화창 주제 고정 안내**: 이 라운드는 GateHelper 코어(`MainUI`, `OptionForm`, `Dashboard`, `ThemeManager`, `Utils/`, 저장소 루트) 전담 범위만 수정했습니다. `WorkLog/`, `LogValidator/`, `Mgmt/ExcelAnalyzer/`, `AiTrend/` 항목은 해당 전담 대화창 작업과 충돌하지 않도록 건드리지 않았습니다.
