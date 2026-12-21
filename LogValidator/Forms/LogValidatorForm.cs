@@ -59,8 +59,15 @@ namespace GateHelper.LogValidator
         private int _validationGeneration = 0;
         private bool _isValidating = false;
 
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
+        private const int EM_SETCUEBANNER = 0x1501;
+
         // 💡 [UX-1 / UX-2 / UX-3 / UX-4] 필터 내비게이션, 깜빡임 원본 보관, 시나리오 폴더 추적
-        private MaterialButton _btnFilterPrev;
+        private TextBox _txtFilterInput;
+        private Panel _pnlFilterBox;
+        private Button _btnFilterPrev;
+        private Button _btnFilterNextFlat;
         private Label _lblFilterCount;
         private bool _suppressFilterTextChanged = false;
         private ObjectListView _flashGrid;
@@ -109,13 +116,13 @@ namespace GateHelper.LogValidator
             InitializeFileListPanel();    // 💡 파일 목록 패널 (tabPage1 상단에 코드로 생성)
 
             InitializeScenarioTreeViewInterlock();
-            InitializeRuntimeFilter();
 
             btnReset.Click += btnReset_Click;
 
             InitializeSideToggle();
             InitializeHighlightColorButton(); // 💡 하이라이팅 색상 팔레트 버튼
-            ApplyPhase3UiPolish();            // 💡 [LV-11 / LV-13] 필터 툴바 이동·BMP 버튼 텍스트·빈 목록 안내
+            ApplyPhase3UiPolish();            // 💡 [LV-11 / LV-13] 필터 툴바 이동·호버 버그 수정·BMP 버튼 텍스트
+            InitializeRuntimeFilter();        // 💡 _txtFilterInput 생성 직후 디바운스 필터 이벤트 연결
             InitializeRecentHistoryUi();      // 💡 최근 분석 기록 리스트 + 새 로그 불러오기 UI
 
             ScenarioEventBroker.OnScenarioSaved += OnRuntimeScenarioRefresh;
@@ -133,76 +140,105 @@ namespace GateHelper.LogValidator
         /// </summary>
         private void ApplyPhase3UiPolish()
         {
-            // 1) txtLogFilter / btnFilterNext를 MaterialForm 타이틀바(Y=10)에서 본문 상단 툴바로 이동
+            // 1) [단일 고정 프리셋 + 호버 검은색 버그 수정]
+            // MaterialTextBox2는 호버 시 검은색으로 변해 글자가 안 보이는 문제가 있어
+            // 고정 라이트 팔레트 기반 표준 TextBox + 1px 테두리 패널로 교체
             this.Controls.Remove(txtLogFilter);
             this.Controls.Remove(btnFilterNext);
+            txtLogFilter.Visible = false;
+            btnFilterNext.Visible = false;
 
             var pnlFilterBar = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 52,
-                Padding = new Padding(4, 2, 4, 2),
-                BackColor = System.Drawing.Color.Transparent
+                Height = 46,
+                Padding = new Padding(4, 4, 4, 4),
+                BackColor = System.Drawing.Color.FromArgb(245, 247, 250)
             };
 
-            txtLogFilter.Hint = "Regex Filter (Enter / Shift+Enter)";
-            txtLogFilter.Location = new System.Drawing.Point(4, 2);
-            txtLogFilter.Size = new System.Drawing.Size(260, 48);
-            txtLogFilter.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            _pnlFilterBox = new Panel
+            {
+                Location = new System.Drawing.Point(4, 5),
+                Size = new System.Drawing.Size(260, 36),
+                BackColor = System.Drawing.Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                Padding = new Padding(8, 7, 8, 5),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+            };
+
+            _txtFilterInput = new TextBox
+            {
+                BorderStyle = BorderStyle.None,
+                Dock = DockStyle.Fill,
+                BackColor = System.Drawing.Color.White,
+                ForeColor = System.Drawing.Color.FromArgb(30, 34, 42),
+                Font = new System.Drawing.Font("Malgun Gothic", 10f, System.Drawing.FontStyle.Regular)
+            };
+            _txtFilterInput.HandleCreated += (s, e) =>
+            {
+                SendMessage(_txtFilterInput.Handle, EM_SETCUEBANNER, (IntPtr)1, "Regex Filter (Enter / Shift+Enter)");
+            };
+            _pnlFilterBox.Controls.Add(_txtFilterInput);
 
             _lblFilterCount = new Label
             {
                 Text = "",
-                Size = new System.Drawing.Size(58, 40),
+                Size = new System.Drawing.Size(58, 36),
                 TextAlign = System.Drawing.ContentAlignment.MiddleCenter,
                 Font = new System.Drawing.Font("Malgun Gothic", 8.5f, System.Drawing.FontStyle.Bold),
                 ForeColor = System.Drawing.Color.DimGray,
+                BackColor = System.Drawing.Color.Transparent,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right
             };
 
-            _btnFilterPrev = new MaterialButton
+            _btnFilterPrev = new Button
             {
                 Text = "◀",
-                AutoSize = false,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Density = MaterialButton.MaterialButtonDensity.Default,
-                Depth = 0,
-                HighEmphasis = true,
-                Type = MaterialButton.MaterialButtonType.Contained,
-                UseAccentColor = true,
-                UseVisualStyleBackColor = true,
-                Size = new System.Drawing.Size(44, 40),
+                Size = new System.Drawing.Size(44, 36),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = System.Drawing.Color.FromArgb(55, 90, 160),
+                ForeColor = System.Drawing.Color.White,
+                Font = new System.Drawing.Font("Malgun Gothic", 10f, System.Drawing.FontStyle.Bold),
                 Cursor = Cursors.Hand,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right
             };
+            _btnFilterPrev.FlatAppearance.BorderSize = 0;
             _btnFilterPrev.Click += (s, e) => NavigateFilterMatch(-1);
 
-            btnFilterNext.Location = new System.Drawing.Point(270, 6);
-            btnFilterNext.Size = new System.Drawing.Size(44, 40);
-            btnFilterNext.Cursor = Cursors.Hand;
-            btnFilterNext.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            _btnFilterNextFlat = new Button
+            {
+                Text = "▶",
+                Size = new System.Drawing.Size(44, 36),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = System.Drawing.Color.FromArgb(55, 90, 160),
+                ForeColor = System.Drawing.Color.White,
+                Font = new System.Drawing.Font("Malgun Gothic", 10f, System.Drawing.FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            _btnFilterNextFlat.FlatAppearance.BorderSize = 0;
+            _btnFilterNextFlat.Click += (s, e) => NavigateFilterMatch(1);
 
             Action layoutFilterBar = () =>
             {
                 int rightEdge = pnlFilterBar.ClientSize.Width - 6;
-                btnFilterNext.Location = new System.Drawing.Point(rightEdge - btnFilterNext.Width, 6);
-                _btnFilterPrev.Location = new System.Drawing.Point(btnFilterNext.Left - _btnFilterPrev.Width - 4, 6);
-                _lblFilterCount.Location = new System.Drawing.Point(_btnFilterPrev.Left - _lblFilterCount.Width - 4, 6);
-                txtLogFilter.Width = Math.Max(120, _lblFilterCount.Left - txtLogFilter.Left - 6);
+                _btnFilterNextFlat.Location = new System.Drawing.Point(rightEdge - _btnFilterNextFlat.Width, 5);
+                _btnFilterPrev.Location = new System.Drawing.Point(_btnFilterNextFlat.Left - _btnFilterPrev.Width - 4, 5);
+                _lblFilterCount.Location = new System.Drawing.Point(_btnFilterPrev.Left - _lblFilterCount.Width - 4, 5);
+                _pnlFilterBox.Width = Math.Max(120, _lblFilterCount.Left - _pnlFilterBox.Left - 6);
             };
             pnlFilterBar.SizeChanged += (s, e) => layoutFilterBar();
 
-            pnlFilterBar.Controls.Add(txtLogFilter);
+            pnlFilterBar.Controls.Add(_pnlFilterBox);
             pnlFilterBar.Controls.Add(_lblFilterCount);
             pnlFilterBar.Controls.Add(_btnFilterPrev);
-            pnlFilterBar.Controls.Add(btnFilterNext);
+            pnlFilterBar.Controls.Add(_btnFilterNextFlat);
             splitContainer1.Panel1.Controls.Add(pnlFilterBar);
             pnlFilterBar.BringToFront();
             tabControl1.BringToFront();
             layoutFilterBar();
 
-            // [UX-1 / W1] MaterialTextBox2.KeyDown이 내부 TextBox 키 이벤트를 전달하므로 외부 단일 바인딩으로 이중 발화 방지
-            txtLogFilter.KeyDown += (s, ke) =>
+            _txtFilterInput.KeyDown += (s, ke) =>
             {
                 if (ke.KeyCode == Keys.Enter)
                 {
@@ -326,7 +362,7 @@ namespace GateHelper.LogValidator
 
                 // [V1 / W3] 필터 적용 중(디바운스 대기 중 포함)이면 activeGrid.IndexOf로 가시 인덱스를 확인하고, 가려졌으면 필터 해제 후 점프
                 int idx = activeGrid.IndexOf(closest);
-                if (idx < 0 && (!string.IsNullOrWhiteSpace(txtLogFilter.Text) || activeGrid.ModelFilter != null))
+                if (idx < 0 && (!string.IsNullOrWhiteSpace(GetFilterText()) || activeGrid.ModelFilter != null))
                 {
                     ClearFilterSilently();
                     idx = activeGrid.IndexOf(closest);
@@ -834,15 +870,19 @@ namespace GateHelper.LogValidator
             return _validatorRawLogList;
         }
 
+        private string GetFilterText()
+        {
+            return _txtFilterInput != null ? _txtFilterInput.Text : (txtLogFilter?.Text ?? string.Empty);
+        }
+
         private void InitializeResultSummaryBar()
         {
-            bool isDark = _skinManager.Theme == MaterialSkinManager.Themes.DARK;
             var pnlSummary = new Panel
             {
                 Dock = DockStyle.Top,
                 Height = 30,
                 Padding = new Padding(6, 3, 6, 3),
-                BackColor = isDark ? System.Drawing.Color.FromArgb(46, 50, 56) : System.Drawing.Color.FromArgb(245, 247, 250)
+                BackColor = System.Drawing.Color.FromArgb(245, 247, 250)
             };
 
             _lblResultKpi = new Label
@@ -851,7 +891,7 @@ namespace GateHelper.LogValidator
                 Dock = DockStyle.Fill,
                 TextAlign = System.Drawing.ContentAlignment.MiddleLeft,
                 Font = new System.Drawing.Font("Malgun Gothic", 9f, System.Drawing.FontStyle.Bold),
-                ForeColor = isDark ? System.Drawing.Color.Silver : System.Drawing.Color.DimGray
+                ForeColor = System.Drawing.Color.DimGray
             };
 
             _btnResultViewMode = new Button
@@ -1042,7 +1082,7 @@ namespace GateHelper.LogValidator
 
             // [UX-2 / W3] 필터가 켜져 있거나 디바운스 대기 중 ModelFilter가 살아 있으면 동기적으로 해제
             var currentGrid = GetActiveGrid();
-            if (!string.IsNullOrWhiteSpace(txtLogFilter.Text) || (currentGrid != null && currentGrid.ModelFilter != null))
+            if (!string.IsNullOrWhiteSpace(GetFilterText()) || (currentGrid != null && currentGrid.ModelFilter != null))
             {
                 ClearFilterSilently();
                 ShowToast("필터가 해제되고 해당 사이클로 이동했습니다.", 2000);
@@ -1200,22 +1240,21 @@ namespace GateHelper.LogValidator
 
         private void InitializeHighlightColorButton()
         {
-            // 💡 하이라이트 색상 선택 버튼: 어색한 기호(■) 대신 깔끔한 컬러 스와치 + "색상" 라벨로 구성
-            bool isDark = _skinManager.Theme == MaterialSkinManager.Themes.DARK;
+            // 💡 [단일 고정 프리셋] 하이라이트 색상 선택 버튼: 깔끔한 컬러 스와치 + "색상" 라벨
             _swatchBrush = new System.Drawing.SolidBrush(_highlightColor);
             var btnColor = new Button
             {
                 Size = new System.Drawing.Size(66, 28),
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand,
-                BackColor = isDark ? System.Drawing.Color.FromArgb(56, 60, 68) : System.Drawing.Color.FromArgb(245, 247, 250),
-                ForeColor = isDark ? System.Drawing.Color.FromArgb(230, 235, 242) : System.Drawing.Color.FromArgb(40, 44, 52),
+                BackColor = System.Drawing.Color.FromArgb(245, 247, 250),
+                ForeColor = System.Drawing.Color.FromArgb(40, 44, 52),
                 Text = "색상",
                 TextAlign = System.Drawing.ContentAlignment.MiddleRight,
                 Padding = new Padding(0, 0, 8, 0),
                 Font = new System.Drawing.Font("Malgun Gothic", 8.5f, System.Drawing.FontStyle.Bold),
             };
-            btnColor.FlatAppearance.BorderColor = isDark ? System.Drawing.Color.FromArgb(95, 102, 115) : System.Drawing.Color.FromArgb(185, 192, 202);
+            btnColor.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(185, 192, 202);
             btnColor.FlatAppearance.BorderSize = 1;
             btnColor.Paint += (s, pe) =>
             {
@@ -1281,22 +1320,21 @@ namespace GateHelper.LogValidator
         {
             const int TOGGLE_HEIGHT = 24;
 
-            // 토글 헤더 버튼 ([LV-11] 다크/라이트 테마 대응)
-            bool isDarkTheme = _skinManager.Theme == MaterialSkinManager.Themes.DARK;
+            // 토글 헤더 버튼 ([단일 고정 프리셋])
             var btnToggle = new Button
             {
                 Text = "▶  로드된 파일  (0개)",
                 Font = new System.Drawing.Font("Malgun Gothic", 8.5f),
                 Height = TOGGLE_HEIGHT,
                 FlatStyle = FlatStyle.Flat,
-                BackColor = isDarkTheme ? System.Drawing.Color.FromArgb(52, 56, 62) : System.Drawing.Color.FromArgb(245, 245, 245),
-                ForeColor = isDarkTheme ? System.Drawing.Color.FromArgb(220, 225, 232) : System.Drawing.Color.FromArgb(80, 80, 80),
+                BackColor = System.Drawing.Color.FromArgb(245, 245, 245),
+                ForeColor = System.Drawing.Color.FromArgb(60, 64, 72),
                 TextAlign = System.Drawing.ContentAlignment.MiddleLeft,
                 Padding = new Padding(6, 0, 0, 0),
                 Cursor = Cursors.Hand,
                 Dock = DockStyle.Top
             };
-            btnToggle.FlatAppearance.BorderColor = isDarkTheme ? System.Drawing.Color.FromArgb(75, 80, 88) : System.Drawing.Color.FromArgb(210, 210, 210);
+            btnToggle.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(210, 210, 210);
             btnToggle.FlatAppearance.BorderSize = 1;
             btnToggle.Name = "btnFileListToggle";
 
@@ -1307,7 +1345,7 @@ namespace GateHelper.LogValidator
                 FlowDirection = FlowDirection.LeftToRight,
                 WrapContents = true,
                 Padding = new Padding(4),
-                BackColor = isDarkTheme ? System.Drawing.Color.FromArgb(42, 46, 52) : System.Drawing.Color.FromArgb(250, 250, 250),
+                BackColor = System.Drawing.Color.FromArgb(250, 250, 250),
                 Visible = false,
                 Dock = DockStyle.Top
             };
@@ -1381,7 +1419,7 @@ namespace GateHelper.LogValidator
                     menu.Close();
                     return;
                 }
-                if ((DateTime.UtcNow - _unitFilterMenuClosedUtc).TotalMilliseconds < 250)
+                if ((DateTime.UtcNow - _unitFilterMenuClosedUtc).TotalMilliseconds < 150)
                     return;
 
                 menu.Show(_btnUnitFilter, 0, _btnUnitFilter.Height);
@@ -1413,7 +1451,6 @@ namespace GateHelper.LogValidator
             if (_fileTagFont == null)
                 _fileTagFont = new System.Drawing.Font("Malgun Gothic", 8.5f);
 
-            bool isDarkTheme = _skinManager.Theme == MaterialSkinManager.Themes.DARK;
             foreach (string path in _loadedFilePaths)
             {
                 bool isFolder = System.IO.Directory.Exists(path);
@@ -1426,8 +1463,8 @@ namespace GateHelper.LogValidator
                     Text = displayName,
                     AutoSize = true,
                     Font = _fileTagFont,
-                    ForeColor = isDarkTheme ? System.Drawing.Color.FromArgb(190, 220, 255) : System.Drawing.Color.FromArgb(40, 80, 140),
-                    BackColor = isDarkTheme ? System.Drawing.Color.FromArgb(55, 70, 95) : System.Drawing.Color.FromArgb(230, 240, 255),
+                    ForeColor = System.Drawing.Color.FromArgb(40, 80, 140),
+                    BackColor = System.Drawing.Color.FromArgb(230, 240, 255),
                     Padding = new Padding(6, 3, 6, 3),
                     Margin = new Padding(3, 3, 3, 3),
                     Cursor = Cursors.Default,
@@ -2047,7 +2084,7 @@ namespace GateHelper.LogValidator
 
         private void InitializeRuntimeFilter()
         {
-            if (txtLogFilter == null) return;
+            if (_txtFilterInput == null) return;
 
             // 💡 [LV-8] 200ms 디바운스 타이머로 타이핑 중 대용량 그리드 연속 재빌드 방지
             _filterDebounceTimer = new System.Windows.Forms.Timer { Interval = 200 };
@@ -2058,7 +2095,7 @@ namespace GateHelper.LogValidator
                 ApplyFilterToActiveGrid();
             };
 
-            txtLogFilter.TextChanged += (s, e) =>
+            _txtFilterInput.TextChanged += (s, e) =>
             {
                 if (_suppressFilterTextChanged) return;
                 _filterMatchIndex = -1; // 키워드 바뀌면 순회 초기화
@@ -2094,10 +2131,10 @@ namespace GateHelper.LogValidator
             _filterDebounceTimer?.Stop();
             _filterMatchIndex = -1;
 
-            if (txtLogFilter != null && !string.IsNullOrEmpty(txtLogFilter.Text))
+            if (_txtFilterInput != null && !string.IsNullOrEmpty(_txtFilterInput.Text))
             {
                 _suppressFilterTextChanged = true;
-                try { txtLogFilter.Text = string.Empty; }
+                try { _txtFilterInput.Text = string.Empty; }
                 finally { _suppressFilterTextChanged = false; }
             }
 
@@ -2114,7 +2151,7 @@ namespace GateHelper.LogValidator
 
         private void NavigateFilterMatch(int direction)
         {
-            string keyword = txtLogFilter.Text;
+            string keyword = GetFilterText();
             if (string.IsNullOrWhiteSpace(keyword)) return;
 
             var activeGrid = GetActiveGrid();
@@ -2179,7 +2216,7 @@ namespace GateHelper.LogValidator
 
         private void ApplyFilterToActiveGrid()
         {
-            string keyword = txtLogFilter.Text;
+            string keyword = GetFilterText();
             ObjectListView activeGrid = GetActiveGrid();
 
             if (string.IsNullOrWhiteSpace(keyword))

@@ -37,16 +37,13 @@ namespace GateHelper.LogValidator
         private static readonly SolidBrush _histMissingBrush = new SolidBrush(Color.Crimson);
         private static readonly SolidBrush _histPartialBrush = new SolidBrush(Color.DarkOrange);
         private static readonly SolidBrush _histModifiedBrush = new SolidBrush(Color.SteelBlue);
-        private static readonly SolidBrush _histNormalDarkBrush = new SolidBrush(Color.FromArgb(230, 235, 242));
         private static readonly SolidBrush _histNormalLightBrush = new SolidBrush(Color.FromArgb(35, 38, 44));
         private static readonly SolidBrush _histSelBackBrush = new SolidBrush(Color.FromArgb(55, 95, 165));
-        private static readonly SolidBrush _histDarkBackBrush = new SolidBrush(Color.FromArgb(42, 46, 52));
         private static readonly SolidBrush _histLightBackBrush = new SolidBrush(Color.White);
 
         private void InitializeRecentHistoryUi()
         {
-            bool isDark = _skinManager.Theme == MaterialSkinManager.Themes.DARK;
-
+            // [단일 고정 프리셋] 메인 테마와 무관하게 가독성이 보장되는 고정 라이트 팔레트 사용
             // 1) 상단 파일 바에 [+ 새 로그], [↺ 최근 기록 ▼] 버튼 추가
             if (_fileListPanel != null)
             {
@@ -70,8 +67,8 @@ namespace GateHelper.LogValidator
                     Font = new Font("Malgun Gothic", 8.5f),
                     Height = barH,
                     FlatStyle = FlatStyle.Flat,
-                    BackColor = isDark ? Color.FromArgb(62, 68, 78) : Color.FromArgb(228, 233, 240),
-                    ForeColor = isDark ? Color.White : Color.FromArgb(35, 38, 44),
+                    BackColor = Color.FromArgb(228, 233, 240),
+                    ForeColor = Color.FromArgb(35, 38, 44),
                     Cursor = Cursors.Hand,
                     Dock = DockStyle.Right,
                     Width = 104
@@ -101,7 +98,7 @@ namespace GateHelper.LogValidator
             // 2) 빈 상태(로그 미로드) 중앙 최근 기록 + 하단 [+ 새 로그 불러오기] 오버레이 패널
             _emptyHistoryOverlay = new Panel
             {
-                BackColor = isDark ? Color.FromArgb(36, 40, 46) : Color.FromArgb(248, 250, 253),
+                BackColor = Color.FromArgb(248, 250, 253),
                 BorderStyle = BorderStyle.FixedSingle,
                 Size = new Size(460, 350),
                 AllowDrop = true
@@ -115,7 +112,7 @@ namespace GateHelper.LogValidator
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleLeft,
                 Font = new Font("Malgun Gothic", 10f, FontStyle.Bold),
-                ForeColor = isDark ? Color.FromArgb(230, 235, 242) : Color.FromArgb(35, 40, 50)
+                ForeColor = Color.FromArgb(35, 40, 50)
             };
             _btnClearHistory = new Button
             {
@@ -123,8 +120,8 @@ namespace GateHelper.LogValidator
                 Dock = DockStyle.Right,
                 Width = 96,
                 FlatStyle = FlatStyle.Flat,
-                BackColor = isDark ? Color.FromArgb(72, 52, 56) : Color.FromArgb(245, 230, 232),
-                ForeColor = isDark ? Color.FromArgb(255, 180, 185) : Color.Crimson,
+                BackColor = Color.FromArgb(245, 230, 232),
+                ForeColor = Color.Crimson,
                 Font = new Font("Malgun Gothic", 8f, FontStyle.Bold),
                 Cursor = Cursors.Hand
             };
@@ -141,7 +138,7 @@ namespace GateHelper.LogValidator
                 Padding = new Padding(12, 0, 12, 0),
                 TextAlign = ContentAlignment.MiddleLeft,
                 Font = new Font("Malgun Gothic", 8.5f),
-                ForeColor = isDark ? Color.Silver : Color.DimGray
+                ForeColor = Color.DimGray
             };
 
             var pnlBottom = new Panel { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(12, 8, 12, 8) };
@@ -166,7 +163,7 @@ namespace GateHelper.LogValidator
                 DrawMode = DrawMode.OwnerDrawFixed,
                 ItemHeight = 30,
                 IntegralHeight = false,
-                BackColor = isDark ? Color.FromArgb(42, 46, 52) : Color.White,
+                BackColor = Color.White,
                 AllowDrop = true
             };
             AttachOverlayDropHandlers(_lstRecentHistory);
@@ -232,12 +229,9 @@ namespace GateHelper.LogValidator
         {
             if (e.Index < 0 || e.Index >= _lstRecentHistory.Items.Count) return;
 
-            bool isDark = _skinManager.Theme == MaterialSkinManager.Themes.DARK;
             bool isSelected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
 
-            var backBrush = isSelected
-                ? _histSelBackBrush
-                : (isDark ? _histDarkBackBrush : _histLightBackBrush);
+            var backBrush = isSelected ? _histSelBackBrush : _histLightBackBrush;
             e.Graphics.FillRectangle(backBrush, e.Bounds);
 
             if (_lstRecentHistory.Items[e.Index] is HistoryProbeResult probe)
@@ -266,7 +260,7 @@ namespace GateHelper.LogValidator
                             textBrush = _histModifiedBrush;
                             break;
                         default:
-                            textBrush = isDark ? _histNormalDarkBrush : _histNormalLightBrush;
+                            textBrush = _histNormalLightBrush;
                             break;
                     }
                 }
@@ -366,7 +360,7 @@ namespace GateHelper.LogValidator
                 _recentHistoryMenu.Close();
                 return;
             }
-            if ((DateTime.UtcNow - _recentMenuClosedUtc).TotalMilliseconds < 250)
+            if ((DateTime.UtcNow - _recentMenuClosedUtc).TotalMilliseconds < 150)
                 return;
 
             ShowRecentHistoryDropdown();

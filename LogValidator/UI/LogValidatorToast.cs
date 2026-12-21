@@ -139,19 +139,23 @@ namespace GateHelper.LogValidator.UI
     }
 
     /// <summary>
-    /// OptionForm과 동일한 정적 Pen(제로 리소스)으로 폼 외곽 2px 테두리를 그려 메인 폼과 시각적으로 구분합니다.
+    /// [단일 고정 프리셋] 메인 테마(다크/라이트)와 무관하게 LogValidator 전용 고정 라이트 캔버스와
+    /// OptionForm과 동일한 정적 Pen(제로 리소스) 2px 외곽 테두리를 그려 시각적 일관성과 가독성을 보장합니다.
     /// </summary>
     public static class LogValidatorFormBorder
     {
-        private static readonly Pen DarkBorderPen = new Pen(Color.FromArgb(110, 130, 155), 2f);
-        private static readonly Pen LightBorderPen = new Pen(Color.FromArgb(120, 135, 155), 2f);
+        private static readonly SolidBrush FixedBackdropBrush = new SolidBrush(Color.FromArgb(245, 247, 250));
+        private static readonly Pen FixedBorderPen = new Pen(Color.FromArgb(120, 135, 155), 2f);
 
         public static void Draw(Form form, Graphics graphics, MaterialSkin.MaterialSkinManager skinManager)
         {
             if (form == null || graphics == null) return;
-            bool isDark = skinManager != null && skinManager.Theme == MaterialSkin.MaterialSkinManager.Themes.DARK;
-            var pen = isDark ? DarkBorderPen : LightBorderPen;
-            graphics.DrawRectangle(pen, 1, 1, form.Width - 2, form.Height - 2);
+            // MaterialForm 타이틀바(0..64px) 아래 영역을 고정 라이트 캔버스로 통일 (메인 다크테마 침투 차단)
+            if (form.Height > 64)
+            {
+                graphics.FillRectangle(FixedBackdropBrush, 0, 64, form.Width, form.Height - 64);
+            }
+            graphics.DrawRectangle(FixedBorderPen, 1, 1, form.Width - 2, form.Height - 2);
         }
     }
 }

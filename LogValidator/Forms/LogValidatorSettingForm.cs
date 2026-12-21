@@ -54,11 +54,11 @@ namespace GateHelper.LogValidator
             const int boxY = 98;
             const int boxH = 140;
 
-            bool isDark = _skinManager.Theme == MaterialSkinManager.Themes.DARK;
-            var headerFore = isDark ? Color.FromArgb(230, 235, 240) : Color.FromArgb(35, 35, 35);
-            var previewFore = isDark ? Color.FromArgb(170, 178, 188) : Color.DimGray;
-            var inputBack = isDark ? Color.FromArgb(44, 48, 54) : Color.White;
-            var inputFore = isDark ? Color.FromArgb(230, 235, 240) : Color.FromArgb(30, 30, 30);
+            // [단일 고정 프리셋] 메인 테마와 무관하게 가독성이 보장되는 고정 라이트 팔레트 사용
+            var headerFore = Color.FromArgb(35, 40, 50);
+            var previewFore = Color.DimGray;
+            var inputBack = Color.White;
+            var inputFore = Color.FromArgb(30, 34, 42);
 
             var lblFactory = CreateColumnLabel("Factory Prefix (공장)", startX, labelY, boxW, headerFore);
             var lblZone = CreateColumnLabel("Line Zone (구역)", startX + (boxW + gap), labelY, boxW, headerFore);
@@ -75,6 +75,7 @@ namespace GateHelper.LogValidator
                 Size = new Size(fullW, 38),
                 Font = new Font("Malgun Gothic", 8.5f),
                 ForeColor = previewFore,
+                BackColor = Color.Transparent,
                 AutoEllipsis = true
             };
             this.Controls.Add(_lblPreview);
@@ -105,28 +106,59 @@ namespace GateHelper.LogValidator
                 lblPortRoles, _txtPortRoles
             });
 
+            // [하단 버튼 UI 정리] 프리셋 채우기(좌) · Save/Cancel(우) 높이·정렬·폭 완전 통일
+            int bottomBtnY = 552;
+            const int bottomBtnH = 36;
+
             var btnFillPreset = new Button
             {
                 Text = "STO 프리셋 채우기",
-                Location = new Point(startX, 554),
-                Size = new Size(138, 36),
+                Location = new Point(startX, bottomBtnY),
+                Size = new Size(152, bottomBtnH),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(46, 125, 90),
                 ForeColor = Color.White,
                 Cursor = Cursors.Hand,
-                Font = new Font("Malgun Gothic", 8.5f, FontStyle.Bold)
+                Font = new Font("Malgun Gothic", 9f, FontStyle.Bold)
             };
             btnFillPreset.FlatAppearance.BorderSize = 0;
             btnFillPreset.Click += (s, e) => FillPresetRulesIntoInputs("STO");
             this.Controls.Add(btnFillPreset);
 
-            btnSave.Location = new Point(332, 554);
-            btnSave.Size = new Size(78, 36);
-            btnSave.Text = "✓ Save";
+            // 디자이너 MaterialButton 숨기고 고정 프리셋 플랫 버튼으로 통일(AutoSize 겹침·다크테마 깨짐 원천 차단)
+            btnSave.Visible = false;
+            btnCancel.Visible = false;
 
-            btnCancel.Location = new Point(418, 554);
-            btnCancel.Size = new Size(82, 36);
-            btnCancel.Text = "✕ Cancel";
+            var btnSaveFlat = new Button
+            {
+                Text = "✓ Save",
+                Location = new Point(startX + fullW - 180, bottomBtnY),
+                Size = new Size(86, bottomBtnH),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(55, 90, 160),
+                ForeColor = Color.White,
+                Cursor = Cursors.Hand,
+                Font = new Font("Malgun Gothic", 9f, FontStyle.Bold)
+            };
+            btnSaveFlat.FlatAppearance.BorderSize = 0;
+            btnSaveFlat.Click += btnSave_Click;
+
+            var btnCancelFlat = new Button
+            {
+                Text = "✕ Cancel",
+                Location = new Point(startX + fullW - 86, bottomBtnY),
+                Size = new Size(86, bottomBtnH),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(110, 118, 130),
+                ForeColor = Color.White,
+                Cursor = Cursors.Hand,
+                Font = new Font("Malgun Gothic", 9f, FontStyle.Bold)
+            };
+            btnCancelFlat.FlatAppearance.BorderSize = 0;
+            btnCancelFlat.Click += btnCancel_Click;
+
+            this.Controls.Add(btnSaveFlat);
+            this.Controls.Add(btnCancelFlat);
 
             txtFactoryPrefixes.TextChanged += (s, e) => UpdatePreview();
             txtLineZones.TextChanged += (s, e) => UpdatePreview();

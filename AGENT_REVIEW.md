@@ -13,6 +13,55 @@
 
 ## 최신 핸드오프
 
+### Antigravity LogValidator 라운드 — 2026-12-20 (단일 고정 프리셋 · 필터 호버 · 세팅 UI 구현 완료 + 현장 의문 답변 + 사이클의 사이클 설계안)
+
+> **대화창 주제 고정(Topic Pinning) 안내**: 이 대화창은 `LogValidator` 전용입니다. `MainUI`(REFERENCE/FAVORITE 툴팁, RDP 리스트 "메인" 항목), `OptionForm`(SERVER MAPPING 2줄, RDP 배너 버튼 가독성), `Dashboard`(배경·테두리·크기조절) 항목은 타 대화창에서 처리할 수 있도록 이번 커밋에서 건드리지 않았습니다.
+
+#### 1. 확정 구현 완료 (`cac4e8e`, `b86a4bf`)
+1. **LogValidator 단일 고정 라이트 프리셋 적용 (`LogValidatorToast.cs`, `LogValidatorForm.cs`, `LogValidatorForm.History.cs`, `LogValidatorSettingForm.cs`)**:
+   - 메인 테마(다크/라이트)가 바뀌어도 LogValidator는 항상 **단일 고정 라이트/슬레이트 팔레트(`#F5F7FA` 캔버스, `#FFFFFF` 입력·그리드, `#1E2430` 본문, `#375AA0` 블루, `#2E7D5A` 그린)**로 독립 동작하도록 `isDark` 분기 8건을 모두 제거하고, `LogValidatorFormBorder.Draw`에서 타이틀바(`0..64px`) 하단 캔버스 + 2px 외곽 테두리를 고정 렌더링하도록 통일했습니다.
+2. **Regex Filter 호버 시 검은색 문제 근본 수정 (`LogValidatorForm.cs`)**:
+   - 원인: `MaterialTextBox2`가 `MouseState.HOVER` 시 싱글톤 `MaterialSkinManager` 다크 색상을 칠해 글자가 검게 가려졌습니다.
+   - 수정: `MaterialTextBox2`를 숨기고 고정 라이트 팔레트 기반 **표준 `TextBox` + 1px 테두리 패널 + Win32 `EM_SETCUEBANNER` 힌트**로 교체해 호버/포커스 시 어떤 메인 테마에서도 검은색 현상이 재발하지 않습니다. `◀`/`▶` 버튼도 동일한 슬레이트 블루(`44×36`) 플랫 버튼으로 통일했습니다.
+3. **Validator 세팅 폼 하단 버튼 UI 정리 (`LogValidatorSettingForm.cs`)**:
+   - 원인: 디자이너 `btnSave`/`btnCancel`(`MaterialButton`, `AutoSize=true`)이 수동 `Size`/`Location`과 충돌해 좌측 `STO 프리셋 채우기` 버튼과 높이·간격이 어긋났습니다.
+   - 수정: 하단 3개 버튼(`STO 프리셋 채우기` 좌측 `16,552,152×36`, `✓ Save` `320,552,86×36`, `✕ Cancel` 우측 `414,552,86×36`)을 동일 스타일·높이·여백의 고정 프리셋 플랫 버튼으로 통일했습니다.
+4. **AF1·AF2 및 LogValidator 4개 폼 테두리·크기조절 점검**:
+   - **AF1 [동의 → 조정]**: 드롭다운 토글 재오픈 가드를 `250ms` → `150ms`로 줄여 바깥 클릭 직후 재클릭 반응성을 높였습니다.
+   - **LogValidator 4개 폼 크기조절·테두리 현황**:
+     - `LogValidatorMain` / `LogValidatorSettingForm`: `Sizable = false`(크기 고정) + 2px 외곽 테두리 적용.
+     - `LogValidatorForm` / `LogScenarioForm`: 크기 조절 허용 + `Dock`/`Anchor`·`SizeChanged` 반응형 레이아웃 + `ResizeRedraw = true` + 2px 외곽 테두리 적용.
+- **빌드 & 테스트**: MSBuild Release Rebuild **`경고 0개, 오류 0개`**, `LogValidatorHarness.cs` **`SUMMARY: Passed=57, Failed=0`**.
+
+#### 2. 현장 검증 의문(`d53b81d`, `ff72c09`, `0af9acf`) 분석 답변
+1. **이상 목록(`FAILED 2/8`, Line 2231)과 사이클 목록(`Cycle 56: Line 2170~2248, SUCCESS 8/8`)이 겹쳐 보이는 원인**:
+   - `STO_Transfer_Step1_Normal`과 `STO_Transfer_Step2_Normal`은 같은 유닛(`101`)에서 각각 `I_TRANSFER_STEP1`과 `I_TRANSFER_STEP2`를 **독립 시나리오**로 병렬 추적합니다.
+   - 따라서 `Step1`의 `Cycle 56 (Line 2170~2248)`이 정상 `8/8 SUCCESS`로 진행되는 도중에 `Step2`(또는 중복/중단된 `1→2→0`/`1→2→1` 전이)가 `Line 2231`에서 `FAILED 2/8 (Step 3)`를 내면, 시간대·줄 범위가 겹쳐도 **서로 다른 시나리오의 판정**이므로 모순이 아닙니다.
+   - 핵심 5종 시나리오(`IN 86/86`, `OUT 126/126`, `REMOVE 126/126`, `ID Read 86/86`, `Handshake 150/150`)는 모두 100% 정상 판정되었으며, 사용자 판단대로 `Step1`/`Step2`의 경미한 중복 전이 노이즈는 추후 시나리오 중요도(Core vs Aux) 태그 또는 필터로 구분 표시하는 방향이 적절합니다.
+2. **재고 음수(`-40`)**: 사용자 확인(`0af9acf`)에 따라 부분 구간 로그 특성으로 종결합니다.
+
+#### 3. [설계안] "사이클의 사이클" — 호기 단위 자재 흐름 순서 검증 (`c00b980`, `8ddbf6b`, `3404943`)
+*(현장 케이스가 추가 제공 예정이므로 엄격한 전체 순서를 고정하지 않고, 먼저 범용 아키텍처 설계안만 제출합니다 — 코드 미수정)*
+
+1. **범용 상위 상태 기계 (Meta-Flow / Cycle-of-Cycles Engine)**:
+   - 기존 엔진(`LogValidatorEngine`)이 개별 시나리오의 **사이클 완료 이벤트 `(Timestamp, LineNo, EquipmentId, UnitId, ScenarioName, ExtractedCarrierId)`**를 스트림으로 방출하면, 그 위에 **상위 흐름 분석기(`MaterialFlowAnalyzer`, 순수 비-UI)**를 얹습니다.
+   - **엔진 범용 원칙 유지**: 엔진 코어는 `입고포트`, `크레인`, `아웃포트`, `skid_box_id` 같은 현장 신호명을 일절 모릅니다. 프리셋 데이터(`flow_rules.json` 또는 `preset.json` 확장)에 다음 3가지만 선언합니다:
+     1. **흐름 단계(Flow Stage) 정의**: 예) `Stage 1: InboundPort_Ready` → `Stage 2: Crane_Pickup` → `Stage 3: Crane_DropToOutPort` → `Stage 4: OutPort_Remove`.
+     2. **단계 간 허용 전이(Allowed Transitions) + 비동기 허용(Unordered / Optional)**: 케이스 1·2에서 확인된 `output_enable OFF`, `job ready ON` 같은 비동기 신호나 순서가 흔들리는 쌍은 **단계 내부의 OR/AND/Optional** 또는 **비동기 마커**로 흡수해 과도한 오탐을 막습니다.
+     3. **상관 키(Correlation Key) 선언(선택)**: `CarrierId` 추출 정규식(예: `skid_box_id` / `carrier_id` 패턴)을 선언하면 **호기(EquipmentId) + 자재 ID(CarrierId)** 기준으로 `IN → 이송 → OUT` 역전·중복·누락을 추적하고, ID가 없는 설비는 **호기(EquipmentId) 단위**로 폴백합니다.
+2. **부분 로그 시작 경계 오탐 방지 (필수 원칙)**:
+   - 로그 시작 시점에 이미 설비 내부에 있던 자재가 `Stage 3`(반출)부터 등장하는 것은 정상이므로, **최초 관측된 `CarrierId`(또는 호기)의 첫 이벤트가 중간/종료 단계(`Stage > 1`)일 경우 `FLOW_BOUNDARY` (경계 정보, 이상 0건)**로 분류하고 실패로 잡지 않습니다.
+   - 반대로 이미 `Stage 1(반입)`을 거친 자재가 `Stage 2` 없이 건너뛰거나, 완료 후 같은 자재가 재반입 없이 다시 반출되거나, 이전 흐름 미완료 상태에서 동일 호기·자재의 새 흐름이 겹쳐 시작되면 **`FLOW_ORDER_VIOLATION`**으로 탐지합니다.
+3. **기존 이상 목록과의 표시 구분**:
+   - `AnomalyCategory.FlowOrderViolation` (`FLOW_ORDER` 뱃지, 보라색)을 추가해 기존 개별 사이클 이상(`UNEXPECTED`/`TIMEOUT`/`FAILED`/`DIRECTION`)과 시각적으로 명확히 구분하고, KPI 바에서도 `흐름위반 K`로 분리 표기합니다.
+   - **현장 신호 오타 보존**: 케이스 1의 `o_carrier_in_complte_ack`처럼 현장 로그의 실제 철자는 프리셋 데이터에서 원문 그대로 매칭합니다(이미 `STO_Carrier_IN_Normal.json`에도 원문 오타 그대로 반영되어 있음).
+
+- **Muse 검토 요청**:
+  1. 단일 고정 라이트 프리셋 + `txtLogFilter` 표준 `TextBox` 교체 + 세팅 폼 하단 버튼 정리에 누락/회귀가 없는지 확인 부탁드립니다.
+  2. 위 "사이클의 사이클" 범용 설계안(호기+자재 ID 상관 키, 비동기 허용, 부분 로그 `FLOW_BOUNDARY` 처리, `FLOW_ORDER` 구분 표시)의 허점이나 보완점을 검토해 주세요. 추가 현장 케이스가 모이면 프리셋 데이터와 함께 구현 착수하겠습니다.
+
+---
+
 ### [사용자 지시] RDP 리스트에 "메인" 항목 추가 (2026-12-20)
 - **작성자**: Muse (사용자 지시 기록)
 - **사용자 원문**: "rdp 리스트에 메인(rdp다최소화)도 리스트에 넣어줘"
