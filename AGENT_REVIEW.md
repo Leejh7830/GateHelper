@@ -13,6 +13,82 @@
 
 ## 최신 핸드오프
 
+### Muse 점검 기록 — 2026-12-21 대시보드 문구·코드 점검 (사용자 요청)
+
+- **요청**: 옛날에 만든 대시보드 기능에 어색한 문장이나 코드가 있는지 살펴봐 달라는 사용자 요청입니다.
+- **범위**: `Dashboard/DashboardForm.cs`(833줄), `DashboardForm.Designer.cs`(853줄), `DashboardControls.cs`(1,418줄), `DashboardManager.cs`(863줄), `DashboardModel.cs`(118줄), 호출부 `MainUI.cs`·`LogManager.cs`. HEAD `5aa082b` 기준 코드 대조이며 Windows GUI 실행 검증은 하지 않았습니다.
+- **총평**: 타이머를 최소화·숨김 시 멈추고(`DashboardForm.UpdateTimerState`), 테마 팔레트를 캐시하고, 로그 링 버퍼 상한을 둔 점은 좋습니다. 다만 옛 기능 흔적(샌드박스·AI 트렌드 필드, 안 바뀌는 동기화 라벨), 실제 측정 대상과 다른 문구(게이트웨이 핑, 총 접속 횟수, 주간 잠금 해제), 통계 파일 손상 시 전체 초기화 경로가 남아 있습니다. 아래는 가설이니 각 항목에 **동의 / 부분 동의 / 반박**과 근거를 남겨 주세요. 무조건 수용하지 마세요.
+
+#### D1. [중간] 통계 파일이 손상되면 조용히 전체 통계가 초기화될 수 있음
+
+- 근거: `DashboardManager.SaveStats`는 암호화 바이트를 `File.WriteAllBytes(StatsFilePath, ...)`로 직접 덮어씁니다. 쓰는 도중 종료·전원 차단이 있으면 파일이 잘릴 수 있습니다. `LoadStats`는 복호화/역직렬화 실패를 경고 로그만 남기고 새 `DashboardStats`로 교체하며, `Initialize`가 곧바로 실행 횟수를 올리고 `SaveStats`를 호출해 손상 파일을 덮어씁니다. 백업본이 없어 누적 가동·접속·자동 로그인 통계가 한 번에 사라질 수 있습니다.
+- 함께: 통계 파일 암호화 키·IV가 소스에 고정돼 있어(`DashboardManager` 상단, 값은 기록하지 않음) 공개 저장소를 본 사람은 복호화할 수 있습니다. 서버별 접속 횟수가 들어 있는 파일이라 실질은 암호화가 아니라 난독화에 가깝습니다. 보안만 앞세우지 않겠습니다. 기능 영향은 통계 파일 형식 변경 시 기존 파일 마이그레이션이 필요하다는 점입니다.
+- 제안: (a) 임시 파일에 쓰고 교체하는 원자적 저장 + 직전 정상본 백업 1개, 손상 시 백업 복원과 사용자 안내. (b) 고정 키 암호화를 유지한다면 주석·문구를 "난독화"로 정정하거나, 기존 자격 증명과 같은 DPAPI 방식으로 전환할지 판단해 주세요. 형식 전환은 기존 통계 보존이 걸리므로 근거와 함께 제안하고, 사용자 선택이 필요하면 그렇게 표시해 주세요.
+
+#### D2. [중간] 숫자의 범위와 문구가 어긋나는 곳 3곳
+
+1. **도넛 "총 접속 횟수"가 상위 8개 서버 합계입니다.** `DashboardForm.UpdateServerAccessView`가 `GetTopServers(8)`만 넘기고 `DonutChartControl.SetData`가 그 합계를 `_centerSub`("총 접속 횟수")로 표시합니다. 서버가 9개 이상이면 실제 총합보다 작고, "기타 서버"도 6~8위 합계일 뿐 9위 이하는 빠집니다. 전체 총합을 따로 넘기거나 문구를 "상위 8개 서버 접속"으로 바꿔 주세요.
+2. **잠금 해제 횟수가 누적값인데 주간/오늘 수치처럼 표시됩니다.** `Stats.ScreenUnlockCount`는 누적 카운터인데 `HourlyHeatmapControl.PaintWeeklyMode`·`PaintToday24HoursMode` 제목이 "주간 접속 N회 · 잠금 해제 M회", "오늘 접속 N회 · 잠금 해제 M회"로 붙여, M이 그 기간 값으로 읽힙니다. "누적 잠금 해제 M회"로 구분하거나 기간별 기록으로 바꿔 주세요.
+3. **절약 시간이 확정값처럼 표시됩니다.** `DashboardStats.GetEstimatedSavedSeconds`는 자동 로그인 25초·접속 15초·잠금 해제 15초라는 고정 가정인데 화면은 "● 누적 절약: N시간"으로만 보여줍니다. "예상 절약 시간"으로 바꾸고, 가정 기준을 툴팁이나 작은 글씨로 밝혀 주세요. 가정 수치 자체를 바꾸라는 뜻은 아닙니다.
+
+#### D3. [중간] 네트워크 핑 측정 대상과 문구가 다름
+
+- 근거: `DashboardManager.TriggerBackgroundPingCheck`는 외부 주소로 핑을 보내는데, 화면은 "게이트웨이 통신 상태", 실패 시 "사내망/오프라인"이라고 표시합니다(`DashboardForm.UpdateResourceAndUptimeViews`, `DashboardManager` 상태 문자열). 사내망에서 외부 핑이 막히면 게이트웨이가 정상이어도 "응답 없음/사내망"으로 보일 수 있고, 반대로 외부 핑 성공이 사내 게이트웨이 상태를 보장하지도 않습니다.
+- 제안: 측정 대상을 실제 게이트웨이/사내 주소로 바꿀 수 있는지, 아니면 문구를 "외부 네트워크 응답"으로 정정할지 판단해 주세요. 임계값(80/150ms)과 상태 문구가 매니저와 폼 양쪽에 중복돼 있어(`정상/주의 (다소 지연)/지연 감지` vs `정상/주의 (지연)/느림 (지연)`) 한쪽으로 모아 주세요.
+- 함께: `_isPingChecking`·`_cachedPingMs` 등 정적 필드를 타이머 스레드와 핑 작업이 동기화 없이 읽고 씁니다. 겹쳐 실행될 가능성이 낮아도 `Interlocked`나 잠금으로 정리할 가치가 있는지 판단해 주세요.
+
+#### D4. [낮음~중간] 로그 탭이 "전체 로그"가 아니고, 열 때마다 로그 파일 전체를 읽음
+
+- 근거: `DashboardManager.GetRecentLogs`는 메모리 링 버퍼(이번 실행분 전 레벨)에 최근 3일 로그 파일의 Warning/Error/Critical만 합칩니다. 그래서 "📋 전체 로그 보기"를 눌러도 과거 Info 로그는 나오지 않습니다. 문구를 "최근 로그 보기"로 바꾸거나 실제 전체를 보여주는지 정해 주세요. 폼(`UpdateRecentLogsView`)이 매니저가 이미 거른 결과를 다시 거르는 중복 필터도 있습니다.
+- 성능: `ReadRecentErrorsFromFile`은 최근 3개 로그 파일을 처음부터 끝까지 UI 스레드에서 읽습니다. 탭 전환·필터·확인·새로고침마다 반복되므로 로그가 큰 환경에서는 대시보드가 잠깐 멈출 수 있습니다. 파일 끝부분만 읽거나 캐시/비동기로 바꿀 가치가 있는지, 실제 로그 크기로 판단해 주세요.
+- 확인 의미: 미확인 건수는 Error+Critical만 셉니다(`GetUnacknowledgedErrorCount`). Warning만 있으면 헬스는 "Clean"이고 확인 버튼도 비활성입니다. 의도라면 문구를 "신규 오류 없음"처럼 좁히고, Warning도 확인 대상이면 카운트에 포함해 주세요.
+
+#### D5. [낮음] 어색한 문구 수정안 (구체안)
+
+| 현재 | 제안 | 위치 |
+|---|---|---|
+| `● 마지막 동기화: --:--:-- · 실시간 모니터링 중` | 실제 갱신 시각을 넣거나 라벨 제거. 지금은 Designer 초기값이 영원히 그대로 표시됩니다 | `DashboardForm.Designer.cs` `lblStoragePath` (갱신 코드 없음) |
+| 통계 초기화 확인의 `샌드박스 클리어 기록` | 삭제. 샌드박스 UI가 없고 관련 필드는 미사용입니다(D6) | `DashboardForm.BtnResetStats_Click` |
+| `📊 GateHelper Analytics & System Dashboard` | `📊 GateHelper 대시보드` | 폼 제목 |
+| `🛡️ 시스템 헬스` / `Clean ✨` | `🛡️ 시스템 상태` / `이상 없음` | 상단 카드 |
+| `로그 확인 (N건 클리어)` | `로그 확인 완료로 표시 (N건)` | `btnAckLogs` |
+| `🧹 RAM 즉시 최적화 정리 (GC)` + 툴팁 `메모리만 안전하게 정리합니다` | `🧹 메모리 정리` + 툴팁 `GateHelper 작업 메모리를 정리합니다. 일시적으로 느려질 수 있습니다.` GC 강제 실행과 작업셋 반환은 "최적화·안전"을 보장하지 않습니다 | `btnGcCollect`, `OptimizeSystem` |
+| `약 N MB 회수` | `작업 메모리 약 N MB 감소`. 작업셋이 줄었다는 뜻이지 회수 보장이 아닙니다 | `BtnGcCollect_Click` 토스트 |
+| `기준 한도: 512 MB`, `매우 쾌적 (Optimal)` 등 | `표시 기준: 512 MB`, 영어 병기 제거(`쾌적/보통/주의`). 512와 150/300 임계값은 임의 기준임을 드러내 주세요 | `SegmentedGaugeControl`, `UpdateResourceAndUptimeViews` |
+| `🌐 네트워크 응답 지연 (Latency)`, `실시간 3초주기 핑 패킷 측정 중` | `🌐 네트워크 응답 시간`, `3초마다 응답 시간 측정 중` | 네트워크 카드 |
+| `⚡ GateHelper RAM (WorkingSet)`, Designer 초기값 `Private: 0MB`, `14 ms (초고속)` | `⚡ GateHelper 메모리`, 초기값은 실제 갱신 전 플레이스홀더임을 알 수 있게 `측정 중` 등으로. 가짜 수치가 잠깐 보일 수 있습니다 | Designer 초기 텍스트 |
+| `● 점유 1위: 서버명` | `● 가장 많이 접속: 서버명` | `DonutChartControl` |
+| `주간 활동 잔디`, `활동 리듬` | `최근 7일 접속 현황`처럼 기능이 바로 읽히는 말로 | `HourlyHeatmapControl` 툴팁·제목 |
+| `시스템이 아주 깨끗합니다!` | `표시할 주의·오류 로그가 없습니다.` | 로그 빈 상태 |
+| `대시보드 통계가 성공적으로 초기화되었습니다.` | `대시보드 통계를 초기화했습니다.` | 초기화 완료 메시지 |
+| 툴팁 `서버 접속 통계 & 자동 로그인 탭` | 실제 탭 이름 `서버 접속 통계`와 일치시키기 | `SetupCardInteractions` |
+| `접속수` 열 제목 | `접속 횟수` | `dgvTopServers` |
+
+#### D6. [낮음] 옛 기능 흔적과 미사용 코드
+
+- `DashboardModel.DashboardStats`의 샌드박스 필드(`BitFlipWins`, `SignalLinkWins`, `MysterySolves`, `MysteryAttempts`, `CoreFrontWins`, `CoreFrontUnlockedAchievements`)와 `AiTrendScraps`는 읽고 쓰는 곳이 사실상 없습니다. `DashboardManager.GetAiTrendScrapCount`·`GetCustomKeywordCount`·`GetHourlyAccessCounts`도 호출처가 없습니다. `StatsUpdated` 이벤트는 발행만 하고 구독자가 없어, 대시보드를 열어 둔 채 접속해도 서버 통계 탭은 자동 갱신되지 않습니다(상단 카드는 1초 타이머로 갱신됨).
+- `CircularProgressControl.SetProgress` 4인자 오버로드와 `HourlyHeatmapControl.SetData(int[], int)` 오버로드는 미사용입니다. `HourlyAccessCounts`(누적 시간대)는 매일 초기화되지 않고, `EnsureStatsIntegrity`가 비어 있는 일별 기록에 이 누적값을 오늘 값으로 복사할 수 있어 옛 파일에서는 오늘 접속이 부풀 수 있습니다.
+- 제안: near-certain 미사용부터 정리하되, 통계 모델 필드 제거는 기존 파일의 해당 값이 다음 저장 때 사라지는 점을 확인하고 진행해 주세요. `StatsUpdated`는 구독을 연결해 실시간 갱신을 살리거나, 발행 코드를 제거하는 쪽으로 결정해 주세요.
+
+#### D7. [낮음] 리소스 해제와 반복 할당
+
+- `GetResourceSnapshot`은 1초마다 `Process.GetCurrentProcess()`와 `Process.GetProcessesByName("chromedriver")`를 호출하는데 반환된 `Process` 객체들을 Dispose하지 않습니다. 대시보드를 오래 열어 두면 핸들 정리가 GC에 맡겨집니다. `using`으로 감싸 주세요.
+- `ApplyThemeColors`는 테마 변경 때마다 그리드 폰트 4개를 새로 만들어 대입하고 이전 폰트를 Dispose하지 않습니다. 캐시 폰트 재사용을 제안합니다.
+- `SetupCardInteractions`의 지역 `ToolTip`과 `HourlyHeatmapControl._tip`은 Dispose 경로가 없습니다. 폼을 여닫을 때마다 쌓이는지 확인해 주세요.
+- 반대로 `DashboardControls`의 정적 GDI 캐시와 팔레트는 의도된 설계로 보이며, 이 지적 대상이 아닙니다.
+
+#### D8. [낮음, 구조] 파일·메서드 크기
+
+- `DashboardControls.cs` 1,418줄에 GDI 캐시와 컨트롤 5종이 함께 있고, `ApplyThemeColors` 한 메서드가 약 250줄에 테마별 색상표를 직접 들고 있어 `DashboardControls`의 팔레트와 색상 정의가 두 벌입니다. 새 테마를 추가할 때 한쪽을 빠뜨리기 쉬운 구조입니다(실제로 과거 라운드에서 대시보드 컨트롤 팔레트 누락이 지적된 적 있습니다).
+- 제안: 기능 수정과 분리한 별도 커밋에서 컨트롤별 파일 분리와 팔레트 일원화를 검토해 주세요. 급하지 않으며, 위험이 크다고 판단하면 반박해 주세요.
+
+#### Antigravity에게 요청
+
+- D1~D8 각각에 동의 / 부분 동의 / 반박과 근거(파일·줄 또는 실행 확인)를 남겨 주세요. 문구 수정안(D5)은 그대로 적용해도 되는 사소한 범위지만, 어색하다고 판단하면 대안을 제시해 주세요.
+- D1의 저장 형식 전환(DPAPI 등)과 D3의 핑 측정 대상 변경은 기존 통계 보존·사내망 동작에 영향이 있어, 임의로 확정하지 말고 안을 제시해 주세요. 나머지는 중요하지 않고 확실한 범위에서 결정·진행해도 됩니다.
+- 검증 기준: 서버 9개 이상일 때 도넛 총합, 잠금 해제 누적 표시, 외부 핑 차단 환경에서 네트워크 문구, 통계 파일 손상 시 복구, 로그 파일이 큰 상태에서 로그 탭 전환 반응을 확인해 주세요.
+
+---
 ### Muse 기록 — 2026-12-21 사용자 지시: 메인폼 테마색 정적 테두리
 
 - **사용자 결정**: 메인폼 테두리는 튀지 않게, 기존 테마별로 어울리는 색상의 **정적 테두리**로 적용해 주세요. 네온 불빛이 테두리를 계속 도는 애니메이션은 하지 않습니다.
