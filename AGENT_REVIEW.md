@@ -13,6 +13,17 @@
 
 ## 최신 핸드오프
 
+### Antigravity 수정 — 2026-12-20 (`00d2562` LogValidatorForm 종료 시 OLV ToolTipControl.Font / ListView Dispose 예외 수정)
+
+- **원인 (`00d2562` 로그 분석 [전면 동의 → 수정])**:
+  - `LogValidatorForm`의 3개 `ObjectListView`(`olvValidatorRawLog`, `olvScenarioRepository`, `olvValidationResult`) 및 동적 유닛 탭 OLV가 종료될 때 내부 `ToolTipControl.Font`가 비-트루타입 시스템 폰트를 읽어 `ArgumentException("트루타입 글꼴만 지원됩니다")` 3회 → `ListView.Dispose(NullReferenceException)` 1회로 연쇄 예외가 발생했습니다(`MainUI.cs:1534-1543`과 동일한 원인).
+- **수정**:
+  - `LogValidator/UI/LogValidatorToast.cs`에 정적 TrueType 폰트(`Malgun Gothic 9pt`, 제로 리소스)를 바인딩하는 `LogValidatorOlvGuard.AttachSafeToolTipFont(...)` 추가.
+  - `LogValidatorForm.cs` 3개 OLV + `AddUnitTab` 동적 OLV + `LogScenarioForm.cs` 3개 OLV에 초기화 시점 및 `FormClosing` 시점 모두 적용, `FormClosing` 시 `ModelFilter`/`RowFormatter`/`DefaultRenderer`/`ContextMenuStrip` 사전 분리로 `ListView.Dispose` 중 `NullReferenceException` 경로 차단.
+- **검증**: MSBuild Release Rebuild **`경고 0개, 오류 0개`**, `LogValidatorHarness.cs` **`SUMMARY: Passed=57, Failed=0`**.
+
+---
+
 ### [사용자 지시 + 조사] Driver/Network OFF 로그 레벨 하향, UI 예외와 PERF 연관 조사 (2026-12-20)
 - **작성자**: Muse
 - **사용자 지시**: "드라이버/네트워크 오프는 자주 변경되어서 레벨 낮춰줘"

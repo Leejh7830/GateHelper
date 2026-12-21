@@ -158,4 +158,30 @@ namespace GateHelper.LogValidator.UI
             graphics.DrawRectangle(FixedBorderPen, 1, 1, form.Width - 2, form.Height - 2);
         }
     }
+
+    /// <summary>
+    /// [00d2562 종료 크래시 방지] ObjectListView 내부 ToolTipControl이 종료 시 비-트루타입 시스템 폰트를 읽어
+    /// Font.FromHfont(ArgumentException: "트루타입 글꼴만 지원됩니다") → ListView.Dispose(NullReferenceException)로
+    /// 연쇄 예외가 발생하는 현상을 정적 TrueType 폰트 바인딩으로 원천 차단합니다.
+    /// </summary>
+    public static class LogValidatorOlvGuard
+    {
+        private static readonly Font SafeToolTipFont = new Font("Malgun Gothic", 9.0f, FontStyle.Regular);
+
+        public static void AttachSafeToolTipFont(BrightIdeasSoftware.ObjectListView olv)
+        {
+            if (olv == null || olv.IsDisposed) return;
+            try
+            {
+                if (olv.CellToolTip != null)
+                    olv.CellToolTip.Font = SafeToolTipFont;
+                if (olv.HeaderToolTip != null)
+                    olv.HeaderToolTip.Font = SafeToolTipFont;
+            }
+            catch
+            {
+                // 핸들 미생성/종료 중 예외 방지
+            }
+        }
+    }
 }

@@ -112,6 +112,9 @@ namespace GateHelper.LogValidator
             InitializeValidatorRawLogGridView();
             InitializeScenarioRepositoryGridView();
             InitializeValidationResultGridView();
+            LogValidatorOlvGuard.AttachSafeToolTipFont(olvValidatorRawLog);
+            LogValidatorOlvGuard.AttachSafeToolTipFont(olvScenarioRepository);
+            LogValidatorOlvGuard.AttachSafeToolTipFont(olvValidationResult);
             InitializeValidatorDropZone();
             InitializeFileListPanel();    // 💡 파일 목록 패널 (tabPage1 상단에 코드로 생성)
 
@@ -1992,6 +1995,7 @@ namespace GateHelper.LogValidator
                 UnfocusedSelectedBackColor = System.Drawing.Color.FromArgb(224, 238, 252),
                 UnfocusedSelectedForeColor = System.Drawing.Color.Black,
             };
+            LogValidatorOlvGuard.AttachSafeToolTipFont(grid);
 
             // 메인 그리드와 동일한 컬럼 구조 이식
             foreach (OLVColumn col in olvValidatorRawLog.Columns)
@@ -2350,11 +2354,43 @@ namespace GateHelper.LogValidator
                     oldMenu?.Dispose();
                 }
 
-                if (olvValidationResult != null)
+                if (olvValidationResult != null && !olvValidationResult.IsDisposed)
+                {
                     olvValidationResult.ContextMenuStrip = null;
+                    LogValidatorOlvGuard.AttachSafeToolTipFont(olvValidationResult);
+                }
 
-                if (olvScenarioRepository != null)
+                if (olvScenarioRepository != null && !olvScenarioRepository.IsDisposed)
+                {
                     olvScenarioRepository.ContextMenuStrip = null;
+                    LogValidatorOlvGuard.AttachSafeToolTipFont(olvScenarioRepository);
+                }
+
+                if (olvValidatorRawLog != null && !olvValidatorRawLog.IsDisposed)
+                {
+                    olvValidatorRawLog.ModelFilter = null;
+                    olvValidatorRawLog.RowFormatter = null;
+                    olvValidatorRawLog.DefaultRenderer = null;
+                    olvValidatorRawLog.ContextMenuStrip = null;
+                    LogValidatorOlvGuard.AttachSafeToolTipFont(olvValidatorRawLog);
+                }
+
+                // 동적 생성된 유닛 탭 OLV도 종료 직전 필터/포맷터 분리 및 안전 툴팁 폰트 보장
+                if (tabControl1 != null && !tabControl1.IsDisposed)
+                {
+                    for (int i = 1; i < tabControl1.TabPages.Count; i++)
+                    {
+                        var subGrid = tabControl1.TabPages[i].Controls.OfType<ObjectListView>().FirstOrDefault();
+                        if (subGrid != null && !subGrid.IsDisposed)
+                        {
+                            subGrid.ModelFilter = null;
+                            subGrid.RowFormatter = null;
+                            subGrid.DefaultRenderer = null;
+                            subGrid.ContextMenuStrip = null;
+                            LogValidatorOlvGuard.AttachSafeToolTipFont(subGrid);
+                        }
+                    }
+                }
             }
             catch (Exception)
             {

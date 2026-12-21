@@ -55,6 +55,9 @@ namespace GateHelper.LogValidator
             InitializeRawLogGridView();
             InitializeUnitRepositoryGridView();
             InitializeScenarioLadderGridView();
+            LogValidatorOlvGuard.AttachSafeToolTipFont(olvScenarioRawLog);
+            LogValidatorOlvGuard.AttachSafeToolTipFont(olvUnitRepository);
+            LogValidatorOlvGuard.AttachSafeToolTipFont(olvScenarioLadder);
             InitializeDropZone();
             InitializeBuilderContextMenu(); // 💡 생성자에서 1회만 생성 (선택 시마다 재생성하던 버그 수정)
             InitializeSideToggle();         // 💡 우측 컨트롤 패널 슬라이드 토글
@@ -1333,8 +1336,13 @@ namespace GateHelper.LogValidator
                 _sideAnimator?.Dispose();
                 _toast.Dispose();
 
-                if (olvScenarioLadder != null)
+                if (olvScenarioLadder != null && !olvScenarioLadder.IsDisposed)
+                {
                     olvScenarioLadder.ContextMenuStrip = null;
+                    LogValidatorOlvGuard.AttachSafeToolTipFont(olvScenarioLadder);
+                }
+                LogValidatorOlvGuard.AttachSafeToolTipFont(olvScenarioRawLog);
+                LogValidatorOlvGuard.AttachSafeToolTipFont(olvUnitRepository);
             }
             catch (Exception)
             {
