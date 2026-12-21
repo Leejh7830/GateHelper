@@ -97,7 +97,7 @@ namespace GateHelper
                 { BtnOpenMappingConfig, "서버 매핑 마스터 엑셀 설정 파일을 엽니다." },
                 { BtnGeminiApiKey, "Gemini AI API Key를 등록 및 관리합니다." },
                 { CBox_AutoPreloadAiTrend, "시작 시 AI 데일리 브리핑을\n백그라운드에서 미리 분석합니다." },
-                { CBox_EnablePerfProfiling, "접속/로그인 구간별 소요 시간(ms)과 RAM/GDI 핸들을\n민감정보 없이 로그([PERF])에 1줄 요약 기록합니다." },
+                { CBox_EnablePerfProfiling, "서버 접속 속도 향상을 위한 테스트기능입니다.\n(문제 발생 시 해제하면 기존 방식으로 동작)" },
                 { CBox_ShowRdpServerBanner, "활성화된 원격 데스크톱(RDP) 창 상단에\n클릭 통과 반투명 서버명 배너를 표시합니다." },
                 { BtnRdpBannerSettings, "RDP 서버명 배너의 색상·크기·투명도를\n실시간 미리보기로 설정합니다." },
                 { CBox_EnableRdpSwitcherHotkey, "단축키로 실행 중인 RDP 창 목록을 띄워\n클릭으로 바로 전환합니다." },

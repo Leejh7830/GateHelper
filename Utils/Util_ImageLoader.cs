@@ -17,14 +17,52 @@ namespace GateHelper
         };
 
         private static readonly HashSet<FlowLayoutPanel> _boundPanels = new HashSet<FlowLayoutPanel>();
+        private static readonly Font EmptyHintFont = new Font("맑은 고딕", 8.5f, FontStyle.Regular);
+        private const string EmptyRefHintText = "참고 이미지를 여기에 드래그하거나\r\n'OPEN IMAGES' 폴더에 넣어주세요.\r\n\r\n(더블클릭: 크게 보기 · 우클릭: 삭제)";
 
         /// <summary>
-        /// FlowLayoutPanel에 탐색기 이미지 드래그 앤 드롭 추가 기능을 1회 바인딩합니다.
+        /// FlowLayoutPanel에 탐색기 이미지 드래그 앤 드롭 추가 기능 및 빈 상태 안내 문구를 1회 바인딩합니다.
         /// </summary>
         public static void BindPanelDropSupport(FlowLayoutPanel panel)
         {
             if (panel == null || _boundPanels.Contains(panel)) return;
             _boundPanels.Add(panel);
+
+            Action<AppThemeMode> themeHandler = _ =>
+            {
+                if (panel.IsDisposed) return;
+                if (panel.InvokeRequired)
+                {
+                    try { panel.BeginInvoke(new Action(() => { if (!panel.IsDisposed) panel.Invalidate(); })); } catch { }
+                }
+                else
+                {
+                    panel.Invalidate();
+                }
+            };
+            ThemeManager.ActiveModeChanged += themeHandler;
+            panel.Disposed += (s, e) =>
+            {
+                ThemeManager.ActiveModeChanged -= themeHandler;
+                _boundPanels.Remove(panel);
+            };
+
+            panel.Paint += (s, e) =>
+            {
+                if (panel.Controls.Count > 0) return;
+                Color hintColor = ThemeManager.IsDarkBased(ThemeManager.ActiveMode)
+                    ? Color.FromArgb(148, 156, 168)
+                    : Color.FromArgb(120, 128, 140);
+                const TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding;
+                int availW = Math.Max(20, panel.ClientSize.Width - 24);
+                Size textSize = TextRenderer.MeasureText(e.Graphics, EmptyRefHintText, EmptyHintFont, new Size(availW, int.MaxValue), flags);
+                int y = Math.Max(8, (panel.ClientSize.Height - textSize.Height) / 2);
+                Rectangle drawRect = new Rectangle(12, y, availW, textSize.Height + 4);
+                TextRenderer.DrawText(e.Graphics, EmptyRefHintText, EmptyHintFont, drawRect, hintColor, flags);
+            };
+            panel.ControlAdded += (s, e) => panel.Invalidate();
+            panel.ControlRemoved += (s, e) => panel.Invalidate();
+            panel.Resize += (s, e) => { if (panel.Controls.Count == 0) panel.Invalidate(); };
 
             panel.AllowDrop = true;
             panel.DragEnter += (s, e) =>
@@ -146,6 +184,7 @@ namespace GateHelper
             finally
             {
                 panel.ResumeLayout(true);
+                panel.Invalidate();
             }
         }
 

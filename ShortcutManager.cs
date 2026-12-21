@@ -24,6 +24,7 @@ namespace GateHelper
     {
         private static readonly Font FontNormal = new Font("맑은 고딕", 8.5f, FontStyle.Regular);
         private static readonly Font FontSmall = new Font("맑은 고딕", 7.5f, FontStyle.Regular);
+        private const string EmptyFavHintText = "자주 쓰는 파일·폴더를\r\n여기에 드래그하여\r\n등록하세요.\r\n\r\n(우클릭: 이름변경·삭제)";
 
         private readonly string _shortcutPath;
         private readonly ToolTip _sharedToolTip;
@@ -58,6 +59,14 @@ namespace GateHelper
             _targetPanel.DragEnter += Panel_DragEnter;
             _targetPanel.DragLeave += Panel_DragLeave;
             _targetPanel.DragDrop += Panel_DragDrop;
+            _targetPanel.Paint += Panel_Paint;
+            _targetPanel.ControlAdded += (s, ev) => _targetPanel?.Invalidate();
+            _targetPanel.ControlRemoved += (s, ev) => _targetPanel?.Invalidate();
+            _targetPanel.Resize += (s, ev) =>
+            {
+                if (_targetPanel != null && !_targetPanel.IsDisposed && _targetPanel.Controls.Count == 0)
+                    _targetPanel.Invalidate();
+            };
             _targetPanel.VisibleChanged += (s, ev) =>
             {
                 if (_targetPanel != null && !_targetPanel.IsDisposed && _targetPanel.Visible)
@@ -81,6 +90,22 @@ namespace GateHelper
                 return;
             }
             CheckFileIntegrity();
+            _targetPanel.Invalidate();
+        }
+
+        private void Panel_Paint(object sender, PaintEventArgs e)
+        {
+            if (_targetPanel == null || _targetPanel.IsDisposed || _targetPanel.Controls.Count > 0) return;
+
+            Color hintColor = ThemeManager.IsDarkBased(ThemeManager.ActiveMode)
+                ? Color.FromArgb(148, 156, 168)
+                : Color.FromArgb(120, 128, 140);
+            const TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding;
+            int availW = Math.Max(20, _targetPanel.ClientSize.Width - 20);
+            Size textSize = TextRenderer.MeasureText(e.Graphics, EmptyFavHintText, FontNormal, new Size(availW, int.MaxValue), flags);
+            int y = Math.Max(8, (_targetPanel.ClientSize.Height - textSize.Height) / 2);
+            Rectangle drawRect = new Rectangle(10, y, availW, textSize.Height + 4);
+            TextRenderer.DrawText(e.Graphics, EmptyFavHintText, FontNormal, drawRect, hintColor, flags);
         }
 
         private void InitializeShortcuts()
@@ -94,6 +119,7 @@ namespace GateHelper
             }
 
             CheckFileIntegrity();
+            _targetPanel.Invalidate();
         }
 
         private void ClearButtons()

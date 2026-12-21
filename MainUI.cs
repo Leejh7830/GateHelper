@@ -1666,13 +1666,6 @@ return [0, cells.length];";
             toolTip_Question1.SetToolTip(flowLayoutPanel_DropZone, favFileTip);
 
             toolTip_Question1.SetToolTip(GroupFav1, "자주 접속하는 서버 즐겨찾기 버튼 (OPEN CONFIG에서 설정)");
-
-            _proportionalTabSelector?.SetTabTooltips(toolTip_Question1, new[]
-            {
-                "SERVER: 서버 검색·접속 및 즐겨찾기/프리셋 관리",
-                "HISTORY: 최근 접속한 서버 이력 (더블클릭 접속 · 우클릭 전용 계정/즐겨찾기)",
-                "REFERENCE: 참고 이미지·파일 바로가기(Favorite)·WorkLog·LogValidator"
-            });
         }
 
         private void SystemEvents_DisplaySettingsChanged(object sender, EventArgs e)
