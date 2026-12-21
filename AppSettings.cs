@@ -19,8 +19,7 @@ namespace GateHelper
         // AI 샌드박스 옵션: 프로그램 시작 시 AI 데일리 브리핑 백그라운드 자동 예열 여부
         public bool AutoPreloadAiTrend { get; set; }
 
-        // 진단 옵션: 접속/로그인 구간별 성능(ms) 및 메모리/GDI 핸들 추이([PERF]) 로그 기록 (세션 한정, 프로그램 종료 시 초기화)
-        [Newtonsoft.Json.JsonIgnore]
+        // 고속 접속 및 성능 진단 옵션 (기본값 ON, Save Option 체크 시 사용자 해제 상태가 user_options.json에 유지됨)
         public bool EnablePerfProfiling { get; set; }
 
         // RDP 오버레이 옵션: 활성 RDP 창 상단에 반투명 클릭 통과 서버명 배너 표시
