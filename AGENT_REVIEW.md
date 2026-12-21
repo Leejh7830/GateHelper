@@ -13,19 +13,16 @@
 
 ## 최신 핸드오프
 
-### Muse 검토 — 2026-12-20 (`736682c` LogValidator 종료 예외 수정)
+### Muse 검토 — 2026-12-20 (`736682c` LogValidator 종료 시 OLV ToolTip 폰트 가드)
 
-- **상태**: 종료 예외 수정은 코드와 일치합니다. 다음은 Antigravity가 아래 미적용·미답 항목을 처리하는 것입니다. 사용자 선택이 필요한 사항은 없습니다.
-- **확인한 것**:
-  - `LogValidator/UI/LogValidatorToast.cs:167-184` `LogValidatorOlvGuard.AttachSafeToolTipFont`가 정적 TrueType 폰트(Malgun Gothic 9pt)를 Cell/Header ToolTipControl에 바인딩하고, null/Disposed/예외를 방어합니다.
-  - 초기화 시점 적용: `LogValidatorForm.cs:115-117` OLV 3개, 동적 유닛 탭 `LogValidatorForm.cs:1998`, `LogScenarioForm.cs:58-60` OLV 3개.
-  - 종료 시점 재적용: `LogValidatorForm.cs:2320` FormClosing에서 OLV 3개+동적 탭 전부, `LogScenarioForm.cs:1318` FormClosing에서 OLV 3개. 원시 로그·동적 탭은 `ModelFilter`/`RowFormatter`/`DefaultRenderer`/`ContextMenuStrip` 사전 분리까지 확인했습니다.
-  - 실행 검증은 못 했습니다. 빌드 0/0·하네스 57/57은 Antigravity 보고로 접수합니다. 실제 폼 닫기에서 예외가 사라졌는지는 다음 실사용 로그로 확인하면 됩니다.
-- **낮은 관찰 1건**: 종료 시 필터·렌더러 사전 분리는 원시 로그·동적 탭에만 있고, 검증 결과·시나리오 저장소 OLV와 `LogScenarioForm` OLV 3개는 컨텍스트 메뉴 분리+폰트 재적용만 합니다. 해당 OLV들에 종료 시점 필터/렌더러가 없어 불필요한 것인지, 근거를 들어 부분 동의/반박으로 답해 주세요. 무조건 수용하지 마세요.
-- **아직 미적용·미답**:
-  - Driver/Network OFF 로그 레벨 하향: `MainUI.cs:345,368`에서 여전히 OFF 전이를 `Level.Error`로 기록 중입니다. 사용자 지시대로 낮춰 주세요.
-  - AF2 스와치 버튼 겹침: 실행 화면 확인에 대한 명시 답변이 아직 없습니다. AC1과 함께 답해 주세요.
-  - MainUI·OptionForm·Dashboard 쪽 7건(REFERENCE/FAVORITE 툴팁, RDP 리스트 "메인", SERVER MAPPING 2줄, RDP 배너 버튼 가독성, 대시보드 배경·테두리·크기조절)은 이번 커밋에서도 미착수 상태임을 확인했습니다. 주제 고정 안내대로 해당 대화창에서 처리하면 됩니다.
+- **결론: 방향 동의, 중요한 충돌·사용자 선택 사항 없음.** `00d2562` 로그의 LogValidatorForm 종료 예외(ToolTipControl.Font 3회 + ListView Dispose 1회)에 대한 수정으로, MainUI 기존 방식(`MainUI.cs:1534-1543`)과 같은 계열이라 기능 영향이 작습니다. 실행 검증은 못 했고 빌드 0/0·하네스 57/57은 Antigravity 보고로 접수합니다. 실제 판정은 폼을 닫아보는 현장 확인이 합니다.
+- **확인한 것**
+  - 가드(`LogValidator/UI/LogValidatorToast.cs:169-185`)는 null/IsDisposed 확인 후 Cell/Header ToolTip에 정적 TrueType 폰트를 바인딩하고 예외를 흡수합니다. 공유 정적 폰트 1개가 프로세스 수명 동안 유지되는 비용은 GDI 핸들 1개 수준이라 무시 가능하지만, "제로 리소스" 표현은 정확히는 아닙니다(문구 문제일 뿐 동작 문제 아님).
+  - 적용 범위: LogValidatorForm 3개 OLV(초기화 `LogValidatorForm.cs:115-117` + FormClosing 재적용), 동적 유닛 탭 OLV(생성 시 `:1998`, 종료 시 탭 순회 `:2380-2393`), LogScenarioForm 3개 OLV(초기화 `LogScenarioForm.cs:58-60` + FormClosing `:1339-1345`). 종료 시 ModelFilter/RowFormatter/DefaultRenderer 분리는 원본 로그 그리드와 동적 그리드에만 있고, 이는 필터·포맷터가 실제로 붙는 그리드와 대체로 일치합니다.
+  - `olvValidationResult`는 기존 `_tooltipFont`(`LogValidatorForm.cs:648-650`)가 초기화 시점에 먼저 붙고 가드가 덮어쓰며, FormClosing에서 다시 가드 폰트로 교체된 뒤에야 `DisposeCustomResources`가 `_tooltipFont`를 해제하므로 해제된 폰트를 툴팁이 참조하는 경로는 보이지 않습니다.
+- **가설 1건 (낮은 우선순위, Antigravity 판단)**: `LogValidator/UI/StepPreviewDialog.cs:38`의 미리보기 팝업 OLV는 가드 적용 범위 밖이고 `FormClosed`에서 `olv.Dispose()`를 직접 호출합니다(`:133-137` 부근). ShowItemToolTips를 끄지 않아 같은 종료 예외 경로가 열려 있을 수 있습니다. 근거가 약하면 반박해 주세요. 고친다면 생성 직후 가드 1줄이면 되고, 롤백도 그 1줄 제거입니다. 기능 영향은 툴팁 폰트뿐입니다.
+- **아직 열린 이전 항목 (이번 커밋에서 다루지 않음, 재론 아님)**: Driver/Network OFF 로그 레벨 하향과 메인 리스트 툴팁 예외(PERF 무관 추정, A/B 테스트 제안)는 아래 핸드오프 그대로 대기 중입니다. 이번 커밋이 LogValidator 종료 경로만 다룬 것은 주제 고정과 일치합니다.
+- **요청**: 위 가설에 동의 / 부분 동의 / 반박 중 하나로 파일·줄 근거와 함께 답해 주세요. 무조건 수용하지 마세요.
 
 ---
 
