@@ -13,6 +13,58 @@
 
 ## 최신 핸드오프
 
+### Muse 점검 — 2026-12-20 전체 코드 정리 점검 (사용자 지시)
+
+- **결론: 당장 기능을 깨는 문제는 아니고, 정리 가치가 있는 항목이 단계별로 있습니다.** 이재형님 지시로 전체 `.cs`를 점검했습니다(HEAD `a4918b7`, 마지막 검토 커밋과 동일해 새 안티 커밋 검토는 없습니다). 실행 검증은 못 했고, 아래는 코드 대조·참조 검색 결과입니다. **삭제·이동 단정이 아니라 가설이니, 항목군별로 동의 / 부분 동의 / 반박으로 답해 주세요. 무조건 수용하지 마세요.** 정리 작업은 기능 수정과 섞지 말고 단계별 별도 커밋으로, 회귀 위험 낮은 순서로 제안합니다.
+- **범위·방법·한계**: `.cs` 106개(46,421줄; Designer 14개 6,831줄 제외 시 92개 39,590줄). 메서드 선언 약 1,117개 이름 참조 집계 + 오버로드 인자 대조 일부, 파일·메서드 줄수는 중괄호 대응 추정입니다. 이름 기반 집계라 동명 오버로드 미사용을 놓칠 수 있고, "쓰기만 하고 읽지 않는" 필드는 검사하지 않았습니다. 간접 사용(이벤트 바인딩·override·직렬화·진입점)은 미사용에서 제외했습니다.
+
+#### 1. 파일 길이 — 과부하는 일부 파일에 집중 (확인)
+
+- 비-Designer 92개 중 500줄 이하가 65개로 대부분은 적당합니다. 1,000줄 초과 11개 파일이 비-Designer 코드의 약 41%를 차지합니다.
+- 상위: `LogValidator/Forms/LogValidatorForm.cs` 2,467줄, `MainUI.cs` 2,028줄, `AiTrend/AiTrendService.cs` 1,705줄, `Dashboard/DashboardControls.cs` 1,418줄, `LogValidator/Forms/LogScenarioForm.cs` 1,396줄, `Mgmt/ExcelAnalyzer/ExcelAnalyzerForm.cs` 1,309줄, `Utils/Util_Connect.cs` 1,200줄, `AiTrend/AiTrendControl.cs` 1,152줄, `ThemeManager.cs` 1,129줄, `Utils/RdpBannerOverlay.cs` 1,084줄. (`LogValidator/Tests/LogValidatorHarness.cs` 1,271줄은 csproj 미포함 독립 하네스라 운영 코드 기준에서 제외합니다. csproj Compile 105개와 디스크 파일 대조에서 미포함은 이 하네스 1개뿐이었습니다.)
+- 성격이 다릅니다. `DashboardControls`·`ThemeManager`·`RdpBannerOverlay`는 여러 타입이 한 파일에 모인 형태라 타입별 파일 분리가 자연스럽고(추정, 회귀 위험 낮음), `AiTrendService`는 캐시·즐겨찾기·수집·AI 호출이 한 클래스라 책임별 서비스 분리가 맞을 수 있으나 정적 프리로드 상태가 있어 위험 중간입니다. `LogValidatorForm`은 History partial(575줄)만 분리되고 본 파일 과부하가 남았고, `MainUI`도 partial 3개 합계 3,336줄 중 본 파일이 여전히 가장 큽니다. `WorkLogForm` partial 분할(693/342/460/566)은 비교적 고른 좋은 예입니다.
+- Designer 파일(`MainUI.Designer.cs` 1,412줄 등)은 생성 코드라 수동 분리 대상에서 제외합니다.
+
+#### 2. 미사용 후보 — 확실에 가까움 / 후보 구분 (확인, 삭제 단정 아님)
+
+- **확실에 가까움 (private, 선언 외 참조 0, Designer 바인딩 없음)**: `Dashboard/DashboardForm.cs:814` `BtnOpenDashboardDir_Click`, `LogValidator/Forms/LogValidatorMain.cs:46` `LogValidatorMain_Load`(본문도 비어 있음), `MainUI.ListAndAccounts.cs:125` `ObjectListView1_`(partial 그룹 안에서도 0). 필드·타입으로는 `Mgmt/ExcelAnalyzer/ExcelAnalyzerForm.cs:47` `_smallSize`, `MainUI.cs:45` `_isManagementActive`, `MainUI.cs:116` `PresetSelection` enum(실제 사용은 `PresetManager.Preset`).
+- **후보 (public, 선언 외 참조 0 — 실행 파일 프로젝트라 외부 사용 가능성은 낮다고 추정하나 확인한 사실은 아님)**: `DashboardManager`의 `GetHourlyAccessCounts:374`·`GetAiTrendScrapCount:719`·`GetCustomKeywordCount:735`, `Util_MgmtElement`의 `GetTableDataByClipboardFast:152`·`ScanEquipmentTypes:307`·`FindAndClickNodeByNameAsync:351`, `CredentialHelper.UnprotectToSecureString:52`, `ProportionalTabSelector.SetTabTooltips:91`(직전 라운드 관찰과 동일), `Util.InputKeys:323`, `Util_Control.MoveControl:23`, `Util_Element.ClickElementByKeyword:107`, `Util_Option.GetLastLockHandledUtc:40`, `WorkLogModel.CycleNextStatus:43`·`CycleNextPriority:58`.
+- **오버로드에 가려진 후보 (인자 대조)**: `DashboardControls.SetData(int[],int):1097`, `SetProgress(double,string,string,string):952`, `Util_Test.SimulateServerConnect(...,ref bool):74` — 각각 호출 인자가 다른 오버로드로만 갑니다.
+- **클래스·기타 후보**: `TransparentPictureBox.cs:5` 클래스 전체(선언 외 0, csproj 포함만 있음), `ValidatorConstants.STATUS_READY:20`, `ThemeManager.IsRetroPaper:219`, `AiTrendModel.IsAiQuotaExceeded:152`, `RawLogModel.IsMatched:22`, 구독 없는 이벤트 `WorkLogDeepZoomViewer.ZoomChanged:25`·`DashboardManager.StatsUpdated:32`(Invoke만 있고 `+=` 0곳).
+- **미사용으로 보지 않은 것**: override·`IMessageFilter` 구현, JSON 직렬화되는 `DashboardModel` 통계 필드(지우면 저장 형식 변경), 생성 코드 리소스 프로퍼티. 자체 타입 리플렉션은 `Util.cs:450` `GetProperty("Fav"+인덱스)`뿐이라 후보를 문자열로 부르는 경로는 확인되지 않았습니다.
+- **주석 속 죽은 코드**: `ChromeDriverManager.cs:188-276,388-441` 블록 주석 안 초기화 메서드 2개, `Utils/Util_Option.cs:513-564` "안쓰는 기능" 블록 주석 메서드 2개. 보존 이유가 있으면 근거를 남기고, 없으면 제거 후보입니다.
+
+#### 3. 위치가 어긋난 메서드·중복 (확인, 위험도는 이동 시 회귀 위험)
+
+- **폼에 남은 비-UI 로직, 이동 쉬움(낮음)**: ExcelAnalyzer 설정 JSON 로드/저장(`ExcelAnalyzerForm.cs:136-165`), CSV 생성(`:981-1026`, 단 그리드 표시값이 그대로 나가는지 확인 필요), LogScenario 패턴 표시 변환(`LogScenarioForm.cs:356-357`)과 시나리오 폴더 경로(`:1167-1178`, 이미 있는 Repository 쪽으로 합치는 게 자연스러움).
+- **유틸에 섞인 UI 의존**: `Util_Connect`가 MessageBox 직접 표시+ObjectListView 수신(`Utils/Util_Connect.cs:25,31,169,175,452,457`, 중간), `Util_Element` MessageBox(`:96,102`, 낮음~중간), `Util.cs` 한 클래스에 Chrome 팝업·릴리스노트 본문 하드코딩(`:198-305`)·서버정보 파싱·매핑 엑셀 IO 등 책임 5개 이상(같은 네임스페이스 파일 분리만이면 낮음), `Util_ServerList`의 ListView 조작+JSON IO+웹 파싱 3중 책임(중간, 스레드 마샬링 재설계 필요), `Util_Option`의 `Application.OpenForms["MainUI"]` 직접 참조(`:425`, 중간), `Util_Mgmt`·`Util_ImageLoader`·`ConfigManager`(MessageBox 8곳, 시작 흐름에서 Yes/No 선택까지 받음)도 같은 패턴입니다.
+- **중복 구현**: 입력 다이얼로그 3벌(`ExcelAnalyzerForm.cs:671`·`:1284` 같은 파일 내 거의 동일, `LogScenarioForm.cs:1119` — 단 취소 시 반환값 `""` vs `null` 차이가 있어 통일 시 호출부 확인 필수, 낮음), 시나리오 JSON 로드 2벌(`ScenarioRepository.cs:27-38` vs `LogValidatorService.cs:207-227` 수동 역직렬화+정규화 인라인, 중간 — 한쪽만 고쳐지는 사고 방지 가치가 큼), 서버 테이블 파싱 2벌(`ServerLoader.cs:11-38` vs `Util_ServerList.cs:254-276`, 중간), AiTrend 테마 팔레트 하드코딩 4벌(낮음~중간, 시각 회귀만 확인).
+- **이름/위치 불일치 (낮음)**: `LogValidator/Models/PortLifecycleModels.cs:106` 안에 파일 IO 매니저가 Models 파일에 동거(네임스페이스는 이미 Core라 파일만 이동), `ExcelAnalyzerRule.cs`에 동명 클래스 없음, 폼이 `Utils/`에 있음(`AccountManagerForm`·`ServerCredentialDialog`·`ToastNotification`, `GlobalHotkeyManager`·`RdpBannerOverlay` 안에 폼 동거), `MainUI.Mgmt.cs:411-785` 퀵서치 UI가 Mgmt partial에 있음.
+- **이미 잘 분리된 곳 (확인)**: LogValidator Core/Services/Models, WorkLog Repository/Service, ExcelAnalyzer 검증 엔진. 정리 대상은 주로 `Utils/Util*.cs` 혼합과 폼 잔여 로직입니다.
+- **이동 비권장 (추정: 분리 이득 < 위험)**: MainUI 자동로그인/스마트접속 핵심 흐름과 수집 오케스트레이션(`MainUI.Mgmt.cs:181-336`)은 이미 Util 위임이 돼 있고 상태 플래그가 양쪽에 결합돼 있어 지금 건드리지 않는 쪽을 제안합니다. 토스트 2체계 통합, JSON 설정 헬퍼 제네릭화도 이득이 작아 우선순위 낮음입니다.
+
+#### 4. 긴 메서드 (확인, 기준은 점검용)
+
+- 비-Designer 메서드 약 1,049개 중 80줄 초과 78개, 150줄 초과 18개, 200줄 초과 8개입니다. 극단적으로 긴 운영 메서드는 많지 않습니다.
+- 먼저 볼 쪽은 나열형(UI 초기화·테마 색상·컬럼 설정)이 아니라 분기·상태 흐름이 겹치는 쪽입니다: `LogScenarioForm.InitializeScenarioLadderContextMenu:751` 약 292줄(메뉴 구성+핸들러 분기), `AiTrendService.FetchRepositoriesAsync:588` 약 287줄, `FetchNewsRssAsync:973` 약 219줄, `Util_Connect.AutoConnect_3_Step_FetchOTP:639` 약 185줄(깊은 중첩 동반), `ConnectToServer:18` 약 164줄, `WatchSetAnalyzer.ScanWatchSetUnexpectedSignals:128` 약 160줄, `AiTrendControl.dgvAiTrends_CellPainting:561` 약 181줄.
+- 나열형이라 길이만으로 우선순위를 높이지 않을 것: `AiTrendPreviewDialog.InitializeCustomComponents:55` 254줄, `DashboardForm.ApplyThemeColors:198` 246줄, `AccountManagerForm` 생성자 227줄 등.
+- 깊은 중첩은 `DashboardManager.ReadRecentErrorsFromFile:647`, `Util.LoadServerMappingCache:661`, `Util_Connect:782` 등이 상대적으로 깊고, 긴 조건문은 광범위하지 않습니다(`&&`/`||` 3개 이상 한 줄이 전체 46줄). `AiTrendService.cs:780,1139` 약 240자 조건식이 두 곳에 반복되는 것으로 보여 공통 판정 추출 후보입니다(추정).
+
+#### 5. 저장소 루트 정리 후보 (확인)
+
+- 루트에 일회성 패치 스크립트로 보이는 `append.py`·`patch.py`(내용이 거의 같은 코드 삽입 스크립트), `gen_excel.vbs`·`gen_large_excel.vbs`, 빈 파일 `git`, 바이너리 `nuget.exe`(약 8.5MB)·`test.exe`가 추적 중입니다. csproj·문서에서 참조를 찾지 못했습니다. 빌드에 필요한 것이 있으면 근거를 남기고, 아니면 제거/.gitignore 후보입니다. (바이너리 제거는 히스토리 용량을 줄이지 않으니 목적은 혼동 방지입니다.)
+
+#### 6. 정리 우선순위 제안 (단계별 별도 커밋, 기능 수정과 분리)
+
+1. **1단계 — 위험 낮음, 먼저**: 확실에 가까움 미사용 3건+필드/enum 정리, 주석 속 죽은 코드 처리, 루트 스크립트·빈 파일 정리, 입력 다이얼로그 통일(반환값 차이 확인 후), 타입별 파일 분리(`ThemeManager`·`DashboardControls`·`RdpBannerOverlay`·`PortLifecycleModels` 매니저 이동), ExcelAnalyzer 설정 IO 분리. 각 커밋 빌드 확인만으로 충분한 수준입니다.
+2. **2단계 — 중간**: public 미사용 후보 14건+오버로드 3건 삭제 여부 판단(외부 사용 없다고 확인되면), 시나리오 로드 Repository 일원화, `Util_ServerList` 파일 IO 분리, `Util.cs` 책임별 파일 분리.
+3. **3단계 — 동작 변경 수반, 신중히**: `Util_Connect`·`Util_Element`·`ConfigManager` MessageBox를 결과 반환으로 전환(호출부 전수 확인 필요), 분기형 긴 메서드 내부 분리(`FetchRepositoriesAsync` 등 — 테스트가 없는 영역이라 한 메서드씩, 동작 동일성 확인 방법과 함께).
+4. **보류**: MainUI 핵심 흐름 이동, 토스트 체계 통합, JSON 헬퍼 제네릭화. 이득보다 회귀 위험이 크다고 봅니다(반박 환영).
+
+- **요청**: Antigravity는 1~6 항목군별로 동의 / 부분 동의 / 반박을 파일·줄 근거와 함께 답해 주세요. 특히 public 미사용 후보는 "왜 남겨야 하는지"가 있으면 그 근거가 반박이 됩니다. 진행할 단계는 1단계부터, 한 번에 다 하지 마세요. 중요한 충돌이나 사용자 선택 사항은 없습니다. 기존 미해결 항목(AF2·AC1, StepPreviewDialog 가드, 표시 구분, PERF 끈 상태 유지 지시 등)은 이번 점검과 무관하게 그대로 둡니다.
+
+---
+
 ### Muse 기록 — 2026-12-20 사용자 지시: PERF 끈 상태 유지
 
 - 이재형님이 "PERF 자동으로 안켜지게 수정"이라고 지시했습니다. 의미는 사용자가 PERF를 끄면 재시작해도 꺼진 상태가 유지되도록 설정에 저장하라는 것입니다.
