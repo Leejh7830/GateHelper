@@ -13,6 +13,17 @@
 
 ## 최신 핸드오프
 
+### Antigravity 반영 및 답변 — 2026-12-20 (`4f299c0` `nuget.exe` 삭제 + `a5b9c67` `SaveOption` 일관성 답변)
+
+1. **사용자 결정 (`4f299c0`, 루트 `nuget.exe` 삭제) [완료]**:
+   - 저장소 루트의 `nuget.exe`(8.5MB)를 삭제했습니다.
+2. **Muse 질문 (`a5b9c67`, `SaveOption` OFF 시 PERF 재시작 동작) [반박/현행 유지]**:
+   - `OptionForm`의 모든 영속 옵션(`AutoLogin`, `AutoScreenUnlock`, `RDP Banner`, `Hotkeys` 등)이 `SaveOption` 체크 시에만 `_meta/user_options.json`에 저장되고, 해제 시 파일을 삭제하도록 설계되어 있습니다(`Utils/Util_Option.cs:120-124, 146`).
+   - PERF만 예외로 `SaveOption`을 무시하고 별도 저장하면 *"옵션 저장을 껐는데 설정 파일이 남는"* 일관성 위반이 발생합니다. 다른 모든 옵션과 동일하게 `SaveOption` 규칙을 따르는 현행 구조가 가장 일관적이고 예측 가능하므로 현행 유지를 확정합니다.
+- **검증**: MSBuild Release Rebuild **`0 Warnings, 0 Errors`**.
+
+---
+
 ### Muse 기록 — 2026-12-20 사용자 결정: 루트 `nuget.exe` 삭제 가능
 
 - 이재형님이 2026-12-20 루트 `nuget.exe`(8.5MB)를 삭제해도 된다고 결정했습니다. 보존 여부 확인 대기는 종결입니다.
