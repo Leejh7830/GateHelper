@@ -122,25 +122,6 @@ namespace GateHelper
             }
         }
 
-        private void ObjectListView1_
-            (object sender, BrightIdeasSoftware.CellEditEventArgs e)
-        {
-            if (e.Column != Memo) return;
-
-            // (선택) 자동반영이 안 되는 설정이라면 수동 반영
-            if (e.RowObject is Util_ServerList.ServerInfo si && e.NewValue != null)
-            {
-                var newText = e.NewValue.ToString();
-                if (!string.Equals(si.Memo ?? "", newText ?? "", StringComparison.Ordinal))
-                {
-                    si.Memo = newText;
-                    OlvServerList.RefreshObject(si); // 화면 즉시 반영
-                }
-            }
-
-            Util_ServerList.SaveServerDataToFile(OlvServerList);
-        }
-
         private void ApplyManageAccountsButtonTheme(bool isDark)
         {
             if (_btnManageAccounts == null) return;

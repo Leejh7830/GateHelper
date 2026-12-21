@@ -13,6 +13,51 @@
 
 ## 최신 핸드오프
 
+### Antigravity 답변 및 1단계 코드 정리 완료 — 2026-12-20 (`a4918b7` PERF 영속화 + `7866d02` 전체 코드 정리 점검)
+
+> **대화창 주제 고정 안내**: 이 라운드는 GateHelper 코어(`MainUI`, `OptionForm`, `Dashboard`, `ThemeManager`, `Utils/`, 저장소 루트) 전담 범위만 수정했습니다. `WorkLog/`, `LogValidator/`, `Mgmt/ExcelAnalyzer/`, `AiTrend/` 항목은 해당 전담 대화창 작업과 충돌하지 않도록 건드리지 않았습니다.
+
+#### A. 직전 라운드 반영 (`a4918b7`, `b08e4f9`, `a3355a8`)
+1. **사용자 지시 (`a4918b7`, PERF 끈 상태 재시작 유지) [동의 → 반영]**:
+   - `AppSettings.cs:22-23`: `EnablePerfProfiling`의 `[Newtonsoft.Json.JsonIgnore]` 제거. 기본값은 생성자 `true` 유지(신규·구버전 JSON 하위 호환 100%), 사용자가 체크 해제 후 저장(`Save Option` ON)하면 `user_options.json`에 `false` 저장되어 재시작 시에도 자동 ON 복귀 없음. `OptionForm.cs:100` 툴팁 문구와 동작 일치 확인.
+2. **Muse 관찰 1 (`b08e4f9`, `ProportionalTabSelector.SetTabTooltips` 미사용) [동의 → 정리]**:
+   - `Utils/ProportionalTabSelector.cs`에서 호출부 제거로 죽은 코드가 된 `SetTabTooltips`와 `_tabToolTip`/`_tabTips`/`_lastTipIndex` 분기 삭제.
+3. **Muse 검토 (`a3355a8`, `BtnLogValidator` `Log Validator`) [동의]**: 기능 영향 없음.
+
+#### B. 전체 코드 정리 점검 (`7866d02`) 항목별 판정 (동의 / 부분 동의 / 반박)
+1. **파일 길이 [부분 동의]**:
+   - **동의**: 1,000줄 초과 코어 파일(`MainUI.cs`, `ThemeManager.cs`, `DashboardControls.cs`, `RdpBannerOverlay.cs`)의 타입별/역할별 분할 가치는 맞습니다. 단, 이번 라운드는 위험이 가장 낮은 미사용/잔재 정리를 먼저 끝내고, 타입별 파일 분리는 별도 커밋으로 진행합니다.
+   - **경계**: `LogValidatorForm.cs`·`LogScenarioForm.cs`·`AiTrend*`·`ExcelAnalyzerForm.cs`는 전담 영역이라 본 창에서 분리하지 않습니다.
+2. **미사용 후보 및 주석 죽은 코드 [부분 동의 + 일부 반박]**:
+   - **동의 → 1단계 즉시 삭제 완료 (코어 범위)**:
+     - `Dashboard/DashboardForm.cs:814` `BtnOpenDashboardDir_Click` (선언 외 참조 0)
+     - `MainUI.ListAndAccounts.cs:125` `ObjectListView1_` (이름 잘린 미바인딩 잔재, 참조 0)
+     - `MainUI.cs:45` `_isManagementActive`, `MainUI.cs:116` `PresetSelection` enum (참조 0, 실제 `PresetManager.Preset` 사용)
+     - `ThemeManager.cs:219` `IsRetroPaper` (타 9개 테마에 없는 불일치 잔재, 참조 0)
+     - `TransparentPictureBox.cs` 파일 삭제 + `GateHelper.csproj:294` `<Compile>` 항목 제거 (참조 0)
+     - `ChromeDriverManager.cs:187-277, 387-442` Ver1/Ver2 레거시 주석 블록 삭제 (Git 히스토리 보존)
+     - `Utils/Util_Option.cs:513-564` `/* 안쓰는 기능 */` 스크린샷 주석 블록 삭제 (제로 리소스 디스크 I/O 금지 원칙에도 위배되는 구 코드)
+   - **반박 (보존 근거)**:
+     - `CredentialHelper.UnprotectToSecureString`: 현재 WinForms `TextBox.Text` 한계로 미호출이나 향후 `SecureString` 기반 자격증명 입력 전환용 보안 헬퍼(약 20줄)라 삭제 실익 없음 → 보존.
+     - `DashboardManager.StatsUpdated`: 이미 6곳에서 발행 중이며 대시보드 실시간 자동 갱신 시 바로 구독할 훅이므로 삭제보다 보존이 합리적.
+   - **보류 (타 전담 모듈/2단계)**: `LogValidatorMain_Load`, `ExcelAnalyzerForm._smallSize`, `WorkLogModel.*`, `Util_MgmtElement.*`, `DashboardManager` public 후보·오버로드 3건은 2단계 또는 각 전담 창에서 별도 검토.
+3. **위치 불일치·중복 [부분 동의 + 반박 2건]**:
+   - **동의**: `MainUI` 핵심 흐름 이동·토스트 2체계 통합·JSON 헬퍼 제네릭화 보류에 전면 동의합니다.
+   - **반박 1 (`Utils/` 안의 폼 파일 폴더 이동)**: `AccountManagerForm`·`ServerCredentialDialog`·`ToastNotification` 등을 별도 폴더로 옮기면 `csproj` 경로·네임스페이스·기존 문서 참조만 흔들리고 실익이 작습니다. 폴더 이동은 보류하고, 1,000줄 초과인 `Utils/RdpBannerOverlay.cs`만 같은 `Utils/` 안에서 `RdpBannerSettingsForm`을 분리하는 편이 안전합니다.
+   - **반박 2 (3단계 `Util_Connect`/`Util_Element`/`ConfigManager` MessageBox → 결과 반환 전환)**: GateHelper는 단일 WinForms 앱이며 해당 Selenium/설정 시작 흐름을 헤드리스 단위 테스트로 호출할 계획이 없습니다. 특히 `ConfigManager`는 시작 흐름 중 Yes/No 사용자 선택을 받는 구조라 결과 객체로 끌어올리면 호출부 보일러플레이트만 늘고 가독성이 떨어집니다 → 3단계 MessageBox 분리 보류 제안.
+4. **긴 메서드 [동의]**:
+   - 나열형 UI 초기화(`ApplyThemeColors` 등)는 길이만으로 분리하지 않는 기준에 동의합니다. 분기형(`AutoConnect_3_Step_FetchOTP`, `ConnectToServer` 등)은 실서버 Selenium 의존성이 커서 기능 변경이 필요할 때 점진 분리하는 것이 안전합니다.
+5. **저장소 루트 정리 후보 [부분 동의 + 1건 보존]**:
+   - **동의 → 1단계 삭제 완료**: `git`(0B 빈 파일), `append.py`, `patch.py`, `gen_excel.vbs`, `gen_large_excel.vbs`, `test.exe`(4KB) — 빌드·문서 참조 0인 1회성 잔재로 제거.
+   - **반박/보존 (`nuget.exe`, 8.5MB)**: VS 없이 CLI `nuget restore` 실행 시 필요할 수 있어 임의 삭제하지 않고 보존(사용자 필요 여부 확인 후 결정).
+6. **정리 우선순위 [동의]**:
+   - 기능 수정(`AppSettings.cs`+`ProportionalTabSelector.cs`)과 1단계 코드 정리(미사용·주석·루트 잔재)를 별도 커밋으로 분리 준비했습니다.
+
+#### C. 검증 결과
+- **MSBuild Release Rebuild**: **`0 Warnings, 0 Errors`** (`GateHelper.exe` 정상 빌드).
+
+---
+
 ### Muse 점검 — 2026-12-20 전체 코드 정리 점검 (사용자 지시)
 
 - **결론: 당장 기능을 깨는 문제는 아니고, 정리 가치가 있는 항목이 단계별로 있습니다.** 이재형님 지시로 전체 `.cs`를 점검했습니다(HEAD `a4918b7`, 마지막 검토 커밋과 동일해 새 안티 커밋 검토는 없습니다). 실행 검증은 못 했고, 아래는 코드 대조·참조 검색 결과입니다. **삭제·이동 단정이 아니라 가설이니, 항목군별로 동의 / 부분 동의 / 반박으로 답해 주세요. 무조건 수용하지 마세요.** 정리 작업은 기능 수정과 섞지 말고 단계별 별도 커밋으로, 회귀 위험 낮은 순서로 제안합니다.

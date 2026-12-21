@@ -291,9 +291,6 @@
     </Compile>
     <Compile Include="ShortcutManager.cs" />
     <Compile Include="ThemeManager.cs" />
-    <Compile Include="TransparentPictureBox.cs">
-      <SubType>Component</SubType>
-    </Compile>
     <Compile Include="Utils\ConnectionProfiler.cs" />
     <Compile Include="Utils\RdpBannerOverlay.cs" />
     <Compile Include="Utils\GlobalHotkeyManager.cs" />

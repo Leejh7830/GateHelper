@@ -216,7 +216,6 @@ public class ThemeManager
 
     public AppThemeMode CurrentMode => _currentMode;
     public bool IsDarkMode => IsDarkBased(_currentMode);
-    public bool IsRetroPaper => _currentMode == AppThemeMode.RetroPaper;
 
     public void SetTheme(bool newIsDarkMode, PictureBox settingPictureBox, ObjectListView OLV, Form hostForm = null, bool persist = true)
     {

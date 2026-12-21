@@ -42,7 +42,6 @@ namespace GateHelper
         private string mainHandle; // GateOne Main
         private Util_BackgroundMonitor _bgMonitor;
         private string managementHandle => _bgMonitor?.ManagementHandle;  // Manufacturing Management 핸들
-        private bool _isManagementActive => _bgMonitor?.IsManagementActive ?? false; // Manufacturing Management 팝업 플래그
         private ThemeManager _themeManager;
         private bool changeArrow = true;
 
@@ -113,7 +112,6 @@ namespace GateHelper
 
 
 
-        private enum PresetSelection { None, A, B }
         private PresetManager.Preset _currentPreset = PresetManager.Preset.None;
         private Button _btnManageAccounts;
 

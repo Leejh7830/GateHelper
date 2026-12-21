@@ -811,20 +811,6 @@ namespace GateHelper.Dashboard
             }
         }
 
-        private void BtnOpenDashboardDir_Click(object sender, EventArgs e)
-        {
-            try
-            {
-                string dir = DashboardManager.DashboardDirectory;
-                if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
-                Process.Start("explorer.exe", dir);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"대시보드 폴더 열기 실패: {ex.Message}", "오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-        }
-
         private void BtnResetStats_Click(object sender, EventArgs e)
         {
             var res = MessageBox.Show(

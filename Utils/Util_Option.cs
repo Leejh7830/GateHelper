@@ -506,64 +506,6 @@ namespace GateHelper
             string state = isPopupEnabled ? "ON" : "OFF";
             return $"Detect {state} ({successCount})";
         }
-
-        /////////////////////////////////////////////////////////////////////////////////////////
-        ///
-
-        /* 안쓰는 기능 
-        public static void SaveFullDesktopScreenshot(string reason)
-        {
-            try
-            {
-                string folderPath = Path.Combine(Application.StartupPath, "FullScreenshots");
-                if (!Directory.Exists(folderPath)) Directory.CreateDirectory(folderPath);
-
-                // 주 모니터의 해상도 가져오기
-                Rectangle bounds = Screen.PrimaryScreen.Bounds;
-
-                using (Bitmap bitmap = new Bitmap(bounds.Width, bounds.Height))
-                {
-                    using (Graphics g = Graphics.FromImage(bitmap))
-                    {
-                        // 화면 전체 복사
-                        g.CopyFromScreen(Point.Empty, Point.Empty, bounds.Size);
-                    }
-
-                    string fileName = $"{DateTime.Now:yyyyMMdd_HHmmss}_Full_{reason}.png";
-                    bitmap.Save(Path.Combine(folderPath, fileName), ImageFormat.Png);
-                    LogMessage($"[Full Screenshot] Saved: {fileName}", Level.Info);
-                }
-            }
-            catch (Exception ex)
-            {
-                LogMessage($"Desktop Screenshot Failed: {ex.Message}", Level.Error);
-            }
-        }
-
-        private static void SaveScreenshot(IWebDriver driver, string reason)
-        {
-            try
-            {
-                string folderPath = Path.Combine(Application.StartupPath, "ErrorScreenshots");
-                if (!Directory.Exists(folderPath)) Directory.CreateDirectory(folderPath);
-
-                string fileName = $"{DateTime.Now:yyyyMMdd_HHmmss}_{reason}.png";
-                string filePath = Path.Combine(folderPath, fileName);
-
-                ITakesScreenshot screenshotDriver = driver as ITakesScreenshot;
-                Screenshot screenshot = screenshotDriver.GetScreenshot();
-                screenshot.SaveAsFile(filePath);
-
-                LogMessage($"[Screenshot] Saved due to: {reason} -> {fileName}", Level.Info);
-            }
-            catch (Exception ex)
-            {
-                LogMessage($"Failed to save screenshot: {ex.Message}", Level.Error);
-            }
-        }
-        */
-
-
     }
 }
 
