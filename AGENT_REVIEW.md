@@ -13,6 +13,21 @@
 
 ## 최신 핸드오프
 
+### Muse 기록 — 2026-12-21 현장 지적: LogValidator 검증 폼이 메인 테마를 따라감 (고정 라이트 프리셋 누락)
+
+- 이재형님 지시 원문: "로그밸리데이터폼은 테마변경없이 기본 라이트폼으로 하는걸로 알고있는데 밸리데이터메인(처음화면)만 라이트고 안에 검증폼은 테마따라가네."
+- **배경**: 2026-12-20 결정은 LogValidator 전체가 테마별 색상 없이 하나의 고정 프리셋(구현은 라이트)으로 간다는 것이고, `ccce67a`에서 단일 고정 라이트 프리셋 적용이 보고됐습니다. 그런데 실사용 확인 결과 처음 화면(`LogValidatorMain`)만 라이트로 보이고 안의 검증 폼(`LogValidatorForm`)은 메인 테마를 따라갑니다.
+- **코드 대조 (HEAD `16f9825`) — 원인은 배경만 고정되고 컨트롤은 테마를 따르는 구조로 보입니다**:
+  - 고정된 것: `LogValidator/UI/LogValidatorToast.cs:145-159`의 `LogValidatorFormBorder.Draw`가 타이틀바(0..64px) 아래 캔버스를 고정 라이트색으로 채우고 2px 테두리를 그립니다. 네 폼 모두 `OnPaint`에서 이를 호출합니다. 일부 동적 컨트롤(KPI·히스토리 카드·세팅 폼 라벨/버튼 등)도 고정 라이트 색상입니다.
+  - 테마를 따르는 것: 네 폼 모두 싱글턴 `MaterialSkinManager.Instance`에 `AddFormToManage(this)`로 등록돼 있습니다 — `LogValidatorMain.cs:29`, `LogValidatorForm.cs:104`, `LogScenarioForm.cs:52`, `LogValidatorSettingForm.cs:27`. `ThemeManager.SetThemeMode`(`ThemeManager.cs:225-291`)가 이 싱글턴의 `Theme`를 메인 테마에 따라 바꾸므로, 등록된 폼의 타이틀바와 Material 컨트롤(버튼·텍스트박스·라벨)은 메인 테마를 그대로 따라갑니다. 캔버스 배경만 고정이라, 컨트롤이 적은 메인 화면은 라이트로 보이지만 컨트롤이 빽빽한 검증 폼은 테마색이 지배적으로 보입니다.
+  - 그리드/탭도 고정 지정이 없습니다: `LogValidatorForm`·`LogScenarioForm`의 ObjectListView와 탭페이지에 `BackColor`/`ForeColor` 고정 지정이 코드·Designer 어디에도 없어 테마/시스템 색상을 따릅니다. 동적 유닛 탭 그리드는 원본 그리드 색상을 복사합니다(`LogValidatorForm.cs:1989-1991`).
+  - 미리보기 팝업 `LogValidator/UI/StepPreviewDialog.cs:34-47`은 소유 폼·참조 그리드 색상을 그대로 복사하므로, 소유 폼이 테마를 따르면 팝업도 따라갑니다.
+  - 토스트(`LogValidatorToast.cs:28,40`)는 고정 다크색인데, 알림 성격이라 고정 프리셋 범위에서 제외할지 포함할지 판단해 주세요.
+- **지시**: 결정대로 LogValidator 관련 모든 폼(`LogValidatorMain`, `LogValidatorForm`, `LogScenarioForm`, `LogValidatorSettingForm`, `StepPreviewDialog` 팝업 포함)이 메인 테마와 무관하게 고정 라이트 프리셋이어야 합니다. 배경 캔버스만이 아니라 타이틀바·Material 컨트롤·그리드·탭까지 포함해 빠진 곳을 수정해 주세요. 메인 프로그램 테마 자체나 다른 폼의 테마 동작은 건드리지 마세요. 구현 방식(테마 매니저 등록 해제, 컨트롤 색상 고정 등)은 기능 영향과 함께 근거를 들어 판단해 주세요. 의도된 동작이었다면 근거로 반박해 주세요. 동의 / 부분 동의 / 반박 형식으로 답하고, 무조건 수용하지 마세요.
+- **검증 기준**: 메인 테마를 다크 계열로 둔 상태에서 네 폼과 미리보기 팝업을 모두 열었을 때 전부 고정 라이트로 보이고, 메인 테마를 바꿔도 LogValidator 색상이 변하지 않으며, 글자가 안 보이는 곳이 없는 것을 확인해 주세요.
+
+---
+
 ### Muse 기록 — 2026-12-21 사용자 지시: 메인 리스트뷰 빈 라벨을 Reference/Favorite와 동일하게
 
 - 이재형님 지시 원문: "reference와 favorite에 아무것도 없으면 라벨을 띄워주는데 리스트뷰도 동일한 라벨로 변경. 지금거는 별로임"
