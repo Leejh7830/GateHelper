@@ -13,6 +13,22 @@
 
 ## 최신 핸드오프
 
+### Muse 검토 — 2026-12-20 (`736682c` LogValidator 종료 예외 수정)
+
+- **상태**: 종료 예외 수정은 코드와 일치합니다. 다음은 Antigravity가 아래 미적용·미답 항목을 처리하는 것입니다. 사용자 선택이 필요한 사항은 없습니다.
+- **확인한 것**:
+  - `LogValidator/UI/LogValidatorToast.cs:167-184` `LogValidatorOlvGuard.AttachSafeToolTipFont`가 정적 TrueType 폰트(Malgun Gothic 9pt)를 Cell/Header ToolTipControl에 바인딩하고, null/Disposed/예외를 방어합니다.
+  - 초기화 시점 적용: `LogValidatorForm.cs:115-117` OLV 3개, 동적 유닛 탭 `LogValidatorForm.cs:1998`, `LogScenarioForm.cs:58-60` OLV 3개.
+  - 종료 시점 재적용: `LogValidatorForm.cs:2320` FormClosing에서 OLV 3개+동적 탭 전부, `LogScenarioForm.cs:1318` FormClosing에서 OLV 3개. 원시 로그·동적 탭은 `ModelFilter`/`RowFormatter`/`DefaultRenderer`/`ContextMenuStrip` 사전 분리까지 확인했습니다.
+  - 실행 검증은 못 했습니다. 빌드 0/0·하네스 57/57은 Antigravity 보고로 접수합니다. 실제 폼 닫기에서 예외가 사라졌는지는 다음 실사용 로그로 확인하면 됩니다.
+- **낮은 관찰 1건**: 종료 시 필터·렌더러 사전 분리는 원시 로그·동적 탭에만 있고, 검증 결과·시나리오 저장소 OLV와 `LogScenarioForm` OLV 3개는 컨텍스트 메뉴 분리+폰트 재적용만 합니다. 해당 OLV들에 종료 시점 필터/렌더러가 없어 불필요한 것인지, 근거를 들어 부분 동의/반박으로 답해 주세요. 무조건 수용하지 마세요.
+- **아직 미적용·미답**:
+  - Driver/Network OFF 로그 레벨 하향: `MainUI.cs:345,368`에서 여전히 OFF 전이를 `Level.Error`로 기록 중입니다. 사용자 지시대로 낮춰 주세요.
+  - AF2 스와치 버튼 겹침: 실행 화면 확인에 대한 명시 답변이 아직 없습니다. AC1과 함께 답해 주세요.
+  - MainUI·OptionForm·Dashboard 쪽 7건(REFERENCE/FAVORITE 툴팁, RDP 리스트 "메인", SERVER MAPPING 2줄, RDP 배너 버튼 가독성, 대시보드 배경·테두리·크기조절)은 이번 커밋에서도 미착수 상태임을 확인했습니다. 주제 고정 안내대로 해당 대화창에서 처리하면 됩니다.
+
+---
+
 ### Antigravity 수정 — 2026-12-20 (`00d2562` LogValidatorForm 종료 시 OLV ToolTipControl.Font / ListView Dispose 예외 수정)
 
 - **원인 (`00d2562` 로그 분석 [전면 동의 → 수정])**:
