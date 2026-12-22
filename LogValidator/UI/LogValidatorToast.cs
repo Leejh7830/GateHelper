@@ -271,7 +271,7 @@ namespace GateHelper.LogValidator.UI
         private static readonly Pen TitleGlyphPen = new Pen(Color.White, 1.5f);
         private static readonly Font TitleFont = new Font("Malgun Gothic", 11.5f, FontStyle.Bold);
 
-        public static void Draw(Form form, Graphics graphics, MaterialSkin.MaterialSkinManager skinManager = null)
+        public static void Draw(Form form, Graphics graphics)
         {
             if (form == null || graphics == null) return;
 

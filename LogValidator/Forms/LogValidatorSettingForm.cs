@@ -182,6 +182,7 @@ namespace GateHelper.LogValidator
             box.Location = new Point(x, y);
             box.Size = new Size(w, h);
             box.Multiline = true;
+            box.AcceptsReturn = true;
             box.ScrollBars = ScrollBars.Vertical;
             box.BorderStyle = BorderStyle.FixedSingle;
             box.BackColor = LogValidatorFixedTheme.SurfaceWhite;
