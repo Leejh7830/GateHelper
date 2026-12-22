@@ -366,3 +366,4 @@ FodyWeavers.xsd
 _meta/log_validator_history.json
 _meta/log_validator_rules.json
 _meta/log_validator_config.dat
+_meta/log_validator_unit_templates.json

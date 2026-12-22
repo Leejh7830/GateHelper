@@ -135,5 +135,122 @@ namespace GateHelper.LogValidator.Core
                 ? currentScenarioDir
                 : defaultScenariosDir;
         }
+
+        public static List<ScenarioValidationIssue> ValidateSteps(List<ScenarioStepModel> steps)
+        {
+            var issues = new List<ScenarioValidationIssue>();
+            if (steps == null || steps.Count == 0)
+                return issues;
+
+            var groupIndices = new Dictionary<int, List<int>>();
+
+            for (int i = 0; i < steps.Count; i++)
+            {
+                var step = steps[i];
+                if (step == null) continue;
+                int displayNo = step.StepNo > 0 ? step.StepNo : (i + 1);
+                string name = string.IsNullOrWhiteSpace(step.EventName) ? "(이름 없음)" : step.EventName;
+
+                if (string.IsNullOrWhiteSpace(step.MaskingPattern))
+                {
+                    issues.Add(new ScenarioValidationIssue
+                    {
+                        Severity = ScenarioIssueSeverity.Error,
+                        StepNo = displayNo,
+                        Message = $"Step {displayNo} ({name}): MaskingPattern이 비어 있습니다."
+                    });
+                }
+
+                if (step.GroupId > 0)
+                {
+                    if (!groupIndices.TryGetValue(step.GroupId, out var list))
+                    {
+                        list = new List<int>();
+                        groupIndices[step.GroupId] = list;
+                    }
+                    list.Add(i);
+                }
+            }
+
+            foreach (var kv in groupIndices.OrderBy(k => k.Key))
+            {
+                int gid = kv.Key;
+                var idxList = kv.Value;
+                if (idxList.Count == 1)
+                {
+                    int displayNo = steps[idxList[0]].StepNo > 0 ? steps[idxList[0]].StepNo : (idxList[0] + 1);
+                    issues.Add(new ScenarioValidationIssue
+                    {
+                        Severity = ScenarioIssueSeverity.Warning,
+                        StepNo = displayNo,
+                        Message = $"Group #{gid} (Step {displayNo}): 그룹 멤버가 1개뿐입니다. (단독 그룹)"
+                    });
+                }
+                else
+                {
+                    bool split = false;
+                    for (int k = 1; k < idxList.Count; k++)
+                    {
+                        if (idxList[k] != idxList[k - 1] + 1)
+                        {
+                            split = true;
+                            break;
+                        }
+                    }
+                    if (split)
+                    {
+                        string stepList = string.Join(", ", idxList.Select(idx => steps[idx].StepNo > 0 ? steps[idx].StepNo : (idx + 1)));
+                        int firstNo = steps[idxList[0]].StepNo > 0 ? steps[idxList[0]].StepNo : (idxList[0] + 1);
+                        issues.Add(new ScenarioValidationIssue
+                        {
+                            Severity = ScenarioIssueSeverity.Warning,
+                            StepNo = firstNo,
+                            Message = $"Group #{gid}: 그룹 멤버가 연속되지 않고 분리되어 있습니다. (Step {stepList})"
+                        });
+                    }
+                }
+            }
+
+            var firstStep = steps[0];
+            if (firstStep != null && firstStep.IsOptional)
+            {
+                int firstNo = firstStep.StepNo > 0 ? firstStep.StepNo : 1;
+                string firstName = string.IsNullOrWhiteSpace(firstStep.EventName) ? "(이름 없음)" : firstStep.EventName;
+                issues.Add(new ScenarioValidationIssue
+                {
+                    Severity = ScenarioIssueSeverity.Warning,
+                    StepNo = firstNo,
+                    Message = $"Step {firstNo} ({firstName}): 첫 번째 스텝이 Optional로 설정되어 있습니다."
+                });
+            }
+
+            var lastStep = steps[steps.Count - 1];
+            if (lastStep != null && lastStep.TimeoutSeconds > 0)
+            {
+                int lastNo = lastStep.StepNo > 0 ? lastStep.StepNo : steps.Count;
+                string lastName = string.IsNullOrWhiteSpace(lastStep.EventName) ? "(이름 없음)" : lastStep.EventName;
+                issues.Add(new ScenarioValidationIssue
+                {
+                    Severity = ScenarioIssueSeverity.Warning,
+                    StepNo = lastNo,
+                    Message = $"Step {lastNo} ({lastName}): 마지막 스텝의 Timeout({lastStep.TimeoutSeconds}s)은 다음 스텝이 없어 적용되지 않습니다."
+                });
+            }
+
+            return issues;
+        }
+    }
+
+    public enum ScenarioIssueSeverity
+    {
+        Warning,
+        Error
+    }
+
+    public sealed class ScenarioValidationIssue
+    {
+        public ScenarioIssueSeverity Severity { get; set; }
+        public int StepNo { get; set; }
+        public string Message { get; set; }
     }
 }

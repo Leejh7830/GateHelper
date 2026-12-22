@@ -38,9 +38,21 @@ namespace GateHelper.LogValidator
         private string _originalLogBackup = string.Empty; // [수동 마스킹 보존 락] 원본 로그 백업용
         private ScenarioStepModel _selectedLadderStepForEdit;
         private string _currentScenarioDirectory; // [LV-4] 하위 폴더 시나리오 편집 시 원본 저장 경로 유지
+        private string _loadedFilePath; // 현재 편집 중인 시나리오 파일 전체 경로 (중복 창 방지 및 자체 저장/이름변경 감지용)
+        private DateTime _loadedFileWriteTimeUtc = DateTime.MinValue; // 외부 수정 충돌 감지용 마지막 쓰기 시각
         private string _savedSnapshot = string.Empty; // [UX-8(d)] 스냅샷 기반 미저장 변경 감지
         private TextBox _txtRawLogFind; // [UX-8(a)] 원시 로그 최소 찾기 입력창
         private int _rawFindIndex = -1;
+
+        public string LoadedFilePath => _loadedFilePath;
+
+        public void SetTargetDirectory(string directoryPath)
+        {
+            if (!string.IsNullOrEmpty(directoryPath) && Directory.Exists(directoryPath))
+            {
+                _currentScenarioDirectory = directoryPath;
+            }
+        }
 
         // 💡 [성능 최적화] 마스킹 패턴을 정규식으로 변환할 때마다 새로 생성하지 않고 캐싱하여 재사용
         private Dictionary<string, Regex> _previewRegexCache = new Dictionary<string, Regex>();
@@ -59,8 +71,13 @@ namespace GateHelper.LogValidator
             LogValidatorOlvGuard.AttachSafeToolTipFont(olvScenarioLadder);
             InitializeDropZone();
             InitializeBuilderContextMenu(); // 💡 생성자에서 1회만 생성 (선택 시마다 재생성하던 버그 수정)
+            InitializeUnitRepositoryContextMenu(); // 유닛 카드 우클릭 삭제 메뉴
             InitializeSideToggle();         // 💡 우측 컨트롤 패널 슬라이드 토글
             ApplyPhase3UiPolish();          // 💡 [LV-12 / LV-13] 리사이즈 Anchor, 재드롭, BMP 버튼 텍스트 적용
+
+            // 영속 저장된 유닛 템플릿 카드 자동 복원
+            _unitTemplateList = UnitTemplateRepository.LoadTemplates();
+            olvUnitRepository.SetObjects(_unitTemplateList);
 
             // [단일 고정 라이트 프리셋] 버튼·그리드·입력창·패널 전체 고정 라이트 팔레트 일괄 적용
             LogValidatorFixedTheme.StylePrimaryButton(btnRegisterUnit);
@@ -93,7 +110,26 @@ namespace GateHelper.LogValidator
 
         private bool HasUnsavedChanges()
         {
-            return !string.Equals(_savedSnapshot, BuildScenarioSnapshot(), StringComparison.Ordinal);
+            bool ladderDirty = !string.Equals(_savedSnapshot, BuildScenarioSnapshot(), StringComparison.Ordinal);
+            bool builderDirty = !string.IsNullOrWhiteSpace(txtEventName?.Text) || !string.IsNullOrWhiteSpace(rtbMaskedPreview?.Text);
+            return ladderDirty || builderDirty;
+        }
+
+        private string FormatValidationIssues(List<ScenarioValidationIssue> issues)
+        {
+            var sb = new System.Text.StringBuilder();
+            int limit = Math.Min(issues.Count, 10);
+            for (int i = 0; i < limit; i++)
+            {
+                var issue = issues[i];
+                string tag = issue.Severity == ScenarioIssueSeverity.Error ? "[오류]" : "[경고]";
+                sb.AppendLine($"• {tag} {issue.Message}");
+            }
+            if (issues.Count > limit)
+            {
+                sb.AppendLine($"... 외 {issues.Count - limit}건");
+            }
+            return sb.ToString().TrimEnd();
         }
 
         private void ApplyPhase3UiPolish()
@@ -220,6 +256,7 @@ namespace GateHelper.LogValidator
         // 💡 [신규 UX 고도화 인터락] 검증기에서 우클릭 소환 시 파일 경로를 직접 물고 열리는 생성자
         public LogScenarioForm(string autoLoadFilePath) : this()
         {
+            _loadedFilePath = autoLoadFilePath;
             // 폼이 로드되어 완전히 활성화된 시점에 안전하게 파일 로드 엔진 트리거
             this.Load += (s, e) =>
             {
@@ -562,6 +599,41 @@ namespace GateHelper.LogValidator
             rtbMaskedPreview.ContextMenuStrip = cms;
         }
 
+        private void InitializeUnitRepositoryContextMenu()
+        {
+            var cms = new ContextMenuStrip();
+            var menuDeleteCard = new ToolStripMenuItem("카드 삭제 (Delete Card)", null, (s, e) =>
+            {
+                var selected = olvUnitRepository.SelectedObject as UnitTemplateModel;
+                if (selected == null) return;
+
+                var confirm = MessageBox.Show(
+                    $"'{selected.EventName}' 유닛 카드를 삭제하시겠습니까?\n(이미 시나리오 사다리에 추가된 스텝은 영향을 받지 않습니다.)",
+                    "유닛 카드 삭제", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                if (confirm != DialogResult.Yes) return;
+
+                _unitTemplateList.Remove(selected);
+                if (_selectedTemplateForEdit == selected)
+                {
+                    _selectedTemplateForEdit = null;
+                    txtEventName.Text = string.Empty;
+                    rtbMaskedPreview.Clear();
+                }
+
+                olvUnitRepository.SetObjects(_unitTemplateList);
+                UnitTemplateRepository.SaveTemplates(_unitTemplateList);
+                ShowToast($"✓ 유닛 카드가 삭제되었습니다 ({selected.EventName})");
+            });
+
+            cms.Opening += (s, e) =>
+            {
+                menuDeleteCard.Enabled = (olvUnitRepository.SelectedObject is UnitTemplateModel);
+            };
+
+            cms.Items.Add(menuDeleteCard);
+            olvUnitRepository.ContextMenuStrip = cms;
+        }
+
         #endregion
 
         #region [3. Register & Update Interlock Engine]
@@ -605,6 +677,7 @@ namespace GateHelper.LogValidator
 
                 olvUnitRepository.RefreshObject(_selectedTemplateForEdit);
                 _selectedTemplateForEdit = null;
+                UnitTemplateRepository.SaveTemplates(_unitTemplateList);
             }
             else
             {
@@ -617,6 +690,7 @@ namespace GateHelper.LogValidator
                 var newUnit = new UnitTemplateModel { EventName = eventName, MaskingPattern = patternText };
                 _unitTemplateList.Add(newUnit);
                 olvUnitRepository.SetObjects(_unitTemplateList);
+                UnitTemplateRepository.SaveTemplates(_unitTemplateList);
             }
 
             txtEventName.Text = string.Empty;
@@ -642,6 +716,7 @@ namespace GateHelper.LogValidator
 
         private void olvUnitRepository_MouseDown(object sender, MouseEventArgs e)
         {
+            if (e.Button != MouseButtons.Left) return;
             if (olvUnitRepository.SelectedObject == null) return;
 
             var selectedTemplate = olvUnitRepository.SelectedObject as UnitTemplateModel;
@@ -1186,18 +1261,23 @@ namespace GateHelper.LogValidator
 
         private void btnNew_Click(object sender, EventArgs e)
         {
-            if (_scenarioLadderList.Count > 0)
+            if (HasUnsavedChanges())
             {
-                var dialogResult = MessageBox.Show("작성 중인 시나리오 사다리가 완전히 초기화됩니다. 계속하시겠습니까?", "Warning", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                var dialogResult = MessageBox.Show("저장되지 않은 변경사항이 모두 초기화됩니다. 계속하시겠습니까?", "Warning", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
                 if (dialogResult == DialogResult.No) return;
             }
 
             _scenarioLadderList.Clear();
             _previewRegexCache.Clear();
             _currentScenarioDirectory = null;
+            _loadedFilePath = null;
+            _loadedFileWriteTimeUtc = DateTime.MinValue;
             _selectedLadderStepForEdit = null;
+            _selectedTemplateForEdit = null;
             olvScenarioLadder.SetObjects(_scenarioLadderList);
             txtScenarioName.Text = string.Empty;
+            txtEventName.Text = string.Empty;
+            rtbMaskedPreview.Clear();
             MarkScenarioClean();
         }
 
@@ -1227,25 +1307,93 @@ namespace GateHelper.LogValidator
                 return;
             }
 
+            // 저장 전 구조 검증 경고 (저장을 막지 않되 오류/경고 항목을 사전 안내)
+            var validationIssues = ScenarioLadderOps.ValidateSteps(_scenarioLadderList);
+            if (validationIssues.Count > 0)
+            {
+                var proceed = MessageBox.Show(
+                    $"시나리오 구조 검증에서 {validationIssues.Count}건의 항목이 발견되었습니다.\n\n{FormatValidationIssues(validationIssues)}\n\n그래도 저장하시겠습니까?",
+                    "시나리오 구조 검증 확인", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                if (proceed != DialogResult.Yes) return;
+            }
+
             try
             {
                 // 💡 [LV-4] 하위 폴더에서 불러온 시나리오는 원본 폴더에 그대로 저장
                 string targetDir = ScenarioLadderOps.ResolveSaveDirectory(_currentScenarioDirectory, GetScenarioDirectoryPath());
                 string targetFilePath = Path.Combine(targetDir, $"{scenarioName}.json");
 
-                if (File.Exists(targetFilePath))
+                bool isSameLoadedFile = !string.IsNullOrEmpty(_loadedFilePath) &&
+                    string.Equals(Path.GetFullPath(targetFilePath), Path.GetFullPath(_loadedFilePath), StringComparison.OrdinalIgnoreCase);
+                bool deleteOldFileAfterSave = false;
+                string oldFilePathToDelete = null;
+
+                if (isSameLoadedFile)
+                {
+                    // 본인 파일을 그대로 저장할 때는 덮어쓰기 팝업을 생략하되, 외부 수정 충돌은 감지
+                    if (File.Exists(targetFilePath) && _loadedFileWriteTimeUtc != DateTime.MinValue)
+                    {
+                        DateTime diskWriteUtc = File.GetLastWriteTimeUtc(targetFilePath);
+                        if (Math.Abs((diskWriteUtc - _loadedFileWriteTimeUtc).TotalSeconds) > 2.0)
+                        {
+                            var conflictConfirm = MessageBox.Show(
+                                $"'{scenarioName}.json' 파일이 열린 이후 외부(또는 다른 창)에서 수정되었습니다.\n현재 편집 내용으로 덮어쓰시겠습니까?",
+                                "외부 수정 충돌 확인", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                            if (conflictConfirm != DialogResult.Yes) return;
+                        }
+                    }
+                }
+                else if (!string.IsNullOrEmpty(_loadedFilePath) && File.Exists(_loadedFilePath))
+                {
+                    // 불러온 시나리오의 이름을 변경해 저장하는 경우: 이름 변경(기존 삭제) vs 복제 저장(기존 유지) 선택
+                    if (File.Exists(targetFilePath))
+                    {
+                        var overwriteConfirm = MessageBox.Show(
+                            $"'{scenarioName}.json' 파일이 이미 존재합니다.\n덮어쓰시겠습니까?",
+                            "덮어쓰기 확인", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                        if (overwriteConfirm != DialogResult.Yes) return;
+                    }
+
+                    var renameChoice = MessageBox.Show(
+                        $"시나리오 이름이 '{Path.GetFileName(_loadedFilePath)}' → '{scenarioName}.json'(으)로 변경되었습니다.\n\n[예(Y)] 이름 변경 (기존 파일 삭제)\n[아니오(N)] 다른 이름으로 복제 저장 (기존 파일 유지)\n[취소] 저장 취소",
+                        "이름 변경 / 복제 저장", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                    if (renameChoice == DialogResult.Cancel) return;
+                    if (renameChoice == DialogResult.Yes)
+                    {
+                        deleteOldFileAfterSave = true;
+                        oldFilePathToDelete = _loadedFilePath;
+                    }
+                }
+                else if (File.Exists(targetFilePath))
                 {
                     var confirmResult = MessageBox.Show(
                         $"'{scenarioName}.json' 파일이 이미 존재합니다.\n덮어쓰시겠습니까?",
-                        "덮어쓰기 확인", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                        "덮어쓰기 확인", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
 
                     if (confirmResult != DialogResult.Yes) return;
                 }
 
                 ScenarioRepository.SaveSteps(targetFilePath, _scenarioLadderList);
+
+                if (deleteOldFileAfterSave && !string.IsNullOrEmpty(oldFilePathToDelete) && File.Exists(oldFilePathToDelete))
+                {
+                    try { File.Delete(oldFilePathToDelete); }
+                    catch (Exception delEx)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"기존 시나리오 파일 삭제 실패: {delEx.Message}");
+                    }
+                }
+
+                _loadedFilePath = targetFilePath;
+                _loadedFileWriteTimeUtc = File.GetLastWriteTimeUtc(targetFilePath);
+                _currentScenarioDirectory = ScenarioLadderOps.IsInsideScenariosDirectory(targetFilePath, GetScenarioDirectoryPath())
+                    ? Path.GetDirectoryName(targetFilePath)
+                    : null;
                 MarkScenarioClean();
 
-                ShowToast($"✓ 저장되었습니다  ({scenarioName}.json)");
+                ShowToast(deleteOldFileAfterSave
+                    ? $"✓ 이름이 변경되어 저장되었습니다  ({scenarioName}.json)"
+                    : $"✓ 저장되었습니다  ({scenarioName}.json)");
 
                 // 💡 [실시간 크로스 폼 인터락] 저장이 완료되었음을 글로벌 브로커를 통해 검증기 창에 즉각 통지
                 Core.ScenarioEventBroker.PublishScenarioSaved();
@@ -1258,14 +1406,14 @@ namespace GateHelper.LogValidator
 
         private void btnLoad_Click(object sender, EventArgs e)
         {
-            // 💡 1. [기존 안전 인터락 보존] 데이터 덮어쓰기 사전 가드
-            if (_scenarioLadderList.Count > 0)
+            // 💡 1. [기존 안전 인터락 보존] 미저장 변경사항 가드 (스냅샷 + 빌더 초안 통합)
+            if (HasUnsavedChanges())
             {
-                var dialogResult = MessageBox.Show("불러오기를 진행하면 현재 사다리가 덮어써집니다. 진행하시겠습니까?", "Warning", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                var dialogResult = MessageBox.Show("저장되지 않은 변경사항이 있습니다.\n불러오기를 진행하면 현재 작업 내용이 덮어써집니다. 계속하시겠습니까?", "Warning", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
                 if (dialogResult == DialogResult.No) return;
             }
 
-            string targetDir = GetScenarioDirectoryPath();
+            string targetDir = ScenarioLadderOps.ResolveSaveDirectory(_currentScenarioDirectory, GetScenarioDirectoryPath());
 
             using (var openFileDialog = new OpenFileDialog())
             {
@@ -1301,7 +1449,10 @@ namespace GateHelper.LogValidator
                     _currentScenarioDirectory = ScenarioLadderOps.IsInsideScenariosDirectory(filePath, GetScenarioDirectoryPath())
                         ? Path.GetDirectoryName(filePath)
                         : null;
+                    _loadedFilePath = filePath;
+                    _loadedFileWriteTimeUtc = File.GetLastWriteTimeUtc(filePath);
                     _selectedLadderStepForEdit = null;
+                    _selectedTemplateForEdit = null;
                     _previewRegexCache.Clear();
 
                     // 💡 [교정] 화면에 뿌리기 전에 꼬여있거나 0으로 채워진 StepNo를 1, 2, 3... 순서대로 강제 재배정합니다.
@@ -1309,9 +1460,20 @@ namespace GateHelper.LogValidator
 
                     olvScenarioLadder.BuildList(true);
                     txtScenarioName.Text = Path.GetFileNameWithoutExtension(filePath);
+                    txtEventName.Text = string.Empty;
+                    rtbMaskedPreview.Clear();
                     RefreshStepTooltips();
                     RefreshAndGroupVisual();
                     MarkScenarioClean();
+
+                    // 로드 시 외부/수동 편집 JSON 구조 검증 (로드를 막지 않고 경고만 요약 안내)
+                    var issues = ScenarioLadderOps.ValidateSteps(_scenarioLadderList);
+                    if (issues.Count > 0)
+                    {
+                        MessageBox.Show(
+                            $"불러온 시나리오에서 {issues.Count}건의 구조 검증 항목이 감지되었습니다.\n(파일은 정상 로드되었으며 편집기에서 바로 수정할 수 있습니다.)\n\n{FormatValidationIssues(issues)}",
+                            "시나리오 구조 검증 안내", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
                 }
             }
             catch (Exception ex)

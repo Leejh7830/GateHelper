@@ -61,4 +61,78 @@ namespace GateHelper.LogValidator.Services
             return list;
         }
     }
+
+    /// <summary>
+    /// [사용자 결정: 유닛 템플릿 카드 영속화]
+    /// _meta/log_validator_unit_templates.json에 유닛 템플릿 카드(이벤트명 + 마스킹 패턴)를 저장/로드합니다.
+    /// 기존 시나리오 파일 형식 및 스텝 복사본 동작과 완전히 독립되어 있습니다.
+    /// </summary>
+    public static class UnitTemplateRepository
+    {
+        private static readonly JsonSerializerOptions _readOptions = new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true
+        };
+
+        private static readonly JsonSerializerOptions _writeOptions = new JsonSerializerOptions
+        {
+            WriteIndented = true
+        };
+
+        public static string DefaultFilePath => Util.GetMetaPath("log_validator_unit_templates.json");
+
+        public static List<UnitTemplateModel> LoadTemplates(string customPath = null)
+        {
+            string path = string.IsNullOrWhiteSpace(customPath) ? DefaultFilePath : customPath;
+            var result = new List<UnitTemplateModel>();
+            if (!File.Exists(path)) return result;
+
+            try
+            {
+                string json = File.ReadAllText(path);
+                var loaded = JsonSerializer.Deserialize<List<UnitTemplateModel>>(json, _readOptions);
+                if (loaded == null) return result;
+
+                var seen = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
+                foreach (var item in loaded)
+                {
+                    if (item == null || string.IsNullOrWhiteSpace(item.EventName) || string.IsNullOrWhiteSpace(item.MaskingPattern))
+                        continue;
+                    string key = item.EventName.Trim().ToUpperInvariant();
+                    if (seen.Add(key))
+                    {
+                        result.Add(new UnitTemplateModel
+                        {
+                            EventName = key,
+                            MaskingPattern = item.MaskingPattern.Trim()
+                        });
+                    }
+                }
+            }
+            catch
+            {
+                // 손상된 카드 파일은 빈 목록으로 안전 복구
+            }
+
+            return result;
+        }
+
+        public static void SaveTemplates(List<UnitTemplateModel> templates, string customPath = null)
+        {
+            string path = string.IsNullOrWhiteSpace(customPath) ? DefaultFilePath : customPath;
+            try
+            {
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrWhiteSpace(dir) && !Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+
+                string json = JsonSerializer.Serialize(templates ?? new List<UnitTemplateModel>(), _writeOptions);
+                File.WriteAllText(path, json);
+            }
+            catch
+            {
+                // 저장 실패 시 UI 크래시 방지
+            }
+        }
+    }
 }

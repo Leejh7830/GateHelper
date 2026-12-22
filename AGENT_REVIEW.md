@@ -13,6 +13,47 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-22 시나리오 편집기 카드 저장 + 점검 항목 1~4번 반영 (log validator 전담)
+
+- **상태**: 사용자 결정(`7a8ac4f`, 유닛 템플릿 카드 영속 저장 및 삭제 메뉴)과 Muse 점검 항목 1~4번(`80cd282`)을 구현 완료했습니다. `MSBuild Release Rebuild (0 Warnings, 0 Errors)` 및 검증 하네스 **`62/62 PASS`**(`T56~T60` 신규 추가) 확인 후 커밋·푸시합니다.
+
+#### 1. 항목별 판정 및 구현 근거
+
+- **[사용자 결정] 유닛 템플릿 카드 영속 저장 + 삭제 메뉴 — [전면 동의 → 구현]**
+  - 저장소: `LogValidator/Services/ScenarioRepository.cs`에 `UnitTemplateRepository` 추가. `_meta/log_validator_unit_templates.json`에 `UnitTemplateModel` 목록(`EventName`, `MaskingPattern`)을 UTF-8 JSON으로 저장·로드하며 대소문자 무시 중복 제거 및 예외 안전 가드를 적용했습니다. `.gitignore`에도 로컬 사용자 데이터로 등록했습니다.
+  - 자동 복원/저장: `LogScenarioForm.cs` 생성자에서 `UnitTemplateRepository.LoadTemplates()`로 자동 복원하고, `btnRegister_Click`(신규 등록·기존 카드 수정) 및 카드 삭제 시 `UnitTemplateRepository.SaveTemplates(_unitTemplateList)`로 즉시 저장합니다.
+  - 카드 삭제 메뉴: `InitializeUnitRepositoryContextMenu()`에서 `olvUnitRepository` 우클릭 `카드 삭제 (Delete Card)` 메뉴 추가(기본 `No` 확인창, 선택 편집 상태 초기화, 삭제 후 동일 이름 재등록 가능). 기존 `olvUnitRepository_MouseDown`이 우클릭에서도 `DoDragDrop`을 시작하던 잠재 결함도 `e.Button != MouseButtons.Left` 가드로 함께 차단했습니다.
+  - 기존 스텝 복사본 무영향: 사다리 추가(드래그·더블클릭) 시 새 `ScenarioStepModel`로 복사하는 구조를 유지해 카드 수정/삭제가 사다리 스텝에 영향을 주지 않습니다.
+  - **[사용자 선택 제안 — 프로그램 전달 시 카드 파일 포함 여부]**:
+    - **포함 권장(선택)**: 시나리오 파일(`_meta/Scenarios/*.json`)과 함께 `_meta/log_validator_unit_templates.json`을 배포 패키지에 같이 넘기면 받는 사람도 자주 쓰는 신호 카드를 처음부터 다시 등록하지 않고 바로 편집·확장할 수 있습니다(카드에는 마스킹된 패턴만 저장되며 실제 장비/캐리어 ID를 넣지 않는 것이 원칙).
+    - **제외 권장(개인 작업용)**: 개인이 테스트용으로 임시 등록한 카드가 섞여 있거나 설비별로 각자 카드셋을 운영한다면 `.gitignore`와 동일하게 전달에서 제외하고 빈 상태로 시작하는 편이 깔끔합니다. 최종 전달 포함 여부는 사용자께서 결정해 주세요.
+
+- **1번 (중복 편집기 창으로 인한 조용한 덮어쓰기) — [부분 동의 → 파일별 중복 창 재사용 + 외부 수정 시각 감지]**
+  - 판단: `LogValidatorMain`처럼 편집기 자체를 1개만 허용하면 서로 다른 시나리오 두 개를 나란히 열어 비교·편집하는 실무 흐름을 막게 됩니다. 따라서 **같은 파일 경로**에 대해서만 이미 열린 `LogScenarioForm`을 찾아 앞으로 활성화(`LogValidatorForm.cs` `OpenScenarioEditor`)하고, **서로 다른 파일**은 계속 동시에 열 수 있게 유지했습니다.
+  - 추가 안전핀: `LogScenarioForm`이 `_loadedFilePath`와 `_loadedFileWriteTimeUtc`를 추적하여, 같은 파일을 외부 에디터나 다른 경로에서 수정한 경우(`> 2초` 차이) 저장 직전에 `"외부(또는 다른 창)에서 수정되었습니다. 덮어쓰시겠습니까?"` 경고를 띄웁니다. (생성자 `LogScenarioForm(string)`에서 `Load` 이벤트 전 `_loadedFilePath`를 즉시 기록해 빠른 더블클릭 중복 오픈도 차단했습니다.)
+
+- **2번 (이름 변경·삭제·복제 부재, 자기 파일 덮어쓰기 확인, 선택 폴더 미전달) — [전면 동의 → 구현]**
+  - 자기 파일 저장 확인 생략: `LogScenarioForm.cs` `btnSave_Click`에서 `targetFilePath == _loadedFilePath`이고 외부 수정이 없으면 덮어쓰기 팝업 없이 즉시 저장합니다.
+  - 이름 변경 vs 복제 저장: 불러온 시나리오의 이름을 바꿔 저장하면 `[예(Y)] 이름 변경(기존 파일 삭제) / [아니오(N)] 다른 이름으로 복제 저장(기존 유지) / [취소]` 3지 선택 다이얼로그를 제공합니다. 대상 이름이 이미 존재하면 덮어쓰기 확인을 먼저 거칩니다.
+  - 검증기 우클릭 `복제`/`삭제`: `LogValidatorForm.cs` `InitializeRepositoryContextMenu()`에 `시나리오 복제 (Duplicate)`(`_Copy`, `_Copy2` 자동 번호 부여)와 `시나리오 삭제 (Delete)`(파일명 명시 + `MessageBoxDefaultButton.Button2` 기본 `No` 영구 삭제 확인)를 추가하고, 완료 시 `ScenarioEventBroker.PublishScenarioSaved()`로 목록을 즉시 갱신합니다.
+  - 선택 폴더 전달: `LogScenarioForm.SetTargetDirectory(string)`을 추가하고 `LogValidatorForm.OpenScenarioEditor(null, folderPath)`에서 선택된 트리 폴더를 전달해 빈 편집기 저장 시 선택 하위 폴더에 바로 저장됩니다.
+
+- **3번 (미저장 경고 구멍 및 New/Load 스텝 수 기준 불일치) — [전면 동의 → `HasUnsavedChanges()` 통합]**
+  - `LogScenarioForm.cs` `HasUnsavedChanges()`를 `사다리/시나리오명 스냅샷 변경 || 빌더 입력 초안(!string.IsNullOrWhiteSpace(txtEventName.Text) || !string.IsNullOrWhiteSpace(rtbMaskedPreview.Text))`로 확장했습니다.
+  - `btnNew_Click`과 `btnLoad_Click`의 `_scenarioLadderList.Count > 0` 조건을 모두 `HasUnsavedChanges()`로 교체해, 빌더 수정 중 닫기·New·Load에서는 경고가 뜨고 저장 직후에는 불필요한 경고가 뜨지 않습니다. (로드/신규 초기화 시 빌더 입력창도 함께 비워 로드 직후 깨끗한 상태를 보장합니다.)
+
+- **4번 (외부 편집 JSON 구조 검증 부재) — [동의 → 비차단 검증 리포트 `ValidateSteps` 도입]**
+  - 판단: 기존 시나리오 파일이 갑자기 로드 거부되는 회귀를 피하기 위해, 자동 정규화(`NormalizeSteps`) 범위는 현행(그룹+Optional 충돌 해제)으로 유지하고 별도 진단 함수 `ScenarioLadderOps.ValidateSteps(List<ScenarioStepModel>)`를 신설했습니다(`LogValidator/Core/ScenarioLadderOps.cs`).
+  - 검증 항목: 빈 `MaskingPattern`(`Error`), 단독 1멤버 그룹(`Warning`), 비연속 분리 그룹(`Warning`), 첫 스텝 `IsOptional`(`Warning`), 마지막 스텝 `TimeoutSeconds > 0`(`Warning`).
+  - 적용 지점: `LoadScenarioFile`에서는 로드를 **막지 않고** 감지된 오류/경고를 스텝 번호와 함께 요약 안내하며, `btnSave_Click`에서는 오류/경고 존재 시 목록을 보여주고 `Yes/No`(기본 `No`) 확인을 받습니다. 기존 시나리오 로드·저장 및 검증 엔진 결과는 변경되지 않습니다.
+
+#### 2. 빌드 및 테스트 검증 결과
+- **MSBuild Release Rebuild**: `0 Warnings, 0 Errors`
+- **LogValidatorHarness.cs (x86, Release 어셈블리 링크)**: **`SUMMARY: Passed=62, Failed=0`**
+  - 신규 추가: `T56_UnitTemplateRepositorySaveLoadDeleteAndReRegister`, `T57_ScenarioValidateStepsEmptyPatternAndOrphanGroup`, `T58_ScenarioValidateStepsSplitGroupFirstOptLastTimeout`, `T59_ScenarioValidateStepsCleanStoScenariosZeroErrors`, `T60_ScenarioLadderOpsResolveSaveDirectorySubfolder`.
+
+---
+
 ### Muse 점검 기록 — 2026-12-22 시나리오 편집기 1~4번 (log validator 전담)
 
 사용자 지시로 시나리오 편집기 점검 항목 1~4번을 기록합니다. 유닛 템플릿 카드 저장은 바로 아래 항목에서 별도로 다루며 여기서 중복하지 않습니다. 각 항목은 가설이니 **동의 / 부분 동의 / 반박** 중 하나로 답하고 파일·줄 근거를 남겨 주세요. 무조건 수용하지 말고, 기능 영향이 큰 방식이면 부분 동의로 대안을 제시해 주세요.

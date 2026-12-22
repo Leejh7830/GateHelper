@@ -8,7 +8,7 @@
 //   & bin\Release\__lv_harness.exe
 //   Remove-Item bin\Release\__lv_harness.exe, bin\Release\__lv_harness.exe.config -Force
 //
-// 기대 결과: SUMMARY: Passed=57, Failed=0 (ExitCode 0)
+// 기대 결과: SUMMARY: Passed=62, Failed=0 (ExitCode 0)
 // =============================================================================
 
 using System;
@@ -1258,6 +1258,94 @@ class LogValidatorHarness
                        probes[0].BuildDisplayLine().StartsWith("[파일 변경됨]"),
                     "T55_HistoryProbeModifiedFileDetection",
                     $"Status={probes.FirstOrDefault()?.Status}, Line={probes.FirstOrDefault()?.BuildDisplayLine()}");
+            }
+
+            // T56 [UnitTemplateRepository]: Save, reload, delete, and re-register same name
+            {
+                string tplPath = Path.Combine(tempDir, "unit_templates.json");
+                var list = new List<UnitTemplateModel>
+                {
+                    new UnitTemplateModel { EventName = "LOAD_REQ", MaskingPattern = "LOAD_REQ=ON" },
+                    new UnitTemplateModel { EventName = "LOAD_ACK", MaskingPattern = "LOAD_ACK=ON" }
+                };
+                UnitTemplateRepository.SaveTemplates(list, tplPath);
+
+                var loadedTpl = UnitTemplateRepository.LoadTemplates(tplPath);
+                loadedTpl.RemoveAll(t => t.EventName == "LOAD_REQ");
+                UnitTemplateRepository.SaveTemplates(loadedTpl, tplPath);
+
+                var afterDelete = UnitTemplateRepository.LoadTemplates(tplPath);
+                afterDelete.Add(new UnitTemplateModel { EventName = "LOAD_REQ", MaskingPattern = "LOAD_REQ=UPDATED" });
+                UnitTemplateRepository.SaveTemplates(afterDelete, tplPath);
+
+                var reRegistered = UnitTemplateRepository.LoadTemplates(tplPath);
+                var reqCard = reRegistered.FirstOrDefault(t => t.EventName == "LOAD_REQ");
+                Assert(loadedTpl.Count == 1 &&
+                       reRegistered.Count == 2 &&
+                       reqCard != null &&
+                       reqCard.MaskingPattern == "LOAD_REQ=UPDATED",
+                    "T56_UnitTemplateRepositorySaveLoadDeleteAndReRegister",
+                    $"AfterDelete={afterDelete.Count}, ReReg={reRegistered.Count}, Pattern={reqCard?.MaskingPattern}");
+            }
+
+            // T57 [ScenarioLadderOps.ValidateSteps]: Empty MaskingPattern (Error) + Orphan 1-member group (Warning)
+            {
+                var steps = new List<ScenarioStepModel>
+                {
+                    Step(1, "EMPTY_PAT", "   ", groupId: 0),
+                    Step(2, "ORPHAN_GRP", "SIGNAL=ON", groupId: 3)
+                };
+                var issues = ScenarioLadderOps.ValidateSteps(steps);
+                bool hasEmptyErr = issues.Any(i => i.Severity == ScenarioIssueSeverity.Error && i.StepNo == 1);
+                bool hasOrphanWarn = issues.Any(i => i.Severity == ScenarioIssueSeverity.Warning && i.StepNo == 2 && i.Message.Contains("Group #3"));
+                Assert(hasEmptyErr && hasOrphanWarn,
+                    "T57_ScenarioValidateStepsEmptyPatternAndOrphanGroup",
+                    $"Count={issues.Count}, Details={string.Join(" | ", issues.Select(i => i.Message))}");
+            }
+
+            // T58 [ScenarioLadderOps.ValidateSteps]: Non-contiguous group + Step 1 Optional + Last step Timeout
+            {
+                var steps = new List<ScenarioStepModel>
+                {
+                    Step(1, "FIRST_OPT", "A=1", opt: true, groupId: 1),
+                    Step(2, "MIDDLE", "B=1", groupId: 0),
+                    Step(3, "SPLIT_LAST", "C=1", timeout: 5.0, groupId: 1)
+                };
+                var issues = ScenarioLadderOps.ValidateSteps(steps);
+                bool hasSplit = issues.Any(i => i.Severity == ScenarioIssueSeverity.Warning && i.Message.Contains("Group #1") && i.Message.Contains("분리"));
+                bool hasFirstOpt = issues.Any(i => i.Severity == ScenarioIssueSeverity.Warning && i.StepNo == 1 && i.Message.Contains("Optional"));
+                bool hasLastTimeout = issues.Any(i => i.Severity == ScenarioIssueSeverity.Warning && i.StepNo == 3 && i.Message.Contains("Timeout"));
+                Assert(hasSplit && hasFirstOpt && hasLastTimeout && issues.All(i => i.Severity == ScenarioIssueSeverity.Warning),
+                    "T58_ScenarioValidateStepsSplitGroupFirstOptLastTimeout",
+                    $"Count={issues.Count}, Details={string.Join(" | ", issues.Select(i => i.Message))}");
+            }
+
+            // T59 [ScenarioLadderOps.ValidateSteps]: Valid scenario with contiguous AND group produces 0 issues
+            {
+                var steps = new List<ScenarioStepModel>
+                {
+                    Step(1, "START", "REQ=ON", timeout: 3.0, groupId: 0),
+                    Step(2, "PAR_A", "ACK_A=ON", groupId: 1),
+                    Step(3, "PAR_B", "ACK_B=ON", groupId: 1),
+                    Step(4, "DONE", "COMPLETE=ON", groupId: 0)
+                };
+                var issues = ScenarioLadderOps.ValidateSteps(steps);
+                Assert(issues.Count == 0,
+                    "T59_ScenarioValidateStepsCleanStoScenariosZeroErrors",
+                    $"Issues={issues.Count}");
+            }
+
+            // T60 [ScenarioLadderOps.ResolveSaveDirectory]: Subfolder pass-through vs default fallback
+            {
+                string subDir = Path.Combine(tempDir, "SubGroup");
+                Directory.CreateDirectory(subDir);
+                string defaultDir = Path.Combine(tempDir, "DefaultRoot");
+                string resolvedSub = ScenarioLadderOps.ResolveSaveDirectory(subDir, defaultDir);
+                string resolvedNull = ScenarioLadderOps.ResolveSaveDirectory(null, defaultDir);
+                Assert(string.Equals(resolvedSub, subDir, StringComparison.OrdinalIgnoreCase) &&
+                       string.Equals(resolvedNull, defaultDir, StringComparison.OrdinalIgnoreCase),
+                    "T60_ScenarioLadderOpsResolveSaveDirectorySubfolder",
+                    $"Sub={resolvedSub}, Null={resolvedNull}");
             }
         }
         finally

@@ -613,8 +613,71 @@ namespace GateHelper.LogValidator
                 string currentActiveDirectory = treeScenarioGroup.SelectedNode.Tag.ToString();
                 string fullPath = Path.Combine(currentActiveDirectory, $"{selected.ScenarioName}.json");
 
-                LogScenarioForm scenarioForm = new LogScenarioForm(fullPath);
-                scenarioForm.Show();
+                OpenScenarioEditor(fullPath, currentActiveDirectory);
+            });
+
+            var menuDuplicate = new ToolStripMenuItem("시나리오 복제 (Duplicate)", null, (s, e) =>
+            {
+                var selected = olvScenarioRepository.SelectedObject as ScenarioEvaluator;
+                if (selected == null || treeScenarioGroup.SelectedNode?.Tag == null) return;
+
+                string currentDir = treeScenarioGroup.SelectedNode.Tag.ToString();
+                string srcPath = Path.Combine(currentDir, $"{selected.ScenarioName}.json");
+                if (!File.Exists(srcPath))
+                {
+                    MessageBox.Show($"원본 파일을 찾을 수 없습니다:\n{srcPath}", "복제 오류", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                string copyName = $"{selected.ScenarioName}_Copy";
+                string dstPath = Path.Combine(currentDir, $"{copyName}.json");
+                int suffix = 2;
+                while (File.Exists(dstPath))
+                {
+                    copyName = $"{selected.ScenarioName}_Copy{suffix++}";
+                    dstPath = Path.Combine(currentDir, $"{copyName}.json");
+                }
+
+                try
+                {
+                    File.Copy(srcPath, dstPath, false);
+                    Core.ScenarioEventBroker.PublishScenarioSaved();
+                    ShowToast($"✓ 복제되었습니다 ({copyName}.json)");
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"시나리오 복제 실패:\n{ex.Message}", "복제 오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            });
+
+            var menuDelete = new ToolStripMenuItem("시나리오 삭제 (Delete)", null, (s, e) =>
+            {
+                var selected = olvScenarioRepository.SelectedObject as ScenarioEvaluator;
+                if (selected == null || treeScenarioGroup.SelectedNode?.Tag == null) return;
+
+                string currentDir = treeScenarioGroup.SelectedNode.Tag.ToString();
+                string fullPath = Path.Combine(currentDir, $"{selected.ScenarioName}.json");
+                if (!File.Exists(fullPath))
+                {
+                    MessageBox.Show($"삭제할 파일을 찾을 수 없습니다:\n{fullPath}", "삭제 오류", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                var confirm = MessageBox.Show(
+                    $"시나리오 파일 '{selected.ScenarioName}.json'을(를) 영구 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.",
+                    "시나리오 삭제 확인", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                if (confirm != DialogResult.Yes) return;
+
+                try
+                {
+                    File.Delete(fullPath);
+                    Core.ScenarioEventBroker.PublishScenarioSaved();
+                    ShowToast($"✓ 삭제되었습니다 ({selected.ScenarioName}.json)");
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"시나리오 삭제 실패:\n{ex.Message}", "삭제 오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             });
 
             var menuSelectAll = new ToolStripMenuItem("전체 선택 (Select All)", null, (s, e) =>
@@ -633,6 +696,8 @@ namespace GateHelper.LogValidator
                 bool hasItems = olvScenarioRepository.GetItemCount() > 0;
                 menuViewSteps.Enabled = has;
                 menuEdit.Enabled = has;
+                menuDuplicate.Enabled = has;
+                menuDelete.Enabled = has;
                 menuSelectAll.Enabled = hasItems;
                 menuUnselectAll.Enabled = hasItems;
             };
@@ -640,6 +705,8 @@ namespace GateHelper.LogValidator
             cms.Items.Add(menuViewSteps);
             cms.Items.Add(new ToolStripSeparator());
             cms.Items.Add(menuEdit);
+            cms.Items.Add(menuDuplicate);
+            cms.Items.Add(menuDelete);
             cms.Items.Add(new ToolStripSeparator());
             cms.Items.Add(menuSelectAll);
             cms.Items.Add(menuUnselectAll);
@@ -2433,10 +2500,42 @@ namespace GateHelper.LogValidator
             System.Diagnostics.Process.Start("explorer.exe", folderPath);
         }
 
+        private void OpenScenarioEditor(string fullPath, string folderPath)
+        {
+            if (!string.IsNullOrEmpty(fullPath))
+            {
+                string normalizedTarget = Path.GetFullPath(fullPath);
+                foreach (Form openForm in Application.OpenForms)
+                {
+                    if (openForm is LogScenarioForm existing && !existing.IsDisposed && !string.IsNullOrEmpty(existing.LoadedFilePath))
+                    {
+                        try
+                        {
+                            if (string.Equals(Path.GetFullPath(existing.LoadedFilePath), normalizedTarget, StringComparison.OrdinalIgnoreCase))
+                            {
+                                if (existing.WindowState == FormWindowState.Minimized)
+                                    existing.WindowState = FormWindowState.Normal;
+                                existing.BringToFront();
+                                existing.Activate();
+                                return;
+                            }
+                        }
+                        catch { }
+                    }
+                }
+
+                new LogScenarioForm(fullPath).Show();
+                return;
+            }
+
+            var blankEditor = new LogScenarioForm();
+            blankEditor.SetTargetDirectory(folderPath);
+            blankEditor.Show();
+        }
+
         private void btnOpenScenarioEditor_Click(object sender, EventArgs e)
         {
-            // 시나리오 편집기를 빈 상태로 열기 (파일 없이 새로 작성 모드)
-            // 기존에는 시나리오 우클릭 → 편집으로만 접근 가능했으나 여기서 바로 열 수 있음
+            // 시나리오 편집기를 열기 (선택된 시나리오가 있으면 기존 창 재사용/오픈, 없으면 선택 폴더 기준 빈 편집기)
             if (treeScenarioGroup.SelectedNode?.Tag == null)
             {
                 MessageBox.Show("Please select a scenario folder from the tree first.",
@@ -2446,16 +2545,15 @@ namespace GateHelper.LogValidator
 
             string folderPath = treeScenarioGroup.SelectedNode.Tag.ToString();
 
-            // 선택된 시나리오가 있으면 해당 파일로, 없으면 빈 편집기로 오픈
             var selectedEval = olvScenarioRepository.SelectedObject as ScenarioEvaluator;
             if (selectedEval != null)
             {
                 string fullPath = System.IO.Path.Combine(folderPath, $"{selectedEval.ScenarioName}.json");
-                new LogScenarioForm(fullPath).Show();
+                OpenScenarioEditor(fullPath, folderPath);
             }
             else
             {
-                new LogScenarioForm().Show();
+                OpenScenarioEditor(null, folderPath);
             }
         }
 
