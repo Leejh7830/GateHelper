@@ -685,6 +685,9 @@ v2.6.10 / 26.12.21 개선 - UDP 기능 완전 제거(기존 수동 허용한 UDP
                                 int r1 = merged.RangeAddress.FirstAddress.RowNumber;
                                 int r2 = merged.RangeAddress.LastAddress.RowNumber;
 
+                                // 매핑에 관여하지 않는 4열 이후(메모/비고 열 등) 병합은 검사 제외
+                                if (c1 > 3) continue;
+
                                 if (c1 == 1 && c2 == 1 && r1 >= 2 && r2 >= r1)
                                 {
                                     string serverVal = worksheet.Cell(r1, 1).GetValue<string>().Trim();
