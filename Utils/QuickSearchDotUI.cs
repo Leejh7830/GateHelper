@@ -372,18 +372,27 @@ namespace GateHelper
         private int _kwColumnWidth = 90;
         private QuickSearchPopupHost _popupHost;
         private Form _boundOwnerForm;
+        private bool _isPopupOpen;
 
         private const int WM_MOUSEACTIVATE = 0x0021;
         private static readonly IntPtr MA_NOACTIVATE = new IntPtr(3);
         private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
         private const uint SWP_NOACTIVATE = 0x0010;
         private const uint SWP_SHOWWINDOW = 0x0040;
+        private const int SW_HIDE = 0;
 
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        public new bool Visible => _isPopupOpen;
+
         private sealed class QuickSearchPopupHost : Form
         {
+            private const int WS_POPUP = unchecked((int)0x80000000);
+            private const int WS_EX_TOPMOST = 0x00000008;
             private const int WS_EX_TOOLWINDOW = 0x00000080;
             private const int WS_EX_NOACTIVATE = 0x08000000;
             private const int WM_MOUSEACTIVATE = 0x0021;
@@ -391,10 +400,10 @@ namespace GateHelper
 
             public QuickSearchPopupHost()
             {
+                this.AutoScaleMode = AutoScaleMode.None;
                 this.FormBorderStyle = FormBorderStyle.None;
                 this.StartPosition = FormStartPosition.Manual;
                 this.ShowInTaskbar = false;
-                this.TopMost = true;
                 this.Padding = Padding.Empty;
                 this.Margin = Padding.Empty;
             }
@@ -406,7 +415,8 @@ namespace GateHelper
                 get
                 {
                     var cp = base.CreateParams;
-                    cp.ExStyle |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+                    cp.Style = WS_POPUP;
+                    cp.ExStyle |= WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
                     return cp;
                 }
             }
@@ -430,7 +440,6 @@ namespace GateHelper
             this.ItemHeight = 42;
             this.IntegralHeight = false;
             this.BorderStyle = BorderStyle.FixedSingle;
-            this.Visible = false;
             this.TabStop = false;
             this.Cursor = Cursors.Hand;
             this.DoubleBuffered = true;
@@ -586,35 +595,30 @@ namespace GateHelper
             if (screenX + width > workArea.Right - 4) screenX = Math.Max(workArea.Left + 4, workArea.Right - 4 - width);
 
             this._hoverIndex = -1;
-            this.Visible = true;
             if (_popupHost != null && !_popupHost.IsDisposed)
             {
-                _popupHost.Bounds = new Rectangle(screenX, screenY, width, desiredHeight);
                 if (!_popupHost.IsHandleCreated)
                 {
                     var _ = _popupHost.Handle;
                 }
                 SetWindowPos(_popupHost.Handle, HWND_TOPMOST, screenX, screenY, width, desiredHeight, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-                _popupHost.Visible = true;
+                _isPopupOpen = true;
             }
         }
 
         public void HideDropdown()
         {
-            if (this.Visible)
+            _isPopupOpen = false;
+            if (_popupHost != null && !_popupHost.IsDisposed && _popupHost.IsHandleCreated)
             {
-                this.Visible = false;
-            }
-            if (_popupHost != null && !_popupHost.IsDisposed && _popupHost.Visible)
-            {
-                _popupHost.Hide();
+                ShowWindow(_popupHost.Handle, SW_HIDE);
             }
             _hoverIndex = -1;
         }
 
         public bool TryGetSelected(out Util.ServerMappingCandidate item)
         {
-            if (this.Visible && this.SelectedIndex >= 0 && this.SelectedIndex < this.Items.Count)
+            if (_isPopupOpen && this.SelectedIndex >= 0 && this.SelectedIndex < this.Items.Count)
             {
                 item = (Util.ServerMappingCandidate)this.Items[this.SelectedIndex];
                 return true;
@@ -625,7 +629,7 @@ namespace GateHelper
 
         public void MoveSelection(int delta)
         {
-            if (!this.Visible || this.Items.Count == 0) return;
+            if (!_isPopupOpen || this.Items.Count == 0) return;
             int next = this.SelectedIndex + delta;
             if (next < 0) next = this.Items.Count - 1;
             else if (next >= this.Items.Count) next = 0;

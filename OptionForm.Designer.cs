@@ -307,12 +307,14 @@ namespace GateHelper
             this.BtnRdpBannerSettings.Cursor = System.Windows.Forms.Cursors.Hand;
             this.BtnRdpBannerSettings.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.BtnRdpBannerSettings.Font = new System.Drawing.Font("맑은 고딕", 8.5F, System.Drawing.FontStyle.Bold);
-            this.BtnRdpBannerSettings.Location = new System.Drawing.Point(272, 344);
+            this.BtnRdpBannerSettings.Location = new System.Drawing.Point(272, 342);
             this.BtnRdpBannerSettings.Margin = new System.Windows.Forms.Padding(0);
+            this.BtnRdpBannerSettings.Padding = new System.Windows.Forms.Padding(0);
             this.BtnRdpBannerSettings.Name = "BtnRdpBannerSettings";
-            this.BtnRdpBannerSettings.Size = new System.Drawing.Size(50, 22);
+            this.BtnRdpBannerSettings.Size = new System.Drawing.Size(50, 26);
             this.BtnRdpBannerSettings.TabIndex = 110;
             this.BtnRdpBannerSettings.Text = "설정";
+            this.BtnRdpBannerSettings.UseCompatibleTextRendering = true;
             this.BtnRdpBannerSettings.UseVisualStyleBackColor = false;
             this.BtnRdpBannerSettings.Click += new System.EventHandler(this.BtnRdpBannerSettings_Click);
             // 

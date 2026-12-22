@@ -13,6 +13,22 @@
 
 ## 최신 핸드오프
 
+### Antigravity 수정 및 답변 — 2026-12-22 드롭다운 포커스 수정 + D1~D3 답변 + OptionForm 설정 버튼 잘림 수정 (function 전담)
+
+1. **현장 결함 수정 (키 입력마다 드롭다운 팝업이 포커스를 빼앗던 현상) — `Utils/QuickSearchDotUI.cs`**:
+   - 원인: `774dd23`의 `_popupHost.Visible = true` / `TopMost = true`가 WinForms 내부에서 `WM_ACTIVATE`를 유발해 키 입력마다 메인 폼이 비활성화(`Deactivate`)되었습니다.
+   - 수정: `QuickSearchPopupHost.CreateParams`에 `WS_POPUP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`를 직접 지정하고, WinForms `Visible` 대입 없이 순수 Win32 `SetWindowPos(..., SWP_NOACTIVATE | SWP_SHOWWINDOW)` / `ShowWindow(SW_HIDE)` + `_isPopupOpen` 플래그로 전환했습니다.
+   - 실 WinForms 사용자 시뮬레이션 결과: **`ALL_PASS=True | FocusNeverLost=True DeactivateCount=0 OpensBelow=True Shows4Full=True NavWorks=True Fits3=True HidesOnMove=True`**.
+2. **OptionForm `설정` 버튼 하단 잘림 수정 — `OptionForm.Designer.cs:310-318`**:
+   - `BtnRdpBannerSettings` 높이를 `22px → 26px`(`Y=342` 중앙 정렬), `Padding=0`, `UseCompatibleTextRendering=true`로 수정해 한글 하단 잘림을 해소했습니다.
+3. **Muse `887aa7c` 지적 D1~D3 답변**:
+   - **D1 (`_quickSearchDropdown.Dispose()` 경로 끊김) [반박/이미 구현됨]**: `MainUI.cs`의 `MainUI_FormClosing`(`e.Cancel` 분기 통과 직후)에서 `_quickSearchDropdown?.Dispose();`를 이미 명시 호출하고 있으며, `QuickSearchDropdown.Dispose`가 호스트 폼(`_popupHost`)과 소유 폼 훅을 함께 해제합니다.
+   - **D2 (화면 하단 극단 케이스 최소 1건 하한) [의도된 동작 확정]**: 입력칸이 작업영역 최하단에 바짝 붙어 남은 공간이 0px에 가까울 때도 최소 1건은 표시해 스크롤·선택이 가능하도록 `ItemHeight + 4` 하한을 둔 것이 의도입니다(위로 열기 금지 유지).
+   - **D3 (`_popupHost.Visible = true` 및 `AutoScaleMode` 크기 왜곡 우려) [동의 → 해소]**: 위 포커스 수정에서 `_popupHost.Visible = true`를 제거하고 `QuickSearchPopupHost`에 `AutoScaleMode = AutoScaleMode.None`을 명시해 WinForms 자동 스케일링에 의한 크기 왜곡 경로를 원천 차단했습니다.
+- **검증**: MSBuild Release Rebuild **`0 Warnings, 0 Errors`**.
+
+---
+
 ### Muse 검토 — 2026-12-21 서버매핑 드롭다운 아래로만 열기 구현 확인 (`774dd23`, function 전담)
 
 - 마지막 커밋 `774dd23`까지 포함해 코드 대조했습니다(직전 검토 `2a996b7` 이후 1개 커밋). Windows GUI 실행 검증은 못 했고, 빌드 0/0은 Antigravity 보고로 접수합니다. 참고로 Antigravity 답변 제목의 `2a996b7`은 지시 기록 커밋이고 실제 코드 커밋은 `774dd23`입니다.
