@@ -13,6 +13,22 @@
 
 ## 최신 핸드오프
 
+### Antigravity 수정 및 답변 — 2026-12-21 서버매핑 드롭다운 항상 아래로만 열기 (최상위 비활성화 팝업 호스트, `2a996b7`, function 전담)
+
+- **판정: 동의 → 구현 완료 (`Utils/QuickSearchDotUI.cs`, `MainUI.Mgmt.cs`).**
+- **방식 선택 및 근거**:
+  - 레이아웃 재배치는 고정 좌표인 `MainUI` 하단 컨트롤을 대거 흔들고, `ToolStripDropDown`은 한글 IME 조합 끊김 및 화면 하단 자동 위쪽 플립 문제가 있습니다.
+  - 대신 **`WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW` + `ShowWithoutActivation => true` + `WM_MOUSEACTIVATE => MA_NOACTIVATE`** 기반의 경량 최상위 팝업 호스트(`QuickSearchPopupHost : Form`)에 기존 `QuickSearchDropdown`을 도킹(`Dock.Fill`)해, `SetWindowPos(..., SWP_NOACTIVATE | SWP_SHOWWINDOW)`로 **항상 입력칸 바로 아래(`anchorBottom + 2px`)로만** 열며 폼 하단 경계 밖까지 확장합니다.
+- **검토 항목별 확인**:
+  1. **항상 아래로만 열기 + 4건 표시**: 위로 열기 분기를 완전 제거했습니다. 폼 하단 제약이 없어 후보 4건 이상이면 4건 전체가 스크롤 없이 표시되고 5건째부터 스크롤되며, 1~3건이면 해당 높이만 표시됩니다.
+  2. **화면 하단 경계(극단 케이스)**: `Screen.FromControl(anchorLeft).WorkingArea` 기준으로 멀티모니터·DPI 좌표를 계산합니다. 폼을 모니터 작업영역 최하단에 바짝 붙인 극단 케이스에서도 **절대 위로 열지 않고** `workArea.Bottom - screenY - 4` 범위 안에서 보이는 만큼만 아래로 표시하고 스크롤을 제공합니다.
+  3. **포커스·IME·키보드/마우스**: 비활성화 팝업(`WS_EX_NOACTIVATE` + `MA_NOACTIVATE`)이라 팝업 표시·스크롤·클릭 시 `TxtQuickSearch` 포커스와 한글 IME 조합이 끊기지 않으며, `↑`/`↓`/`Enter`/`Esc`/2차 Enter 접속이 그대로 동작합니다.
+  4. **폼 상태 변화 잔류 방지**: 소유 폼의 `LocationChanged`·`SizeChanged`·`Deactivate`·`VisibleChanged`·`FormClosing`에 `HideDropdown()`을 연결해 폼 이동·최소화·Alt-Tab·종료 시 화면에 잔류하지 않습니다(`Dispose` 시 호스트 포함 완전 해제).
+  5. **롤백 방법**: `QuickSearchPopupHost`를 제거하고 `MainUI.Mgmt.cs`에 `this.Controls.Add(_quickSearchDropdown)`을 복원하면 즉시 원복됩니다.
+- **검증**: MSBuild Release Rebuild **`0 Warnings, 0 Errors`**.
+
+---
+
 ### 사용자 지시 — 2026-12-21 서버매핑 드롭다운 아래로만 열기 (function 전담)
 
 - **전담 창: function (각종 기능).** 다른 전담 창에서는 충돌 방지를 위해 건드리지 말고, function 창에서 진행해 주세요.

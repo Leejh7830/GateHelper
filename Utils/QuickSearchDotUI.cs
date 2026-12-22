@@ -370,6 +370,57 @@ namespace GateHelper
         private ToolTip _itemToolTip = new ToolTip { InitialDelay = 300, ReshowDelay = 100 };
         private int _hoverIndex = -1;
         private int _kwColumnWidth = 90;
+        private QuickSearchPopupHost _popupHost;
+        private Form _boundOwnerForm;
+
+        private const int WM_MOUSEACTIVATE = 0x0021;
+        private static readonly IntPtr MA_NOACTIVATE = new IntPtr(3);
+        private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        private const uint SWP_NOACTIVATE = 0x0010;
+        private const uint SWP_SHOWWINDOW = 0x0040;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+        private sealed class QuickSearchPopupHost : Form
+        {
+            private const int WS_EX_TOOLWINDOW = 0x00000080;
+            private const int WS_EX_NOACTIVATE = 0x08000000;
+            private const int WM_MOUSEACTIVATE = 0x0021;
+            private static readonly IntPtr MA_NOACTIVATE = new IntPtr(3);
+
+            public QuickSearchPopupHost()
+            {
+                this.FormBorderStyle = FormBorderStyle.None;
+                this.StartPosition = FormStartPosition.Manual;
+                this.ShowInTaskbar = false;
+                this.TopMost = true;
+                this.Padding = Padding.Empty;
+                this.Margin = Padding.Empty;
+            }
+
+            protected override bool ShowWithoutActivation => true;
+
+            protected override CreateParams CreateParams
+            {
+                get
+                {
+                    var cp = base.CreateParams;
+                    cp.ExStyle |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+                    return cp;
+                }
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == WM_MOUSEACTIVATE)
+                {
+                    m.Result = MA_NOACTIVATE;
+                    return;
+                }
+                base.WndProc(ref m);
+            }
+        }
 
         public event Action<Util.ServerMappingCandidate> ItemPicked;
 
@@ -383,6 +434,53 @@ namespace GateHelper
             this.TabStop = false;
             this.Cursor = Cursors.Hand;
             this.DoubleBuffered = true;
+            this.Dock = DockStyle.Fill;
+
+            _popupHost = new QuickSearchPopupHost();
+            _popupHost.Controls.Add(this);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_MOUSEACTIVATE)
+            {
+                m.Result = MA_NOACTIVATE;
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        private void EnsureOwnerHooks(Form ownerForm)
+        {
+            if (ownerForm == null || ReferenceEquals(_boundOwnerForm, ownerForm)) return;
+            UnhookOwnerForm();
+            _boundOwnerForm = ownerForm;
+            _boundOwnerForm.LocationChanged += OwnerForm_HideDropdown;
+            _boundOwnerForm.SizeChanged += OwnerForm_HideDropdown;
+            _boundOwnerForm.Deactivate += OwnerForm_HideDropdown;
+            _boundOwnerForm.VisibleChanged += OwnerForm_HideDropdown;
+            _boundOwnerForm.FormClosing += OwnerForm_FormClosing;
+        }
+
+        private void UnhookOwnerForm()
+        {
+            if (_boundOwnerForm == null) return;
+            _boundOwnerForm.LocationChanged -= OwnerForm_HideDropdown;
+            _boundOwnerForm.SizeChanged -= OwnerForm_HideDropdown;
+            _boundOwnerForm.Deactivate -= OwnerForm_HideDropdown;
+            _boundOwnerForm.VisibleChanged -= OwnerForm_HideDropdown;
+            _boundOwnerForm.FormClosing -= OwnerForm_FormClosing;
+            _boundOwnerForm = null;
+        }
+
+        private void OwnerForm_HideDropdown(object sender, EventArgs e)
+        {
+            HideDropdown();
+        }
+
+        private void OwnerForm_FormClosing(object sender, FormClosingEventArgs e)
+        {
+            HideDropdown();
         }
 
         public void ShowMatches(Control anchorLeft, Control anchorRight, List<Util.ServerMappingCandidate> matches)
@@ -423,38 +521,22 @@ namespace GateHelper
             }
 
             Control parent = anchorLeft.Parent;
+            Form ownerForm = anchorLeft.FindForm();
+            EnsureOwnerHooks(ownerForm);
+
             int visibleCount = Math.Min(matches.Count, 4); // 사용자 확정: 2줄 표시 기준 최대 4건
             int neededHeight = visibleCount * this.ItemHeight + 4;
 
-            int yBelow = anchorLeft.Bottom + 2;
-            int maxHeightBelow = Math.Max(0, parent.ClientSize.Height - yBelow - 6);
-            int topSafeMargin = 66; // MaterialSkin 타이틀바(64px) 침범 방지
-            int maxHeightAbove = Math.Max(0, anchorLeft.Top - topSafeMargin - 2);
+            // 항상 입력칸 바로 아래로만 열기 (최상위 비활성화 팝업 호스트로 폼 하단 밖까지 확장, 위로 열기 금지)
+            Point anchorBottomLeftScreen = parent.PointToScreen(new Point(anchorLeft.Left, anchorLeft.Bottom));
+            Point anchorRightEdgeScreen = anchorRight != null
+                ? parent.PointToScreen(new Point(anchorRight.Right, anchorLeft.Bottom))
+                : new Point(anchorBottomLeftScreen.X + anchorLeft.Width, anchorBottomLeftScreen.Y);
+            Rectangle workArea = Screen.FromControl(anchorLeft).WorkingArea;
 
-            int y;
-            int desiredHeight;
-            if (maxHeightBelow >= neededHeight)
-            {
-                // 아래 공간이 충분하면 기존처럼 아래로 열기
-                y = yBelow;
-                desiredHeight = neededHeight;
-            }
-            else if (maxHeightAbove >= neededHeight)
-            {
-                // 아래 공간이 부족(폼 하단 배치)하면 위로 열어 4건 전체 온전 표시
-                desiredHeight = neededHeight;
-                y = anchorLeft.Top - desiredHeight - 2;
-            }
-            else if (maxHeightAbove > maxHeightBelow)
-            {
-                desiredHeight = Math.Max(this.ItemHeight + 4, maxHeightAbove);
-                y = Math.Max(topSafeMargin, anchorLeft.Top - desiredHeight - 2);
-            }
-            else
-            {
-                desiredHeight = Math.Max(this.ItemHeight + 4, maxHeightBelow);
-                y = yBelow;
-            }
+            int screenY = anchorBottomLeftScreen.Y + 2;
+            int maxHeightBelowScreen = Math.Max(this.ItemHeight + 4, workArea.Bottom - screenY - 4);
+            int desiredHeight = Math.Min(neededHeight, maxHeightBelowScreen);
             bool hasScrollBar = matches.Count > visibleCount || (matches.Count * this.ItemHeight + 4 > desiredHeight);
 
             int baseWidth = anchorRight != null
@@ -488,7 +570,7 @@ namespace GateHelper
             const int padX = 8;
             const int gap = 10;
             int scrollW = hasScrollBar ? SystemInformation.VerticalScrollBarWidth : 0;
-            int maxAllowedWidth = Math.Max(baseWidth, parent.ClientSize.Width - 16);
+            int maxAllowedWidth = Math.Max(baseWidth, Math.Min(parent.ClientSize.Width - 16, workArea.Width - 16));
             int neededWidth = padX * 2 + maxKwW + gap + maxSrvW + scrollW + 6;
             int width = Math.Min(maxAllowedWidth, Math.Max(baseWidth, neededWidth));
 
@@ -498,18 +580,23 @@ namespace GateHelper
             int maxLeftW = Math.Max(64, usableW - reservedSrvW - gap);
             _kwColumnWidth = Math.Min(maxKwW + 6, maxLeftW);
 
-            // 우측 끝을 버튼 우측에 맞추고 왼쪽으로 자연스럽게 확장 (폼 좌우 경계 보호)
-            int rightEdge = anchorRight != null ? anchorRight.Right : (anchorLeft.Left + baseWidth);
-            int left = Math.Max(8, Math.Min(anchorLeft.Left, rightEdge - width));
-            if (left + width > parent.ClientSize.Width - 8)
-            {
-                left = Math.Max(8, parent.ClientSize.Width - 8 - width);
-            }
+            // 우측 끝을 버튼 우측에 맞추고 왼쪽으로 자연스럽게 확장 (모니터 작업영역 좌우 경계 보호)
+            int screenX = Math.Min(anchorBottomLeftScreen.X, anchorRightEdgeScreen.X - width);
+            if (screenX < workArea.Left + 4) screenX = workArea.Left + 4;
+            if (screenX + width > workArea.Right - 4) screenX = Math.Max(workArea.Left + 4, workArea.Right - 4 - width);
 
-            this.Bounds = new Rectangle(left, y, width, desiredHeight);
             this._hoverIndex = -1;
             this.Visible = true;
-            this.BringToFront();
+            if (_popupHost != null && !_popupHost.IsDisposed)
+            {
+                _popupHost.Bounds = new Rectangle(screenX, screenY, width, desiredHeight);
+                if (!_popupHost.IsHandleCreated)
+                {
+                    var _ = _popupHost.Handle;
+                }
+                SetWindowPos(_popupHost.Handle, HWND_TOPMOST, screenX, screenY, width, desiredHeight, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                _popupHost.Visible = true;
+            }
         }
 
         public void HideDropdown()
@@ -517,6 +604,10 @@ namespace GateHelper
             if (this.Visible)
             {
                 this.Visible = false;
+            }
+            if (_popupHost != null && !_popupHost.IsDisposed && _popupHost.Visible)
+            {
+                _popupHost.Hide();
             }
             _hoverIndex = -1;
         }
@@ -687,6 +778,18 @@ namespace GateHelper
         {
             if (disposing)
             {
+                UnhookOwnerForm();
+                var host = _popupHost;
+                _popupHost = null;
+                if (host != null && !host.IsDisposed)
+                {
+                    try
+                    {
+                        host.Controls.Remove(this);
+                        host.Dispose();
+                    }
+                    catch { }
+                }
                 _kwFont?.Dispose();
                 _kwFont = null;
                 _subFont?.Dispose();

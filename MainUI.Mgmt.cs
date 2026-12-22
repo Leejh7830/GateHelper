@@ -429,7 +429,6 @@ namespace GateHelper
                     _quickSearchDropdown.HideDropdown();
                 }
             };
-            this.Controls.Add(_quickSearchDropdown);
 
             TxtQuickSearch.TextChanged -= TxtQuickSearch_TextChanged;
             TxtQuickSearch.TextChanged += TxtQuickSearch_TextChanged;
