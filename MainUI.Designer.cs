@@ -96,10 +96,8 @@ namespace GateHelper
             this.lblPopupStatus = new System.Windows.Forms.Label();
             this.BtnSend1 = new MaterialSkin.Controls.MaterialButton();
             this.BtnRec1 = new MaterialSkin.Controls.MaterialButton();
-            this.lblUDPStatus = new System.Windows.Forms.Label();
             this.lblVersion = new System.Windows.Forms.Label();
             this.LblResetUI = new System.Windows.Forms.Label();
-            this.BtnOpenLog2 = new MaterialSkin.Controls.MaterialButton();
             this.notifyIcon1 = new System.Windows.Forms.NotifyIcon(this.components);
             this.TxtQuickSearch = new MaterialSkin.Controls.MaterialTextBox2();
             this.BtnQuickConnect = new MaterialSkin.Controls.MaterialButton();
@@ -1121,15 +1119,6 @@ namespace GateHelper
             this.BtnRec1.UseAccentColor = false;
             this.BtnRec1.UseVisualStyleBackColor = true;
             // 
-            // lblUDPStatus
-            // 
-            this.lblUDPStatus.AutoSize = true;
-            this.lblUDPStatus.Location = new System.Drawing.Point(24, 672);
-            this.lblUDPStatus.Name = "lblUDPStatus";
-            this.lblUDPStatus.Size = new System.Drawing.Size(29, 12);
-            this.lblUDPStatus.TabIndex = 99;
-            this.lblUDPStatus.Text = "UDP";
-            // 
             // lblVersion
             // 
             this.lblVersion.AutoSize = true;
@@ -1152,28 +1141,6 @@ namespace GateHelper
             this.LblResetUI.TabIndex = 201;
             this.LblResetUI.Text = "🔄";
             this.LblResetUI.Click += new System.EventHandler(this.BtnResetUI_Click);
-            // 
-            // BtnOpenLog2
-            // 
-            this.BtnOpenLog2.AutoSize = false;
-            this.BtnOpenLog2.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.BtnOpenLog2.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
-            this.BtnOpenLog2.Depth = 0;
-            this.BtnOpenLog2.Enabled = false;
-            this.BtnOpenLog2.HighEmphasis = true;
-            this.BtnOpenLog2.Icon = null;
-            this.BtnOpenLog2.Location = new System.Drawing.Point(767, 554);
-            this.BtnOpenLog2.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
-            this.BtnOpenLog2.MouseState = MaterialSkin.MouseState.HOVER;
-            this.BtnOpenLog2.Name = "BtnOpenLog2";
-            this.BtnOpenLog2.NoAccentTextColor = System.Drawing.Color.Empty;
-            this.BtnOpenLog2.Size = new System.Drawing.Size(56, 26);
-            this.BtnOpenLog2.TabIndex = 101;
-            this.BtnOpenLog2.Text = "Log";
-            this.BtnOpenLog2.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
-            this.BtnOpenLog2.UseAccentColor = false;
-            this.BtnOpenLog2.UseVisualStyleBackColor = true;
-            this.BtnOpenLog2.Click += new System.EventHandler(this.BtnOpenLog2_Click);
             // 
             // notifyIcon1
             // 
@@ -1284,10 +1251,8 @@ namespace GateHelper
             this.ClientSize = new System.Drawing.Size(1114, 714);
             this.Controls.Add(this.BtnQuickConnect);
             this.Controls.Add(this.TxtQuickSearch);
-            this.Controls.Add(this.BtnOpenLog2);
             this.Controls.Add(this.LblResetUI);
             this.Controls.Add(this.lblVersion);
-            this.Controls.Add(this.lblUDPStatus);
             this.Controls.Add(this.BtnRec1);
             this.Controls.Add(this.BtnSend1);
             this.Controls.Add(this.lblPopupStatus);
@@ -1387,10 +1352,8 @@ namespace GateHelper
         private MaterialSkin.Controls.MaterialButton BtnPreset2;
         private MaterialSkin.Controls.MaterialButton BtnSend1;
         private MaterialSkin.Controls.MaterialButton BtnRec1;
-        private System.Windows.Forms.Label lblUDPStatus;
         private System.Windows.Forms.Label lblVersion;
         private System.Windows.Forms.Label LblResetUI;
-        private MaterialSkin.Controls.MaterialButton BtnOpenLog2;
         private MaterialSkin.Controls.MaterialButton BtnWorkLog1;
         private System.Windows.Forms.NotifyIcon notifyIcon1;
         private MaterialSkin.Controls.MaterialButton btnAiTrend;

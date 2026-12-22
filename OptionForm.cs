@@ -67,7 +67,7 @@ namespace GateHelper
 
             // 전역 단축키 2개 옵션을 깔끔한 테두리 박스로 묶어 시각적 구분
             var groupPen = IsDarkModeEnabled ? DarkGroupPen : LightGroupPen;
-            var groupRect = new Rectangle(11, 407, this.ClientSize.Width - 22, 69);
+            var groupRect = new Rectangle(11, 378, this.ClientSize.Width - 22, 69);
             e.Graphics.DrawRectangle(groupPen, groupRect);
         }
 
@@ -91,7 +91,6 @@ namespace GateHelper
                 { CBox_AutoScreenUnlock, "GateOne 화면 잠금을 감지하여\n30분 간격 팝업 비밀번호를 자동 입력합니다." },
                 { CBox_TestMode, "실제 접속 없이 테스트 모드로 동작합니다." },
                 { CBox_AutoLogin, "Config 계정으로 자동 로그인하며,\n메일 인증번호(OTP)를 자동 입력합니다." },
-                { CBox_UseUDP, "사용자 간 서버 접속 현황을\n실시간으로 송수신합니다." },
                 { CBox_SaveOption, "현재 설정된 옵션을 저장하여\n다음 실행 시 그대로 적용됩니다." },
                 { CBox_EncryptCredentialsOnStart, "시작 시 설정 파일의 비밀번호를\n자동으로 암호화합니다." },
                 { BtnOpenMappingConfig, "서버 매핑 마스터 엑셀 설정 파일을 엽니다." },
@@ -113,7 +112,7 @@ namespace GateHelper
                 {
                     AutoSize = false,
                     Size = new Size(this.ClientSize.Width - 34, 44),
-                    Location = new Point(17, 542),
+                    Location = new Point(17, 513),
                     Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
                     Font = new Font("Roboto", 11F, FontStyle.Regular), // 폰트조절안됨
                     Text = string.Empty
@@ -210,7 +209,6 @@ namespace GateHelper
 
                 // 기본 비활성화 대상 옵션 초기화 (세션 중 해금된 항목만 활성화 복원, 프로그램 종료 시 초기화)
                 CBox_TestMode.Enabled = _sessionUnlockedControls.Contains(CBox_TestMode.Name);
-                CBox_UseUDP.Enabled = _sessionUnlockedControls.Contains(CBox_UseUDP.Name);
                 CBox_AutoPreloadAiTrend.Enabled = _sessionUnlockedControls.Contains(CBox_AutoPreloadAiTrend.Name);
                 BtnGeminiApiKey.Enabled = _sessionUnlockedControls.Contains(BtnGeminiApiKey.Name);
 
@@ -219,7 +217,6 @@ namespace GateHelper
                 CBox_EnablePerfProfiling.Checked = AppSettings.EnablePerfProfiling;
 
                 CBox_TestMode.Checked = CBox_TestMode.Enabled && AppSettings.TestMode;
-                CBox_UseUDP.Checked = CBox_UseUDP.Enabled && AppSettings.UseUDP;
                 CBox_AutoPreloadAiTrend.Checked = CBox_AutoPreloadAiTrend.Enabled && AppSettings.AutoPreloadAiTrend;
 
                 if (HasAnyLockedOptionControl() && _unlockMessageFilter == null)
@@ -242,7 +239,6 @@ namespace GateHelper
                 AppSettings.AutoScreenUnlock = CBox_AutoScreenUnlock.Checked;
                 AppSettings.TestMode = CBox_TestMode.Enabled && CBox_TestMode.Checked;
                 AppSettings.ServerClickConnect = CBox_ServerClickConnect.Checked;
-                AppSettings.UseUDP = CBox_UseUDP.Enabled && CBox_UseUDP.Checked;
                 AppSettings.SaveOption = CBox_SaveOption.Checked;
                 AppSettings.EncryptCredentialsOnStart = CBox_EncryptCredentialsOnStart.Checked;
                 AppSettings.AutoPreloadAiTrend = CBox_AutoPreloadAiTrend.Enabled && CBox_AutoPreloadAiTrend.Checked;

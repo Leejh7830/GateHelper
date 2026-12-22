@@ -1029,7 +1029,7 @@ public sealed class ButtonDotSpinner : IDisposable
 }
 
 /// <summary>
-/// 상태 뱃지(Driver/Network/Detect/UDP)가 OFF -> ON으로 전환될 때 딱 1회(300ms) 도트 펄스 피드백을
+/// 상태 뱃지(Driver/Network/Detect)가 OFF -> ON으로 전환될 때 딱 1회(300ms) 도트 펄스 피드백을
 /// 그려주고 즉시 정지하는 초경량 헬퍼 (유휴 CPU 0% · GC 0)
 /// </summary>
 public sealed class StatusBadgePulser : IDisposable

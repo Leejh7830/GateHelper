@@ -342,7 +342,6 @@
     <Compile Include="Utils\Util_Element.cs" />
     <Compile Include="Mgmt\Util_Mgmt.cs" />
     <Compile Include="Utils\Util_Option.cs" />
-    <Compile Include="Utils\Util_RDP.cs" />
     <Compile Include="Utils\Util_ServerList.cs" />
     <Compile Include="Utils\Util_Test.cs" />
     <Compile Include="WorkLog\WorkLogForm.cs">

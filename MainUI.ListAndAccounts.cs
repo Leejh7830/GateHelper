@@ -284,49 +284,6 @@ namespace GateHelper
             }
         }
 
-        // [UDP] 메시지 수신
-        private void OnUdpMessageReceived(string msg)
-        {
-            Util_Rdp.WriteUdpReceiveLog(msg); // UDP 수신 로그 기록
-
-            // 메시지 파싱
-            var parts = msg.Split(new[] { " / " }, StringSplitOptions.None);
-            if (parts.Length < 2) return;
-
-            string userId = parts[0].Trim();
-            string serverNameOrToken = parts[1].Trim();
-
-            if (OlvServerList.InvokeRequired)
-            {
-                OlvServerList.Invoke(new Action(() => OnUdpMessageReceived(msg)));
-                return;
-            }
-
-            foreach (var item in OlvServerList.Objects)
-            {
-                var serverInfo = item as Util_ServerList.ServerInfo;
-                if (serverInfo == null) continue;
-
-                // INITIAL_CONNECT/EXIT는 서버명이 아니므로 제외, 서버명인 경우에만 반영
-                bool isServerEvent =
-                    !string.Equals(serverNameOrToken, "INITIAL_CONNECT", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(serverNameOrToken, "EXIT", StringComparison.OrdinalIgnoreCase);
-
-                if (isServerEvent && string.Equals(serverInfo.ServerName, serverNameOrToken, StringComparison.OrdinalIgnoreCase))
-                {
-                    serverInfo.IsInUse = true;
-                    serverInfo.LastBroadcastMessage = msg;
-
-                    // ✦ 통일 기준: 로컬 수신 시각(DateTime.Now)을 LastConnected에 기록
-                    DateTime receivedLocal = DateTime.Now;
-                    if (serverInfo.LastConnected == null || receivedLocal > serverInfo.LastConnected)
-                        serverInfo.LastConnected = receivedLocal;
-
-                    OlvServerList.RefreshObject(serverInfo);
-                }
-            }
-        }
-
         // [CP949 마샬링 방어] ObjectListView 내부 ANSI 툴팁 구조체 마샬링 시 0x80070459 예외를 유발하는 문자 정제
         private static string SanitizeForAnsiToolTip(string text)
         {
@@ -344,7 +301,7 @@ namespace GateHelper
             }
         }
 
-        // [UDP] 툴팁 표시, 사용자의 로컬 시간대로 변환하여 표시
+        // [전용 계정] Key 열 및 ServerName 열 툴팁 표시
         private void ObjectListView1_CellToolTipShowing(object sender, BrightIdeasSoftware.ToolTipShowingEventArgs e)
         {
             if (e.Column != null && e.Column.Name == "IsInUse" && e.Model is Util_ServerList.ServerInfo info)
@@ -352,68 +309,10 @@ namespace GateHelper
                 if (ServerCredentialManager.TryGetCredential(info.ServerName, out string keyCredId, out _))
                 {
                     e.Text = SanitizeForAnsiToolTip($"전용 계정 사용 중 (ID: {keyCredId})\n우클릭 -> '전용 ID/PW 설정'에서 수정/해제");
-                    return;
                 }
-
-                if (string.IsNullOrEmpty(info.LastBroadcastMessage))
+                else
                 {
                     e.Text = "전용 계정 미설정 (기본 프리셋 사용)";
-                    return;
-                }
-
-                string msg = SanitizeForAnsiToolTip(info.LastBroadcastMessage);
-
-                try
-                {
-                    // 예상 포맷: "userId / serverName / yyyy-MM-dd HH:mm:ss [UTC]"
-                    var parts = msg.Split(new[] { " / " }, StringSplitOptions.None);
-                    if (parts.Length >= 3)
-                    {
-                        string userId = parts[0].Trim();
-                        string serverName = parts[1].Trim();
-                        string timeToken = parts[2].Trim(); // "yyyy-MM-dd HH:mm:ss [UTC]"
-                        string timeStr = timeToken.Replace(" [UTC]", "");
-
-                        DateTime utc;
-                        // UTC 가정하여 엄격 파싱
-                        if (!DateTime.TryParseExact(
-                                timeStr,
-                                "yyyy-MM-dd HH:mm:ss",
-                                System.Globalization.CultureInfo.InvariantCulture,
-                                System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
-                                out utc))
-                        {
-                            // 폴백: 일반 파싱 후 UTC Kind 지정
-                            if (!DateTime.TryParse(timeStr, out utc))
-                            {
-                                e.Text = msg; // 파싱 실패 시 원문 표시
-                                return;
-                            }
-                            if (utc.Kind != DateTimeKind.Utc)
-                                utc = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
-                        }
-
-                        // 클라이언트(실행 PC)의 시간대로 변환
-                        var localTz = TimeZoneInfo.Local;
-                        var localTime = TimeZoneInfo.ConvertTimeFromUtc(utc, localTz);
-
-                        // 시간대 약어 생성 (예: "Korea Standard Time" -> KST, "Eastern Daylight Time" -> EDDT -> EDT)
-                        string tzBaseName = localTz.IsDaylightSavingTime(localTime) ? localTz.DaylightName : localTz.StandardName;
-                        string tzAbbrev = new string(tzBaseName
-                            .Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)
-                            .Select(w => char.ToUpperInvariant(w[0]))
-                            .ToArray());
-
-                        e.Text = $"{userId} / {serverName} / {localTime:yyyy-MM-dd HH:mm:ss} ({tzAbbrev})";
-                    }
-                    else
-                    {
-                        e.Text = msg; // 포맷 불일치 시 원문
-                    }
-                }
-                catch
-                {
-                    e.Text = msg; // 예외 시 원문
                 }
             }
             else if (e.Column != null && e.Column.Name == "ServerName" && e.Model is Util_ServerList.ServerInfo credInfo)

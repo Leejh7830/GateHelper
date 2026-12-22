@@ -37,7 +37,6 @@ namespace GateHelper
             this.materialButton1 = new MaterialSkin.Controls.MaterialButton();
             this.materialButton2 = new MaterialSkin.Controls.MaterialButton();
             this.textBox1 = new System.Windows.Forms.TextBox();
-            this.CBox_UseUDP = new MaterialSkin.Controls.MaterialCheckbox();
             this.BtnOpenMappingConfig = new MaterialSkin.Controls.MaterialButton();
             this.BtnGeminiApiKey = new MaterialSkin.Controls.MaterialButton();
             this.CBox_SaveOption = new MaterialSkin.Controls.MaterialCheckbox();
@@ -141,7 +140,7 @@ namespace GateHelper
             this.materialButton1.DialogResult = System.Windows.Forms.DialogResult.OK;
             this.materialButton1.HighEmphasis = true;
             this.materialButton1.Icon = null;
-            this.materialButton1.Location = new System.Drawing.Point(173, 596);
+            this.materialButton1.Location = new System.Drawing.Point(173, 567);
             this.materialButton1.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.materialButton1.MouseState = MaterialSkin.MouseState.HOVER;
             this.materialButton1.Name = "materialButton1";
@@ -162,7 +161,7 @@ namespace GateHelper
             this.materialButton2.DialogResult = System.Windows.Forms.DialogResult.Cancel;
             this.materialButton2.HighEmphasis = true;
             this.materialButton2.Icon = null;
-            this.materialButton2.Location = new System.Drawing.Point(245, 596);
+            this.materialButton2.Location = new System.Drawing.Point(245, 567);
             this.materialButton2.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.materialButton2.MouseState = MaterialSkin.MouseState.HOVER;
             this.materialButton2.Name = "materialButton2";
@@ -181,23 +180,6 @@ namespace GateHelper
             this.textBox1.Size = new System.Drawing.Size(10, 21);
             this.textBox1.TabIndex = 0;
             // 
-            // CBox_UseUDP
-            // 
-            this.CBox_UseUDP.AutoSize = true;
-            this.CBox_UseUDP.Depth = 0;
-            this.CBox_UseUDP.Enabled = false;
-            this.CBox_UseUDP.Location = new System.Drawing.Point(17, 278);
-            this.CBox_UseUDP.Margin = new System.Windows.Forms.Padding(0);
-            this.CBox_UseUDP.MouseLocation = new System.Drawing.Point(-1, -1);
-            this.CBox_UseUDP.MouseState = MaterialSkin.MouseState.HOVER;
-            this.CBox_UseUDP.Name = "CBox_UseUDP";
-            this.CBox_UseUDP.ReadOnly = false;
-            this.CBox_UseUDP.Ripple = true;
-            this.CBox_UseUDP.Size = new System.Drawing.Size(118, 37);
-            this.CBox_UseUDP.TabIndex = 8;
-            this.CBox_UseUDP.Text = "Enable UDP";
-            this.CBox_UseUDP.UseVisualStyleBackColor = true;
-            // 
             // BtnOpenMappingConfig
             // 
             this.BtnOpenMappingConfig.AutoSize = false;
@@ -206,7 +188,7 @@ namespace GateHelper
             this.BtnOpenMappingConfig.Depth = 0;
             this.BtnOpenMappingConfig.HighEmphasis = true;
             this.BtnOpenMappingConfig.Icon = null;
-            this.BtnOpenMappingConfig.Location = new System.Drawing.Point(17, 490);
+            this.BtnOpenMappingConfig.Location = new System.Drawing.Point(17, 461);
             this.BtnOpenMappingConfig.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.BtnOpenMappingConfig.MouseState = MaterialSkin.MouseState.HOVER;
             this.BtnOpenMappingConfig.Name = "BtnOpenMappingConfig";
@@ -227,7 +209,7 @@ namespace GateHelper
             this.BtnGeminiApiKey.Depth = 0;
             this.BtnGeminiApiKey.HighEmphasis = true;
             this.BtnGeminiApiKey.Icon = null;
-            this.BtnGeminiApiKey.Location = new System.Drawing.Point(111, 490);
+            this.BtnGeminiApiKey.Location = new System.Drawing.Point(111, 461);
             this.BtnGeminiApiKey.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
             this.BtnGeminiApiKey.MouseState = MaterialSkin.MouseState.HOVER;
             this.BtnGeminiApiKey.Name = "BtnGeminiApiKey";
@@ -276,7 +258,7 @@ namespace GateHelper
             // 
             this.CBox_AutoPreloadAiTrend.AutoSize = true;
             this.CBox_AutoPreloadAiTrend.Depth = 0;
-            this.CBox_AutoPreloadAiTrend.Location = new System.Drawing.Point(17, 308);
+            this.CBox_AutoPreloadAiTrend.Location = new System.Drawing.Point(17, 279);
             this.CBox_AutoPreloadAiTrend.Margin = new System.Windows.Forms.Padding(0);
             this.CBox_AutoPreloadAiTrend.MouseLocation = new System.Drawing.Point(-1, -1);
             this.CBox_AutoPreloadAiTrend.MouseState = MaterialSkin.MouseState.HOVER;
@@ -292,7 +274,7 @@ namespace GateHelper
             // 
             this.CBox_EnablePerfProfiling.AutoSize = true;
             this.CBox_EnablePerfProfiling.Depth = 0;
-            this.CBox_EnablePerfProfiling.Location = new System.Drawing.Point(17, 337);
+            this.CBox_EnablePerfProfiling.Location = new System.Drawing.Point(17, 308);
             this.CBox_EnablePerfProfiling.Margin = new System.Windows.Forms.Padding(0);
             this.CBox_EnablePerfProfiling.MouseLocation = new System.Drawing.Point(-1, -1);
             this.CBox_EnablePerfProfiling.MouseState = MaterialSkin.MouseState.HOVER;
@@ -308,7 +290,7 @@ namespace GateHelper
             // 
             this.CBox_ShowRdpServerBanner.AutoSize = true;
             this.CBox_ShowRdpServerBanner.Depth = 0;
-            this.CBox_ShowRdpServerBanner.Location = new System.Drawing.Point(17, 366);
+            this.CBox_ShowRdpServerBanner.Location = new System.Drawing.Point(17, 337);
             this.CBox_ShowRdpServerBanner.Margin = new System.Windows.Forms.Padding(0);
             this.CBox_ShowRdpServerBanner.MouseLocation = new System.Drawing.Point(-1, -1);
             this.CBox_ShowRdpServerBanner.MouseState = MaterialSkin.MouseState.HOVER;
@@ -325,7 +307,7 @@ namespace GateHelper
             this.BtnRdpBannerSettings.Cursor = System.Windows.Forms.Cursors.Hand;
             this.BtnRdpBannerSettings.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.BtnRdpBannerSettings.Font = new System.Drawing.Font("맑은 고딕", 8.5F, System.Drawing.FontStyle.Bold);
-            this.BtnRdpBannerSettings.Location = new System.Drawing.Point(272, 373);
+            this.BtnRdpBannerSettings.Location = new System.Drawing.Point(272, 344);
             this.BtnRdpBannerSettings.Margin = new System.Windows.Forms.Padding(0);
             this.BtnRdpBannerSettings.Name = "BtnRdpBannerSettings";
             this.BtnRdpBannerSettings.Size = new System.Drawing.Size(50, 22);
@@ -338,7 +320,7 @@ namespace GateHelper
             // 
             this.CBox_EnableRdpSwitcherHotkey.AutoSize = true;
             this.CBox_EnableRdpSwitcherHotkey.Depth = 0;
-            this.CBox_EnableRdpSwitcherHotkey.Location = new System.Drawing.Point(17, 408);
+            this.CBox_EnableRdpSwitcherHotkey.Location = new System.Drawing.Point(17, 379);
             this.CBox_EnableRdpSwitcherHotkey.Margin = new System.Windows.Forms.Padding(0);
             this.CBox_EnableRdpSwitcherHotkey.MouseLocation = new System.Drawing.Point(-1, -1);
             this.CBox_EnableRdpSwitcherHotkey.MouseState = MaterialSkin.MouseState.HOVER;
@@ -356,7 +338,7 @@ namespace GateHelper
             this.LblRdpSwitcherKey.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
             this.LblRdpSwitcherKey.Cursor = System.Windows.Forms.Cursors.Hand;
             this.LblRdpSwitcherKey.Font = new System.Drawing.Font("맑은 고딕", 8.5F, System.Drawing.FontStyle.Bold);
-            this.LblRdpSwitcherKey.Location = new System.Drawing.Point(214, 416);
+            this.LblRdpSwitcherKey.Location = new System.Drawing.Point(214, 387);
             this.LblRdpSwitcherKey.Name = "LblRdpSwitcherKey";
             this.LblRdpSwitcherKey.Size = new System.Drawing.Size(108, 22);
             this.LblRdpSwitcherKey.TabIndex = 112;
@@ -368,7 +350,7 @@ namespace GateHelper
             // 
             this.CBox_EnableBringMainHotkey.AutoSize = true;
             this.CBox_EnableBringMainHotkey.Depth = 0;
-            this.CBox_EnableBringMainHotkey.Location = new System.Drawing.Point(17, 437);
+            this.CBox_EnableBringMainHotkey.Location = new System.Drawing.Point(17, 408);
             this.CBox_EnableBringMainHotkey.Margin = new System.Windows.Forms.Padding(0);
             this.CBox_EnableBringMainHotkey.MouseLocation = new System.Drawing.Point(-1, -1);
             this.CBox_EnableBringMainHotkey.MouseState = MaterialSkin.MouseState.HOVER;
@@ -386,7 +368,7 @@ namespace GateHelper
             this.LblBringMainKey.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
             this.LblBringMainKey.Cursor = System.Windows.Forms.Cursors.Hand;
             this.LblBringMainKey.Font = new System.Drawing.Font("맑은 고딕", 8.5F, System.Drawing.FontStyle.Bold);
-            this.LblBringMainKey.Location = new System.Drawing.Point(214, 445);
+            this.LblBringMainKey.Location = new System.Drawing.Point(214, 416);
             this.LblBringMainKey.Name = "LblBringMainKey";
             this.LblBringMainKey.Size = new System.Drawing.Size(108, 22);
             this.LblBringMainKey.TabIndex = 115;
@@ -398,7 +380,7 @@ namespace GateHelper
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 12F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(340, 648);
+            this.ClientSize = new System.Drawing.Size(340, 619);
             this.Controls.Add(this.LblBringMainKey);
             this.Controls.Add(this.CBox_EnableBringMainHotkey);
             this.Controls.Add(this.LblRdpSwitcherKey);
@@ -411,7 +393,6 @@ namespace GateHelper
             this.Controls.Add(this.CBox_SaveOption);
             this.Controls.Add(this.BtnOpenMappingConfig);
             this.Controls.Add(this.BtnGeminiApiKey);
-            this.Controls.Add(this.CBox_UseUDP);
             this.Controls.Add(this.CBox_RemoveDuplicate);
             this.Controls.Add(this.CBox_ServerClickConnect);
             this.Controls.Add(this.CBox_AutoScreenUnlock);
@@ -442,7 +423,6 @@ namespace GateHelper
         private MaterialSkin.Controls.MaterialButton materialButton1;
         private MaterialSkin.Controls.MaterialButton materialButton2;
         private System.Windows.Forms.TextBox textBox1;
-        private MaterialSkin.Controls.MaterialCheckbox CBox_UseUDP;
         private MaterialSkin.Controls.MaterialButton BtnOpenMappingConfig;
         private MaterialSkin.Controls.MaterialButton BtnGeminiApiKey;
         private MaterialSkin.Controls.MaterialCheckbox CBox_SaveOption;

@@ -7,7 +7,6 @@ namespace GateHelper
         public bool AutoScreenUnlock { get; set; }
         public bool TestMode { get; set; }
         public bool ServerClickConnect { get; set; }
-        public bool UseUDP { get; set; }
         public bool SaveOption { get; set; }
 
         // 옵션: Start Operation 시 설정 파일의 비밀번호를 자동 암호화할지 여부
@@ -41,7 +40,6 @@ namespace GateHelper
             AutoScreenUnlock = false;
             TestMode = false;
             ServerClickConnect = true;
-            UseUDP = false;
             SaveOption = false;
             EncryptCredentialsOnStart = false;
             GeminiApiKey = "";

@@ -247,16 +247,10 @@ namespace GateHelper
             RdpBannerOverlayManager.ApplyStyle(_appSettings.RdpBannerColor, _appSettings.RdpBannerSize, _appSettings.RdpBannerOpacity);
             RdpBannerOverlayManager.SetEnabled(_appSettings.ShowRdpServerBanner);
 
-            // UDP 기능이 처음 켜질 때 접속 송신
-            if (_appSettings.UseUDP)
-            {
-                Util_Rdp.SendInitialConnect(_config);
-            }
-
             LogMessage("프로그램 초기화 완료", Level.Info);
         }
 
-        // ✦ TimerTick : Driver/Network/Popup/UDP Status Check
+        // ✦ TimerTick : Driver/Network/Popup Status Check
         private async void TimerStatusChecker_Tick(object sender, EventArgs e)
         {
             timer1.Stop();
@@ -346,14 +340,6 @@ namespace GateHelper
                 _lastDriverStatus = newDriverStatus;
             }
 
-            // Driver OFF 감지 시 UDP 수신 중지 로직
-            if (!driverOn && Util_Rdp.IsUdpReceiving)
-            {
-                Util_Rdp.StopBroadcastReceiveLoop();
-                Util_Rdp.UpdateUDPStatusLabel(false);
-                LogMessage("[자동] 드라이버 OFF 감지, UDP 수신 중지", Level.Info);
-            }
-
             // 🔍 2. Network 상태 체크
             bool netOn = await chromeDriverManager.IsInternetAvailableAsync();
             string newNetStatus = netOn ? "ON" : "OFF";
@@ -368,9 +354,6 @@ namespace GateHelper
                 LogMessage($"[Status Change] Network {newNetStatus}", Level.Info);
                 _lastInternetStatus = newNetStatus;
             }
-
-            // 🔍 3. UDP 상태 업데이트
-            Util_Rdp.UpdateUDPStatusLabel(Util_Rdp.IsUdpReceiving);
 
             return driverOn;
         }
@@ -1195,7 +1178,6 @@ return [0, cells.length];";
         {
             bool oldTestMode = _appSettings.TestMode; // 기존 값 저장
             bool oldAutoScreenUnlock = _appSettings.AutoScreenUnlock;
-            bool oldUseUdpReceive = _appSettings.UseUDP;
 
             GlobalHotkeyManager.UnregisterAll(this.Handle);
             DialogResult result = DialogResult.Cancel;
@@ -1259,41 +1241,6 @@ return [0, cells.length];";
                     bool driverReady = _driver != null && string.Equals(_lastDriverStatus, "ON", StringComparison.OrdinalIgnoreCase);
                     Util_Option.UpdatePopupStatus(lblPopupStatus, _appSettings.AutoScreenUnlock, Util_Option.GetLockHandledCount(), driverReady);
                     if (_appSettings.AutoScreenUnlock) _statusBadgePulser?.Trigger(lblPopupStatus);
-                }
-
-                if (oldUseUdpReceive != _appSettings.UseUDP)
-                {
-                    if (_appSettings.UseUDP)
-                    {
-                        // ✅ 드라이버 가드: 드라이버가 OFF면 UDP를 켤 수 없도록 안내
-                        bool driverOn = (_driver != null && chromeDriverManager.IsDriverAlive(_driver));
-                        if (!driverOn)
-                        {
-                            _appSettings.UseUDP = false; // 되돌림
-                            Util_Rdp.UpdateUDPStatusLabel(false);
-                            LogMessage("[UDP] 드라이버 OFF 상태에서 UDP ON 시도 차단", Level.Error);
-                            MessageBox.Show(
-                                "ChromeDriver가 실행 중이 아닙니다.\nUDP 기능을 사용하려면 먼저 드라이버를 시작하세요.",
-                                "UDP 알림",
-                                MessageBoxButtons.OK,
-                                MessageBoxIcon.Warning
-                            );
-                        }
-                        else
-                        {
-                            Util_Rdp.SendInitialConnect(_config);
-                            Util_Rdp.StartBroadcastReceiveLoop(OnUdpMessageReceived);
-                            Util_Rdp.UpdateUDPStatusLabel(true);
-                            LogMessage("[UDP] 수신 시작", Level.Info);
-                        }
-                    }
-                    else
-                    {
-                        Util_Rdp.SendExitMessage(_config); // UDP 기능을 끌 때 EXIT 송신
-                        Util_Rdp.StopBroadcastReceiveLoop();
-                        Util_Rdp.UpdateUDPStatusLabel(false);
-                        LogMessage("[UDP] 수신 종료", Level.Info);
-                    }
                 }
 
                 LogMessage("Options Save Click", Level.Info);
@@ -1536,7 +1483,7 @@ return [0, cells.length];";
 
             this.IsFavorite.IsVisible = false;
 
-            // [전용 계정] 기존 Use 열을 열쇠(Key) 열로 표시 (UDP 관련 기능 코드는 삭제하지 않고 보존)
+            // [전용 계정] 열쇠(Key) 열 표시
             this.IsInUse.Text = "Key";
             this.IsInUse.Width = 48;
             this.IsInUse.MinimumWidth = 44;
@@ -1702,7 +1649,6 @@ return [0, cells.length];";
             ThemeManager.ActiveModeChanged -= OnMainThemeChanged_SyncTopBar;
 
             DashboardManager.OnAppClosing();
-            Util_Rdp.SendExitMessage(_config); // 프로그램 종료 시 메시지 송신
             _themeMenu?.Dispose();
             _arrowIconAnimator?.Dispose();
             _themeIconAnimator?.Dispose();
@@ -1723,7 +1669,6 @@ return [0, cells.length];";
             GlobalHotkeyManager.UnregisterAll(this.Handle);
             RdpBannerOverlayManager.Shutdown();
             // _olvBoldFont / _olvRegularFont는 OlvServerList가 완전히 Dispose된 뒤 DisposeDeferredFonts()에서 해제
-            Util_Rdp.StopBroadcastReceiveLoop(); // RDP 수신 루프 종료
             AiTrend.AiTrendService.CancelAllPreloads(); // AI 트렌드 백그라운드 프리로딩 즉시 취소 및 정리
 
             if (_driver != null)
@@ -2015,7 +1960,6 @@ return [0, cells.length];";
                     return false;
                 }
 
-                StartRdpDetect(targetServer);
                 bool success = await Task.Run(() => Util_Connect.ConnectToServer(_driver, mainHandle, managementHandle, connectId, connectPw, targetServer, OlvServerList, _appSettings.RemoveDuplicates));
                 if (success)
                 {
@@ -2035,37 +1979,9 @@ return [0, cells.length];";
             }
         }
 
-        private void StartRdpDetect(string serverName)
-        {
-            Util_Rdp.BroadcastSend(_config, serverName, false);
-        }
-
         private void TestBtn1_Click(object sender, EventArgs e)
         {
 
-        }
-
-        // Open UDP Receive Log
-        private void BtnOpenLog2_Click(object sender, EventArgs e)
-        {
-            try
-            {
-                string logDir = Path.Combine(Application.StartupPath, "Log");
-                string logPath = Path.Combine(logDir, $"UdpReceiveLog_{DateTime.Now:yyyyMMdd}.txt");
-
-                if (!File.Exists(logPath))
-                {
-                    ToastNotification.Show("오늘 날짜의 UDP 수신 로그 파일이 없습니다.", "알림", ToastIcon.Info, 2500);
-                    return;
-                }
-
-                Process.Start(new ProcessStartInfo(logPath) { UseShellExecute = true });
-            }
-            catch (Exception ex)
-            {
-                LogException(ex, Level.Error);
-                MessageBox.Show($"로그 파일을 여는 중 오류가 발생했습니다.\n{ex.Message}", "오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
         }
 
         // Open Work Log
