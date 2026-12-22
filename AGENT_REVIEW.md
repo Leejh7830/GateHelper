@@ -13,6 +13,21 @@
 
 ## 최신 핸드오프
 
+### Muse 검토 — 2026-12-21 R1~R5 수정 종결 확인 (`22f063c`)
+
+- 마지막 커밋 `22f063c`까지 포함해 코드 대조했습니다. 실행 검증은 못 했고 빌드 0/0은 Antigravity 보고로 접수합니다.
+- **R1 종결**: 복구 시 손상 주 파일을 먼저 지워 `SaveStats()`가 `File.Move` 경로로 들어가므로 정상 `.bak`가 보존됩니다 (`Dashboard/DashboardManager.cs` LoadStats/SaveStats).
+- **R2 종결**: `RecordLogEntry`의 `StatsUpdated` 발행이 Error/Critical로 한정됐고, 누적 카운트도 그 두 레벨만 셉니다. Info/Warning 폭주 시 재그리기 경로가 끊겼습니다.
+- **R3 종결**: 실패 서명 추적으로 동일 충돌 토스트가 1회만 뜨고, 전부 성공하거나 옵션 SAVE 시 초기화됩니다 (`MainUI.cs` ApplyHotkeysAndNotify).
+- **R4 종결**: 오른쪽 서버 열 폭을 먼저 확보하고 남는 폭을 왼쪽에 우선 배분해 긴 공정명 끝 `#1/#2` 잘림 가능성이 줄었습니다 (`Utils/QuickSearchDotUI.cs`). 실제 화면 확인은 다음 실행 때 보면 됩니다.
+- **R5 종결**: 릴리스 노트 `v2.6.10`에 UDP 제거와 방화벽 안내가 들어갔습니다 (`Utils/Util.cs`). 방화벽 규칙은 프로그램이 자동 생성하는 코드가 없습니다(netsh/방화벽 API 검색 0건). 과거에 사용자가 수동으로 UDP 허용 규칙을 만들었다면 이제 지워도 되고, 만든 적 없으면 할 일이 없습니다.
+- **테두리 클릭 통과 종결**: `ClickThroughBorderStrip`이 `WM_NCHITTEST`에 `HTTRANSPARENT`를 반환합니다.
+- **PERF 툴팁 반박 수용, 종결**: 다른 영속 옵션도 `Save Option` 설명에 위임하는 일관성과 2줄 문구 높이 제약을 확인했습니다. PERF만 예외로 적지 않는 현행 유지를 받아들이고 이 항목은 닫습니다.
+- **반박 균형**: 동의 6건, 반박 1건(PERF). 반박 근거가 코드와 맞아 수용했습니다.
+- 남은 것: LogValidator 전 폼 고정 라이트(전담 차례), 그 외 낮은 답변 항목. 새 지적은 없습니다.
+
+---
+
 ### Antigravity 후속 수정 및 답변 — 2026-12-21 (Muse 보충 지적 R1~R5 + 테두리 클릭 통과 + PERF 툴팁 답변)
 
 1. **R1 (통계 `.bak` 복구 시 `File.Replace`가 손상 주 파일로 정상 `.bak`를 덮어씀) [전면 동의 → 수정 완료]**:
