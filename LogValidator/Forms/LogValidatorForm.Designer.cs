@@ -42,24 +42,24 @@
             this.splitContainer3 = new System.Windows.Forms.SplitContainer();
             this.panel1 = new System.Windows.Forms.Panel();
             this.pnlTimeJump = new System.Windows.Forms.Panel();
-            this.btnTimeJump = new MaterialSkin.Controls.MaterialButton();
+            this.btnTimeJump = new System.Windows.Forms.Button();
             this.dtpTimeJump = new System.Windows.Forms.DateTimePicker();
             this.cmbDateFilter = new System.Windows.Forms.ComboBox();
-            this.lblAnomalyWarning = new MaterialSkin.Controls.MaterialLabel();
+            this.lblAnomalyWarning = new System.Windows.Forms.Label();
             this.splitContainer4 = new System.Windows.Forms.SplitContainer();
             this.treeScenarioGroup = new System.Windows.Forms.TreeView();
             this.olvScenarioRepository = new BrightIdeasSoftware.ObjectListView();
             this.panel2 = new System.Windows.Forms.Panel();
             this.btnIndex = new System.Windows.Forms.Button();
-            this.btnOpenFolder = new MaterialSkin.Controls.MaterialButton();
-            this.btnOpenScenarioEditor = new MaterialSkin.Controls.MaterialButton();
-            this.btnClose = new MaterialSkin.Controls.MaterialButton();
-            this.btnReset = new MaterialSkin.Controls.MaterialButton();
-            this.materialButton1 = new MaterialSkin.Controls.MaterialButton();
+            this.btnOpenFolder = new System.Windows.Forms.Button();
+            this.btnOpenScenarioEditor = new System.Windows.Forms.Button();
+            this.btnClose = new System.Windows.Forms.Button();
+            this.btnReset = new System.Windows.Forms.Button();
+            this.materialButton1 = new System.Windows.Forms.Button();
             this.olvValidationResult = new BrightIdeasSoftware.TreeListView();
             this.toolTipAnomaly = new System.Windows.Forms.ToolTip(this.components);
-            this.txtLogFilter = new MaterialSkin.Controls.MaterialTextBox2();
-            this.btnFilterNext = new MaterialSkin.Controls.MaterialButton();
+            this.txtLogFilter = new System.Windows.Forms.TextBox();
+            this.btnFilterNext = new System.Windows.Forms.Button();
             ((System.ComponentModel.ISupportInitialize)(this.splitContainer1)).BeginInit();
             this.splitContainer1.Panel1.SuspendLayout();
             this.splitContainer1.Panel2.SuspendLayout();
@@ -218,22 +218,11 @@
             // 
             // btnTimeJump
             // 
-            this.btnTimeJump.AutoSize = false;
-            this.btnTimeJump.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.btnTimeJump.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
-            this.btnTimeJump.Depth = 0;
-            this.btnTimeJump.HighEmphasis = true;
-            this.btnTimeJump.Icon = null;
             this.btnTimeJump.Location = new System.Drawing.Point(147, 9);
-            this.btnTimeJump.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
-            this.btnTimeJump.MouseState = MaterialSkin.MouseState.HOVER;
             this.btnTimeJump.Name = "btnTimeJump";
-            this.btnTimeJump.NoAccentTextColor = System.Drawing.Color.Empty;
             this.btnTimeJump.Size = new System.Drawing.Size(74, 40);
             this.btnTimeJump.TabIndex = 11115;
             this.btnTimeJump.Text = "▶ Jump";
-            this.btnTimeJump.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
-            this.btnTimeJump.UseAccentColor = false;
             this.btnTimeJump.UseVisualStyleBackColor = true;
             // 
             // dtpTimeJump
@@ -261,10 +250,8 @@
             // 
             this.lblAnomalyWarning.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
             this.lblAnomalyWarning.AutoSize = true;
-            this.lblAnomalyWarning.Depth = 0;
-            this.lblAnomalyWarning.Font = new System.Drawing.Font("Roboto", 14F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Pixel);
+            this.lblAnomalyWarning.Font = new System.Drawing.Font("Malgun Gothic", 9.5F, System.Drawing.FontStyle.Bold);
             this.lblAnomalyWarning.Location = new System.Drawing.Point(350, 19);
-            this.lblAnomalyWarning.MouseState = MaterialSkin.MouseState.HOVER;
             this.lblAnomalyWarning.Name = "lblAnomalyWarning";
             this.lblAnomalyWarning.Size = new System.Drawing.Size(150, 19);
             this.lblAnomalyWarning.TabIndex = 2;
@@ -338,109 +325,54 @@
             // btnOpenFolder
             // 
             this.btnOpenFolder.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
-            this.btnOpenFolder.AutoSize = false;
-            this.btnOpenFolder.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.btnOpenFolder.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
-            this.btnOpenFolder.Depth = 0;
-            this.btnOpenFolder.HighEmphasis = true;
-            this.btnOpenFolder.Icon = null;
             this.btnOpenFolder.Location = new System.Drawing.Point(13, 276);
-            this.btnOpenFolder.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
-            this.btnOpenFolder.MouseState = MaterialSkin.MouseState.HOVER;
             this.btnOpenFolder.Name = "btnOpenFolder";
-            this.btnOpenFolder.NoAccentTextColor = System.Drawing.Color.Empty;
             this.btnOpenFolder.Size = new System.Drawing.Size(120, 40);
             this.btnOpenFolder.TabIndex = 11114;
-            this.btnOpenFolder.Text = "📂 Open Folder";
-            this.btnOpenFolder.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
-            this.btnOpenFolder.UseAccentColor = false;
+            this.btnOpenFolder.Text = "■ Open Folder";
             this.btnOpenFolder.UseVisualStyleBackColor = true;
             this.btnOpenFolder.Click += new System.EventHandler(this.btnOpenFolder_Click);
             // 
             // btnOpenScenarioEditor
             // 
             this.btnOpenScenarioEditor.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
-            this.btnOpenScenarioEditor.AutoSize = false;
-            this.btnOpenScenarioEditor.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.btnOpenScenarioEditor.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
-            this.btnOpenScenarioEditor.Depth = 0;
-            this.btnOpenScenarioEditor.HighEmphasis = true;
-            this.btnOpenScenarioEditor.Icon = null;
             this.btnOpenScenarioEditor.Location = new System.Drawing.Point(13, 328);
-            this.btnOpenScenarioEditor.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
-            this.btnOpenScenarioEditor.MouseState = MaterialSkin.MouseState.HOVER;
             this.btnOpenScenarioEditor.Name = "btnOpenScenarioEditor";
-            this.btnOpenScenarioEditor.NoAccentTextColor = System.Drawing.Color.Empty;
             this.btnOpenScenarioEditor.Size = new System.Drawing.Size(120, 40);
             this.btnOpenScenarioEditor.TabIndex = 11113;
-            this.btnOpenScenarioEditor.Text = "🔗 Scenario Editor";
-            this.btnOpenScenarioEditor.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
-            this.btnOpenScenarioEditor.UseAccentColor = false;
+            this.btnOpenScenarioEditor.Text = "◈ Scenario Editor";
             this.btnOpenScenarioEditor.UseVisualStyleBackColor = true;
             this.btnOpenScenarioEditor.Click += new System.EventHandler(this.btnOpenScenarioEditor_Click);
             // 
             // btnClose
             // 
             this.btnClose.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
-            this.btnClose.AutoSize = false;
-            this.btnClose.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.btnClose.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
-            this.btnClose.Depth = 0;
-            this.btnClose.HighEmphasis = false;
-            this.btnClose.Icon = null;
             this.btnClose.Location = new System.Drawing.Point(13, 380);
-            this.btnClose.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
-            this.btnClose.MouseState = MaterialSkin.MouseState.HOVER;
             this.btnClose.Name = "btnClose";
-            this.btnClose.NoAccentTextColor = System.Drawing.Color.Empty;
             this.btnClose.Size = new System.Drawing.Size(120, 36);
             this.btnClose.TabIndex = 11112;
-            this.btnClose.Text = "✕   Close";
-            this.btnClose.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Outlined;
-            this.btnClose.UseAccentColor = true;
+            this.btnClose.Text = "✕ Close";
             this.btnClose.UseVisualStyleBackColor = true;
             this.btnClose.Click += new System.EventHandler(this.btnClose_Click);
             // 
             // btnReset
             // 
             this.btnReset.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
-            this.btnReset.AutoSize = false;
-            this.btnReset.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.btnReset.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
-            this.btnReset.Depth = 0;
-            this.btnReset.HighEmphasis = true;
-            this.btnReset.Icon = null;
             this.btnReset.Location = new System.Drawing.Point(17, 51);
-            this.btnReset.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
-            this.btnReset.MouseState = MaterialSkin.MouseState.HOVER;
             this.btnReset.Name = "btnReset";
-            this.btnReset.NoAccentTextColor = System.Drawing.Color.Empty;
             this.btnReset.Size = new System.Drawing.Size(120, 36);
             this.btnReset.TabIndex = 3;
             this.btnReset.Text = "↻ Reset";
-            this.btnReset.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
-            this.btnReset.UseAccentColor = true;
             this.btnReset.UseVisualStyleBackColor = true;
             // 
             // materialButton1
             // 
             this.materialButton1.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
-            this.materialButton1.AutoSize = false;
-            this.materialButton1.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.materialButton1.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
-            this.materialButton1.Depth = 0;
-            this.materialButton1.HighEmphasis = true;
-            this.materialButton1.Icon = null;
             this.materialButton1.Location = new System.Drawing.Point(19, 6);
-            this.materialButton1.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
-            this.materialButton1.MouseState = MaterialSkin.MouseState.HOVER;
             this.materialButton1.Name = "materialButton1";
-            this.materialButton1.NoAccentTextColor = System.Drawing.Color.Empty;
             this.materialButton1.Size = new System.Drawing.Size(118, 36);
             this.materialButton1.TabIndex = 0;
-            this.materialButton1.Text = "🔍 Validation";
-            this.materialButton1.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
-            this.materialButton1.UseAccentColor = false;
+            this.materialButton1.Text = "▶ Validation";
             this.materialButton1.UseVisualStyleBackColor = true;
             this.materialButton1.Click += new System.EventHandler(this.btnStartValidation_Click);
             // 
@@ -467,50 +399,18 @@
             // 
             // txtLogFilter
             // 
-            this.txtLogFilter.AnimateReadOnly = false;
-            this.txtLogFilter.BackgroundImageLayout = System.Windows.Forms.ImageLayout.None;
-            this.txtLogFilter.CharacterCasing = System.Windows.Forms.CharacterCasing.Normal;
-            this.txtLogFilter.Depth = 0;
-            this.txtLogFilter.Font = new System.Drawing.Font("Microsoft Sans Serif", 16F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Pixel);
-            this.txtLogFilter.HideSelection = true;
-            this.txtLogFilter.LeadingIcon = null;
             this.txtLogFilter.Location = new System.Drawing.Point(144, 10);
-            this.txtLogFilter.MaxLength = 32767;
-            this.txtLogFilter.MouseState = MaterialSkin.MouseState.OUT;
             this.txtLogFilter.Name = "txtLogFilter";
-            this.txtLogFilter.PasswordChar = '\0';
-            this.txtLogFilter.PrefixSuffixText = null;
-            this.txtLogFilter.ReadOnly = false;
-            this.txtLogFilter.RightToLeft = System.Windows.Forms.RightToLeft.No;
-            this.txtLogFilter.SelectedText = "";
-            this.txtLogFilter.SelectionLength = 0;
-            this.txtLogFilter.SelectionStart = 0;
-            this.txtLogFilter.ShortcutsEnabled = true;
-            this.txtLogFilter.Size = new System.Drawing.Size(153, 48);
+            this.txtLogFilter.Size = new System.Drawing.Size(153, 25);
             this.txtLogFilter.TabIndex = 1;
-            this.txtLogFilter.TabStop = false;
-            this.txtLogFilter.TextAlign = System.Windows.Forms.HorizontalAlignment.Left;
-            this.txtLogFilter.TrailingIcon = null;
-            this.txtLogFilter.UseSystemPasswordChar = false;
             // 
             // btnFilterNext
             // 
-            this.btnFilterNext.AutoSize = false;
-            this.btnFilterNext.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.btnFilterNext.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
-            this.btnFilterNext.Depth = 0;
-            this.btnFilterNext.HighEmphasis = true;
-            this.btnFilterNext.Icon = null;
             this.btnFilterNext.Location = new System.Drawing.Point(304, 10);
-            this.btnFilterNext.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
-            this.btnFilterNext.MouseState = MaterialSkin.MouseState.HOVER;
             this.btnFilterNext.Name = "btnFilterNext";
-            this.btnFilterNext.NoAccentTextColor = System.Drawing.Color.Empty;
-            this.btnFilterNext.Size = new System.Drawing.Size(74, 48);
+            this.btnFilterNext.Size = new System.Drawing.Size(74, 40);
             this.btnFilterNext.TabIndex = 11116;
             this.btnFilterNext.Text = "▶";
-            this.btnFilterNext.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
-            this.btnFilterNext.UseAccentColor = true;
             this.btnFilterNext.UseVisualStyleBackColor = true;
             this.btnFilterNext.Click += new System.EventHandler(this.btnFilterNext_Click);
             // 
@@ -562,26 +462,26 @@
         private System.Windows.Forms.TabPage tabPage1;
         private System.Windows.Forms.TabPage tabPage2;
         private System.Windows.Forms.ToolTip toolTipAnomaly;
-        private MaterialSkin.Controls.MaterialTextBox2 txtLogFilter;
+        private System.Windows.Forms.TextBox txtLogFilter;
         private System.Windows.Forms.SplitContainer splitContainer2;
         private System.Windows.Forms.SplitContainer splitContainer3;
         private System.Windows.Forms.Panel panel1;
-        private MaterialSkin.Controls.MaterialButton btnReset;
-        private MaterialSkin.Controls.MaterialLabel lblAnomalyWarning;
-        private MaterialSkin.Controls.MaterialButton materialButton1;
+        private System.Windows.Forms.Button btnReset;
+        private System.Windows.Forms.Label lblAnomalyWarning;
+        private System.Windows.Forms.Button materialButton1;
         private System.Windows.Forms.SplitContainer splitContainer4;
         private System.Windows.Forms.TreeView treeScenarioGroup;
         private BrightIdeasSoftware.ObjectListView olvScenarioRepository;
         private System.Windows.Forms.Panel panel2;
         private BrightIdeasSoftware.TreeListView olvValidationResult;
-        private MaterialSkin.Controls.MaterialButton btnOpenFolder;
-        private MaterialSkin.Controls.MaterialButton btnOpenScenarioEditor;
-        private MaterialSkin.Controls.MaterialButton btnClose;
-        private MaterialSkin.Controls.MaterialButton btnTimeJump;
+        private System.Windows.Forms.Button btnOpenFolder;
+        private System.Windows.Forms.Button btnOpenScenarioEditor;
+        private System.Windows.Forms.Button btnClose;
+        private System.Windows.Forms.Button btnTimeJump;
         private System.Windows.Forms.DateTimePicker dtpTimeJump;
         private System.Windows.Forms.ComboBox cmbDateFilter;
         private System.Windows.Forms.Button btnIndex;
         private System.Windows.Forms.Panel pnlTimeJump;
-        private MaterialSkin.Controls.MaterialButton btnFilterNext;
+        private System.Windows.Forms.Button btnFilterNext;
     }
 }

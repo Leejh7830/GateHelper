@@ -202,24 +202,13 @@ namespace GateHelper.LogValidator.Services
             System.Threading.CancellationToken cancellationToken = default)
         {
             var targetEvaluators = new List<ScenarioEvaluator>();
-            var jsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
 
             foreach (var eval in checkedEvaluators)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 string fullPath = Path.Combine(scenarioDirectory, $"{eval.ScenarioName}.json");
-                if (!File.Exists(fullPath)) continue;
-
-                string json = File.ReadAllText(fullPath);
-                var steps = JsonSerializer.Deserialize<List<ScenarioStepModel>>(json, jsonOptions);
+                var steps = ScenarioRepository.LoadSteps(fullPath);
                 if (steps == null) continue;
-
-                // [Q4] 구버전/수동 편집 JSON에 Optional 그룹이 들어 있으면 정책에 맞게 정규화
-                foreach (var st in steps)
-                {
-                    if (st.GroupId > 0 && st.IsOptional)
-                        st.IsOptional = false;
-                }
 
                 eval.Steps = steps;
                 eval.CurrentStepIndex = 0;

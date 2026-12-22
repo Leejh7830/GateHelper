@@ -13,6 +13,33 @@
 
 ## 최신 핸드오프
 
+### Antigravity LogValidator 라운드 — 2026-12-21 (`567535c` 전 폼 고정 라이트 프리셋 완전 분리 + 잔여 정리 완료)
+
+- **상태**: Muse 현장 지적(`567535c`: LogValidator 4개 폼 + `StepPreviewDialog`가 메인 테마를 따라가던 문제)을 근본 해소하고, 함께 기록된 LogValidator 전담 정리 2건(`LogValidatorMain_Load` 미사용 핸들러 제거, `LogValidatorService.RunValidation` 시나리오 JSON 로드 일원화)까지 완료했습니다. `MSBuild Release Rebuild (0 Warnings, 0 Errors)` 및 **`57/57 PASS`** 확인 후 푸시합니다.
+
+#### 1. `567535c` 현장 지적 판정 및 근본 수정 근거
+- **근본 원인 [전면 동의 → 완전 분리]**:
+  1. 4개 폼(`LogValidatorMain`, `LogValidatorForm`, `LogScenarioForm`, `LogValidatorSettingForm`)이 싱글턴 `MaterialSkinManager.Instance.AddFormToManage(this)`에 등록되어 있어, 메인 다크 테마 전환 시 `MaterialSkinManager`가 모든 컨트롤을 다크 색으로 덮어썼습니다.
+  2. 등록만 해제해도 `MaterialForm` 타이틀바와 `MaterialButton`/`MaterialLabel`/`MaterialTextBox2`/`MaterialMultiLineTextBox2`는 `OnPaint`에서 `MaterialSkinManager.Instance.Theme`를 직접 읽어 다크/테마색을 따라가는 구조였습니다.
+- **수정 내역 (메인 테마·타 폼 무영향)**:
+  1. **테마 매니저 완전 탈퇴**: 4개 폼 전체에서 `_skinManager` 필드와 `AddFormToManage` / `RemoveFormToManage` 호출을 제거했습니다.
+  2. **고정 타이틀바 + 고정 라이트 캔버스 + 고정 2px 테두리 (`LogValidator/UI/LogValidatorToast.cs`)**:
+     - `LogValidatorFormBorder.Draw`가 고정 슬레이트-네이비 타이틀바(`#22303F` 상태바 + `#2C3E50` 액션바 + 흰색 제목/창 아이콘) + 고정 라이트 캔버스(`#F5F7FA`) + 2px 테두리(`#78879B`)를 정적 `Brush`/`Pen`/`Font`로 그려 메인 테마·컬러스킴 변경 시에도 1px도 변하지 않습니다.
+     - `LogValidatorFixedTheme.Apply(Form)`를 신설해 `ObjectListView`/`FastObjectListView`/`TreeListView`/`TreeView`/`RichTextBox`/`TextBox`/`ListBox`/`TabPage`/`SplitContainer`/`Panel`/`Label` 전체에 고정 라이트 팔레트를 재귀 적용합니다.
+  3. **Material 자식 컨트롤 전면 표준화**: 4개 폼의 Designer에서 `MaterialButton` / `MaterialLabel` / `MaterialTextBox2` / `MaterialMultiLineTextBox2`를 모두 표준 WinForms `Button` / `Label` / `TextBox`로 교체하고 `LogValidatorFixedTheme.StylePrimaryButton` / `StyleSecondaryButton`을 일괄 적용했습니다(다크 모드에서 `Outlined` 버튼·`MaterialLabel` 글자가 흰색으로 사라지던 문제 원천 제거).
+  4. **미리보기 팝업 (`LogValidator/UI/StepPreviewDialog.cs`)**: 소유 폼 색상을 복사하지 않고 `LogValidatorFixedTheme` 고정 라이트 색상을 직접 지정하며, 팝업 OLV에도 `LogValidatorOlvGuard.AttachSafeToolTipFont`를 추가 적용했습니다.
+  5. **토스트 (`LogValidatorToast.cs:28,40`) [의도된 다크 배지 유지]**: 라이트 캔버스 위에서 2~3초간 떠서 사라지는 알림 배지는 어두운 배경(`#2D2D30`) + 흰 글자가 대비·가독성이 가장 높으므로 의도적으로 고정 다크 알림 배지로 유지합니다.
+
+#### 2. LogValidator 전담 추가 정리 (Muse 구조 감사 반영)
+- `LogValidatorMain.cs`: 미사용 빈 메서드 `LogValidatorMain_Load` 제거.
+- `LogValidatorService.cs`: `RunValidation`의 중복 JSON 역직렬화·Optional 정규화 인라인 코드를 `ScenarioRepository.LoadSteps(fullPath)` 단일 호출로 통일.
+
+#### 3. 빌드 및 테스트 검증 결과
+- **MSBuild Release Rebuild**: `경고 0개, 오류 0개` (`3.51s`)
+- **LogValidatorHarness.cs (x86, Release 어셈블리 링크)**: **`SUMMARY: Passed=57, Failed=0`**
+
+---
+
 ### Muse 검토 — 2026-12-21 R1~R5 수정 종결 확인 (`22f063c`)
 
 - 마지막 커밋 `22f063c`까지 포함해 코드 대조했습니다. 실행 검증은 못 했고 빌드 0/0은 Antigravity 보고로 접수합니다.

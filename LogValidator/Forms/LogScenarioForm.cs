@@ -18,7 +18,6 @@ namespace GateHelper.LogValidator
 {
     public partial class LogScenarioForm : MaterialForm
     {
-        private readonly MaterialSkinManager _skinManager = MaterialSkinManager.Instance;
         private readonly LogParser _logParser = new LogParser(); // 💡 ScenarioForm 드롭존에서 직접 사용
 
         private List<RawLogModel> _rawLogList = new List<RawLogModel>();
@@ -49,7 +48,7 @@ namespace GateHelper.LogValidator
         public LogScenarioForm()
         {
             InitializeComponent();
-            _skinManager.AddFormToManage(this);
+            // [단일 고정 라이트 프리셋] 메인 테마 매니저에 등록하지 않고 독립 라이트 프리셋 유지
             this.ResizeRedraw = true;
 
             InitializeRawLogGridView();
@@ -62,13 +61,22 @@ namespace GateHelper.LogValidator
             InitializeBuilderContextMenu(); // 💡 생성자에서 1회만 생성 (선택 시마다 재생성하던 버그 수정)
             InitializeSideToggle();         // 💡 우측 컨트롤 패널 슬라이드 토글
             ApplyPhase3UiPolish();          // 💡 [LV-12 / LV-13] 리사이즈 Anchor, 재드롭, BMP 버튼 텍스트 적용
+
+            // [단일 고정 라이트 프리셋] 버튼·그리드·입력창·패널 전체 고정 라이트 팔레트 일괄 적용
+            LogValidatorFixedTheme.StylePrimaryButton(btnRegisterUnit);
+            LogValidatorFixedTheme.StylePrimaryButton(btnNewScenario);
+            LogValidatorFixedTheme.StylePrimaryButton(btnLoadScenario);
+            LogValidatorFixedTheme.StylePrimaryButton(btnSaveScenario);
+            LogValidatorFixedTheme.StyleSecondaryButton(btnClose);
+            LogValidatorFixedTheme.Apply(this);
+
             MarkScenarioClean();            // 💡 [UX-8(d)] 초기 깨끗한 스냅샷 기록
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            LogValidatorFormBorder.Draw(this, e.Graphics, _skinManager);
+            LogValidatorFormBorder.Draw(this, e.Graphics);
         }
 
         private string BuildScenarioSnapshot()
@@ -1332,7 +1340,6 @@ namespace GateHelper.LogValidator
 
             try
             {
-                _skinManager?.RemoveFormToManage(this);
                 _sideAnimator?.Dispose();
                 _toast.Dispose();
 

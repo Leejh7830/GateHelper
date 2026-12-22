@@ -30,22 +30,22 @@
         {
             this.splitContainer1 = new System.Windows.Forms.SplitContainer();
             this.pnlDropZone = new System.Windows.Forms.Panel();
-            this.lblRawLogDrag = new MaterialSkin.Controls.MaterialLabel();
+            this.lblRawLogDrag = new System.Windows.Forms.Label();
             this.olvScenarioRawLog = new BrightIdeasSoftware.FastObjectListView();
             this.splitContainer2 = new System.Windows.Forms.SplitContainer();
             this.splitContainer3 = new System.Windows.Forms.SplitContainer();
-            this.btnRegisterUnit = new MaterialSkin.Controls.MaterialButton();
+            this.btnRegisterUnit = new System.Windows.Forms.Button();
             this.groupBox1 = new System.Windows.Forms.GroupBox();
-            this.txtEventName = new MaterialSkin.Controls.MaterialTextBox2();
+            this.txtEventName = new System.Windows.Forms.TextBox();
             this.rtbMaskedPreview = new System.Windows.Forms.RichTextBox();
             this.olvUnitRepository = new BrightIdeasSoftware.ObjectListView();
             this.pnlControlButtons = new System.Windows.Forms.Panel();
-            this.btnClose = new MaterialSkin.Controls.MaterialButton();
-            this.txtScenarioName = new MaterialSkin.Controls.MaterialTextBox2();
-            this.lblCurrentScenario = new MaterialSkin.Controls.MaterialLabel();
-            this.btnLoadScenario = new MaterialSkin.Controls.MaterialButton();
-            this.btnSaveScenario = new MaterialSkin.Controls.MaterialButton();
-            this.btnNewScenario = new MaterialSkin.Controls.MaterialButton();
+            this.btnClose = new System.Windows.Forms.Button();
+            this.txtScenarioName = new System.Windows.Forms.TextBox();
+            this.lblCurrentScenario = new System.Windows.Forms.Label();
+            this.btnLoadScenario = new System.Windows.Forms.Button();
+            this.btnSaveScenario = new System.Windows.Forms.Button();
+            this.btnNewScenario = new System.Windows.Forms.Button();
             this.olvScenarioLadder = new BrightIdeasSoftware.ObjectListView();
             this.btnIndex = new System.Windows.Forms.Button();
             ((System.ComponentModel.ISupportInitialize)(this.splitContainer1)).BeginInit();
@@ -100,11 +100,9 @@
             // lblRawLogDrag
             // 
             this.lblRawLogDrag.AllowDrop = true;
-            this.lblRawLogDrag.Depth = 0;
             this.lblRawLogDrag.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.lblRawLogDrag.Font = new System.Drawing.Font("Roboto", 14F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Pixel);
+            this.lblRawLogDrag.Font = new System.Drawing.Font("Malgun Gothic", 10F, System.Drawing.FontStyle.Bold);
             this.lblRawLogDrag.Location = new System.Drawing.Point(0, 0);
-            this.lblRawLogDrag.MouseState = MaterialSkin.MouseState.HOVER;
             this.lblRawLogDrag.Name = "lblRawLogDrag";
             this.lblRawLogDrag.Size = new System.Drawing.Size(219, 295);
             this.lblRawLogDrag.TabIndex = 0;
@@ -174,22 +172,11 @@
             // 
             // btnRegisterUnit
             // 
-            this.btnRegisterUnit.AutoSize = false;
-            this.btnRegisterUnit.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.btnRegisterUnit.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
-            this.btnRegisterUnit.Depth = 0;
-            this.btnRegisterUnit.HighEmphasis = true;
-            this.btnRegisterUnit.Icon = null;
             this.btnRegisterUnit.Location = new System.Drawing.Point(378, 22);
-            this.btnRegisterUnit.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
-            this.btnRegisterUnit.MouseState = MaterialSkin.MouseState.HOVER;
             this.btnRegisterUnit.Name = "btnRegisterUnit";
-            this.btnRegisterUnit.NoAccentTextColor = System.Drawing.Color.Empty;
             this.btnRegisterUnit.Size = new System.Drawing.Size(119, 43);
             this.btnRegisterUnit.TabIndex = 108;
-            this.btnRegisterUnit.Text = "⚙️ Register";
-            this.btnRegisterUnit.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
-            this.btnRegisterUnit.UseAccentColor = false;
+            this.btnRegisterUnit.Text = "+ Register";
             this.btnRegisterUnit.UseVisualStyleBackColor = true;
             this.btnRegisterUnit.Click += new System.EventHandler(this.btnRegister_Click);
             // 
@@ -197,7 +184,7 @@
             // 
             this.groupBox1.Controls.Add(this.txtEventName);
             this.groupBox1.Controls.Add(this.rtbMaskedPreview);
-            this.groupBox1.Font = new System.Drawing.Font("Microsoft Sans Serif", 14F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Pixel);
+            this.groupBox1.Font = new System.Drawing.Font("Malgun Gothic", 9.5F, System.Drawing.FontStyle.Bold);
             this.groupBox1.Location = new System.Drawing.Point(3, 3);
             this.groupBox1.Name = "groupBox1";
             this.groupBox1.Size = new System.Drawing.Size(347, 209);
@@ -207,31 +194,12 @@
             // 
             // txtEventName
             // 
-            this.txtEventName.AnimateReadOnly = false;
-            this.txtEventName.BackgroundImageLayout = System.Windows.Forms.ImageLayout.None;
-            this.txtEventName.CharacterCasing = System.Windows.Forms.CharacterCasing.Normal;
-            this.txtEventName.Depth = 0;
-            this.txtEventName.Font = new System.Drawing.Font("Microsoft Sans Serif", 16F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Pixel);
-            this.txtEventName.HideSelection = true;
-            this.txtEventName.LeadingIcon = null;
+            this.txtEventName.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            this.txtEventName.Font = new System.Drawing.Font("Malgun Gothic", 10F, System.Drawing.FontStyle.Regular);
             this.txtEventName.Location = new System.Drawing.Point(6, 31);
-            this.txtEventName.MaxLength = 32767;
-            this.txtEventName.MouseState = MaterialSkin.MouseState.OUT;
             this.txtEventName.Name = "txtEventName";
-            this.txtEventName.PasswordChar = '\0';
-            this.txtEventName.PrefixSuffixText = null;
-            this.txtEventName.ReadOnly = false;
-            this.txtEventName.RightToLeft = System.Windows.Forms.RightToLeft.No;
-            this.txtEventName.SelectedText = "";
-            this.txtEventName.SelectionLength = 0;
-            this.txtEventName.SelectionStart = 0;
-            this.txtEventName.ShortcutsEnabled = true;
-            this.txtEventName.Size = new System.Drawing.Size(307, 48);
+            this.txtEventName.Size = new System.Drawing.Size(307, 26);
             this.txtEventName.TabIndex = 109;
-            this.txtEventName.TabStop = false;
-            this.txtEventName.TextAlign = System.Windows.Forms.HorizontalAlignment.Left;
-            this.txtEventName.TrailingIcon = null;
-            this.txtEventName.UseSystemPasswordChar = false;
             // 
             // rtbMaskedPreview
             // 
@@ -275,60 +243,28 @@
             // btnClose
             // 
             this.btnClose.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
-            this.btnClose.AutoSize = false;
-            this.btnClose.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.btnClose.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
-            this.btnClose.Depth = 0;
-            this.btnClose.HighEmphasis = false;
-            this.btnClose.Icon = null;
             this.btnClose.Location = new System.Drawing.Point(17, 494);
-            this.btnClose.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
-            this.btnClose.MouseState = MaterialSkin.MouseState.HOVER;
             this.btnClose.Name = "btnClose";
-            this.btnClose.NoAccentTextColor = System.Drawing.Color.Empty;
             this.btnClose.Size = new System.Drawing.Size(168, 36);
             this.btnClose.TabIndex = 11113;
-            this.btnClose.Text = "✕   Close";
-            this.btnClose.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Outlined;
-            this.btnClose.UseAccentColor = true;
+            this.btnClose.Text = "✕ Close";
             this.btnClose.UseVisualStyleBackColor = true;
             this.btnClose.Click += new System.EventHandler(this.btnClose_Click);
             // 
             // txtScenarioName
             // 
-            this.txtScenarioName.AnimateReadOnly = false;
-            this.txtScenarioName.BackgroundImageLayout = System.Windows.Forms.ImageLayout.None;
-            this.txtScenarioName.CharacterCasing = System.Windows.Forms.CharacterCasing.Normal;
-            this.txtScenarioName.Depth = 0;
-            this.txtScenarioName.Font = new System.Drawing.Font("Microsoft Sans Serif", 16F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Pixel);
-            this.txtScenarioName.HideSelection = true;
-            this.txtScenarioName.LeadingIcon = null;
-            this.txtScenarioName.Location = new System.Drawing.Point(17, 29);
-            this.txtScenarioName.MaxLength = 32767;
-            this.txtScenarioName.MouseState = MaterialSkin.MouseState.OUT;
+            this.txtScenarioName.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            this.txtScenarioName.Font = new System.Drawing.Font("Malgun Gothic", 10F, System.Drawing.FontStyle.Regular);
+            this.txtScenarioName.Location = new System.Drawing.Point(17, 32);
             this.txtScenarioName.Name = "txtScenarioName";
-            this.txtScenarioName.PasswordChar = '\0';
-            this.txtScenarioName.PrefixSuffixText = null;
-            this.txtScenarioName.ReadOnly = false;
-            this.txtScenarioName.RightToLeft = System.Windows.Forms.RightToLeft.No;
-            this.txtScenarioName.SelectedText = "";
-            this.txtScenarioName.SelectionLength = 0;
-            this.txtScenarioName.SelectionStart = 0;
-            this.txtScenarioName.ShortcutsEnabled = true;
-            this.txtScenarioName.Size = new System.Drawing.Size(168, 48);
+            this.txtScenarioName.Size = new System.Drawing.Size(168, 26);
             this.txtScenarioName.TabIndex = 110;
-            this.txtScenarioName.TabStop = false;
-            this.txtScenarioName.TextAlign = System.Windows.Forms.HorizontalAlignment.Left;
-            this.txtScenarioName.TrailingIcon = null;
-            this.txtScenarioName.UseSystemPasswordChar = false;
             // 
             // lblCurrentScenario
             // 
             this.lblCurrentScenario.AutoSize = true;
-            this.lblCurrentScenario.Depth = 0;
-            this.lblCurrentScenario.Font = new System.Drawing.Font("Roboto", 14F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Pixel);
-            this.lblCurrentScenario.Location = new System.Drawing.Point(20, 7);
-            this.lblCurrentScenario.MouseState = MaterialSkin.MouseState.HOVER;
+            this.lblCurrentScenario.Font = new System.Drawing.Font("Malgun Gothic", 9.5F, System.Drawing.FontStyle.Bold);
+            this.lblCurrentScenario.Location = new System.Drawing.Point(17, 10);
             this.lblCurrentScenario.Name = "lblCurrentScenario";
             this.lblCurrentScenario.Size = new System.Drawing.Size(118, 19);
             this.lblCurrentScenario.TabIndex = 113;
@@ -336,64 +272,31 @@
             // 
             // btnLoadScenario
             // 
-            this.btnLoadScenario.AutoSize = false;
-            this.btnLoadScenario.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.btnLoadScenario.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
-            this.btnLoadScenario.Depth = 0;
-            this.btnLoadScenario.HighEmphasis = true;
-            this.btnLoadScenario.Icon = null;
             this.btnLoadScenario.Location = new System.Drawing.Point(17, 143);
-            this.btnLoadScenario.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
-            this.btnLoadScenario.MouseState = MaterialSkin.MouseState.HOVER;
             this.btnLoadScenario.Name = "btnLoadScenario";
-            this.btnLoadScenario.NoAccentTextColor = System.Drawing.Color.Empty;
             this.btnLoadScenario.Size = new System.Drawing.Size(168, 43);
             this.btnLoadScenario.TabIndex = 111;
-            this.btnLoadScenario.Text = "📂 Load";
-            this.btnLoadScenario.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
-            this.btnLoadScenario.UseAccentColor = false;
+            this.btnLoadScenario.Text = "■ Load";
             this.btnLoadScenario.UseVisualStyleBackColor = true;
             this.btnLoadScenario.Click += new System.EventHandler(this.btnLoad_Click);
             // 
             // btnSaveScenario
             // 
-            this.btnSaveScenario.AutoSize = false;
-            this.btnSaveScenario.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.btnSaveScenario.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
-            this.btnSaveScenario.Depth = 0;
-            this.btnSaveScenario.HighEmphasis = true;
-            this.btnSaveScenario.Icon = null;
             this.btnSaveScenario.Location = new System.Drawing.Point(17, 198);
-            this.btnSaveScenario.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
-            this.btnSaveScenario.MouseState = MaterialSkin.MouseState.HOVER;
             this.btnSaveScenario.Name = "btnSaveScenario";
-            this.btnSaveScenario.NoAccentTextColor = System.Drawing.Color.Empty;
             this.btnSaveScenario.Size = new System.Drawing.Size(168, 43);
             this.btnSaveScenario.TabIndex = 110;
-            this.btnSaveScenario.Text = "💾 Save";
-            this.btnSaveScenario.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
-            this.btnSaveScenario.UseAccentColor = false;
+            this.btnSaveScenario.Text = "✓ Save";
             this.btnSaveScenario.UseVisualStyleBackColor = true;
             this.btnSaveScenario.Click += new System.EventHandler(this.btnSave_Click);
             // 
             // btnNewScenario
             // 
-            this.btnNewScenario.AutoSize = false;
-            this.btnNewScenario.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.btnNewScenario.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
-            this.btnNewScenario.Depth = 0;
-            this.btnNewScenario.HighEmphasis = true;
-            this.btnNewScenario.Icon = null;
             this.btnNewScenario.Location = new System.Drawing.Point(17, 88);
-            this.btnNewScenario.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
-            this.btnNewScenario.MouseState = MaterialSkin.MouseState.HOVER;
             this.btnNewScenario.Name = "btnNewScenario";
-            this.btnNewScenario.NoAccentTextColor = System.Drawing.Color.Empty;
             this.btnNewScenario.Size = new System.Drawing.Size(168, 43);
             this.btnNewScenario.TabIndex = 109;
-            this.btnNewScenario.Text = "➕ New";
-            this.btnNewScenario.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
-            this.btnNewScenario.UseAccentColor = false;
+            this.btnNewScenario.Text = "+ New";
             this.btnNewScenario.UseVisualStyleBackColor = true;
             this.btnNewScenario.Click += new System.EventHandler(this.btnNew_Click);
             // 
@@ -460,22 +363,22 @@
         private System.Windows.Forms.SplitContainer splitContainer1;
         private BrightIdeasSoftware.FastObjectListView olvScenarioRawLog;
         private System.Windows.Forms.Panel pnlDropZone;
-        private MaterialSkin.Controls.MaterialLabel lblRawLogDrag;
+        private System.Windows.Forms.Label lblRawLogDrag;
         private System.Windows.Forms.GroupBox groupBox1;
         private System.Windows.Forms.RichTextBox rtbMaskedPreview;
         private System.Windows.Forms.SplitContainer splitContainer2;
         private System.Windows.Forms.SplitContainer splitContainer3;
-        private MaterialSkin.Controls.MaterialButton btnRegisterUnit;
+        private System.Windows.Forms.Button btnRegisterUnit;
         private BrightIdeasSoftware.ObjectListView olvUnitRepository;
         private System.Windows.Forms.Panel pnlControlButtons;
         private BrightIdeasSoftware.ObjectListView olvScenarioLadder;
-        private MaterialSkin.Controls.MaterialButton btnLoadScenario;
-        private MaterialSkin.Controls.MaterialButton btnSaveScenario;
-        private MaterialSkin.Controls.MaterialButton btnNewScenario;
-        private MaterialSkin.Controls.MaterialLabel lblCurrentScenario;
-        private MaterialSkin.Controls.MaterialTextBox2 txtEventName;
-        private MaterialSkin.Controls.MaterialTextBox2 txtScenarioName;
-        private MaterialSkin.Controls.MaterialButton btnClose;
+        private System.Windows.Forms.Button btnLoadScenario;
+        private System.Windows.Forms.Button btnSaveScenario;
+        private System.Windows.Forms.Button btnNewScenario;
+        private System.Windows.Forms.Label lblCurrentScenario;
+        private System.Windows.Forms.TextBox txtEventName;
+        private System.Windows.Forms.TextBox txtScenarioName;
+        private System.Windows.Forms.Button btnClose;
         private System.Windows.Forms.Button btnIndex;
     }
 }

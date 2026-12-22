@@ -31,8 +31,8 @@ namespace GateHelper.LogValidator.UI
                 FormBorderStyle = FormBorderStyle.SizableToolWindow,
                 Font = new Font("Malgun Gothic", 9.5f),
                 TopMost = true,
-                BackColor = owner.BackColor,
-                ForeColor = owner.ForeColor
+                BackColor = LogValidatorFixedTheme.CanvasBack,
+                ForeColor = LogValidatorFixedTheme.TextPrimary
             };
 
             var olv = new ObjectListView
@@ -43,9 +43,13 @@ namespace GateHelper.LogValidator.UI
                 GridLines = true,
                 ShowGroups = false,
                 Font = new Font("Malgun Gothic", 9.5f),
-                BackColor = referenceGrid.BackColor,
-                ForeColor = referenceGrid.ForeColor
+                BackColor = LogValidatorFixedTheme.SurfaceWhite,
+                ForeColor = LogValidatorFixedTheme.TextPrimary,
+                UseCustomSelectionColors = true,
+                SelectedBackColor = LogValidatorFixedTheme.SelectionBack,
+                SelectedForeColor = Color.Black
             };
+            LogValidatorOlvGuard.AttachSafeToolTipFont(olv);
 
             var colStep = new OLVColumn("Step", "StepNo") { Width = 48, TextAlign = HorizontalAlignment.Center };
             var colEvent = new OLVColumn("Event Name", "EventName") { Width = 180 };
@@ -112,8 +116,12 @@ namespace GateHelper.LogValidator.UI
                 Dock = DockStyle.Bottom,
                 Height = 32,
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Malgun Gothic", 9f)
+                BackColor = LogValidatorFixedTheme.SecondaryButtonBack,
+                ForeColor = Color.White,
+                Cursor = Cursors.Hand,
+                Font = new Font("Malgun Gothic", 9f, FontStyle.Bold)
             };
+            btnClose.FlatAppearance.BorderSize = 0;
             btnClose.Click += (s, e) => popup.Close();
 
             var lblCount = new Label

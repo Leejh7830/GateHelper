@@ -14,7 +14,6 @@ namespace GateHelper.LogValidator
 {
     public partial class LogValidatorSettingForm : MaterialForm
     {
-        private readonly MaterialSkinManager _skinManager = MaterialSkinManager.Instance;
         private Label _lblPreview;
         private TextBox _txtIdleResetPatterns;
         private TextBox _txtInPatterns;
@@ -24,17 +23,17 @@ namespace GateHelper.LogValidator
         public LogValidatorSettingForm()
         {
             InitializeComponent();
-            _skinManager.AddFormToManage(this);
+            // [단일 고정 라이트 프리셋] 메인 테마 매니저에 등록하지 않고 독립 라이트 프리셋 유지
             this.ResizeRedraw = true;
-            this.FormClosing += (s, e) => _skinManager?.RemoveFormToManage(this);
 
             ConfigureSettingLayout();
+            LogValidatorFixedTheme.Apply(this);
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            LogValidatorFormBorder.Draw(this, e.Graphics, _skinManager);
+            LogValidatorFormBorder.Draw(this, e.Graphics);
         }
 
         /// <summary>
@@ -178,11 +177,16 @@ namespace GateHelper.LogValidator
             };
         }
 
-        private static void ConfigureBox(MaterialMultiLineTextBox2 box, int x, int y, int w, int h)
+        private static void ConfigureBox(TextBox box, int x, int y, int w, int h)
         {
             box.Location = new Point(x, y);
             box.Size = new Size(w, h);
+            box.Multiline = true;
             box.ScrollBars = ScrollBars.Vertical;
+            box.BorderStyle = BorderStyle.FixedSingle;
+            box.BackColor = LogValidatorFixedTheme.SurfaceWhite;
+            box.ForeColor = LogValidatorFixedTheme.TextPrimary;
+            box.Font = new Font("Consolas", 9f);
         }
 
         private static TextBox CreateRuleTextBox(int x, int y, int w, int h, Color backColor, Color foreColor)

@@ -18,7 +18,6 @@ namespace GateHelper.LogValidator
 {
     public partial class LogValidatorForm : MaterialForm
     {
-        private readonly MaterialSkinManager _skinManager = MaterialSkinManager.Instance;
         private readonly LogValidatorService _logValidatorService = new LogValidatorService(); // 💡 파일 로딩/분류/정렬/검증 서비스
 
         private List<RawLogModel> _validatorRawLogList = new List<RawLogModel>();
@@ -101,7 +100,7 @@ namespace GateHelper.LogValidator
         public LogValidatorForm()
         {
             InitializeComponent();
-            _skinManager.AddFormToManage(this);
+            // [단일 고정 라이트 프리셋] 메인 테마 매니저에 등록하지 않고 독립 라이트 프리셋 유지
             this.ResizeRedraw = true;
 
             tabPage1.Text = "All Logs";
@@ -128,13 +127,23 @@ namespace GateHelper.LogValidator
             InitializeRuntimeFilter();        // 💡 _txtFilterInput 생성 직후 디바운스 필터 이벤트 연결
             InitializeRecentHistoryUi();      // 💡 최근 분석 기록 리스트 + 새 로그 불러오기 UI
 
+            // [단일 고정 라이트 프리셋] 버튼·그리드·탭·트리·패널 전체에 고정 라이트 팔레트 일괄 적용
+            LogValidatorFixedTheme.StylePrimaryButton(materialButton1);
+            LogValidatorFixedTheme.StylePrimaryButton(btnTimeJump);
+            LogValidatorFixedTheme.StylePrimaryButton(btnOpenFolder);
+            LogValidatorFixedTheme.StylePrimaryButton(btnOpenScenarioEditor);
+            LogValidatorFixedTheme.StyleSecondaryButton(btnReset);
+            btnReset.BackColor = System.Drawing.Color.FromArgb(196, 65, 80);
+            LogValidatorFixedTheme.StyleSecondaryButton(btnClose);
+            LogValidatorFixedTheme.Apply(this);
+
             ScenarioEventBroker.OnScenarioSaved += OnRuntimeScenarioRefresh;
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            LogValidatorFormBorder.Draw(this, e.Graphics, _skinManager);
+            LogValidatorFormBorder.Draw(this, e.Graphics);
         }
 
         /// <summary>
@@ -2321,8 +2330,6 @@ namespace GateHelper.LogValidator
         {
             try
             {
-                _skinManager?.RemoveFormToManage(this);
-
                 _validationGeneration++;
                 try { _validationCts?.Cancel(); } catch { }
                 _validationCts?.Dispose();

@@ -17,35 +17,32 @@ namespace GateHelper.LogValidator
 {
     public partial class LogValidatorMain : MaterialForm
     {
-        // 메인 프레임워크의 테마 매니저 인스턴스를 동기화
-        private readonly MaterialSkinManager _skinManager = MaterialSkinManager.Instance;
+        // [단일 고정 라이트 프리셋] 메인 테마 매니저(MaterialSkinManager)에 등록하지 않고 독립 라이트 프리셋 유지
         private readonly LogValidatorToast _toast = new LogValidatorToast();
 
         public LogValidatorMain()
         {
             InitializeComponent();
 
-            // [테마 동기화 엔진] 메인 프로그램의 다크/라이트 상태를 그대로 복제
-            _skinManager.AddFormToManage(this);
             this.ResizeRedraw = true;
             this.FormClosing += LogValidatorMain_FormClosing;
+
+            LogValidatorFixedTheme.StylePrimaryButton(btnOpenValidator);
+            LogValidatorFixedTheme.StylePrimaryButton(btnOpenEditor);
+            LogValidatorFixedTheme.StylePrimaryButton(btnSettings);
+            LogValidatorFixedTheme.StyleSecondaryButton(btnClose);
+            LogValidatorFixedTheme.Apply(this);
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            LogValidatorFormBorder.Draw(this, e.Graphics, _skinManager);
+            LogValidatorFormBorder.Draw(this, e.Graphics);
         }
 
         private void LogValidatorMain_FormClosing(object sender, FormClosingEventArgs e)
         {
-            _skinManager?.RemoveFormToManage(this);
             _toast.Dispose();
-        }
-
-        private void LogValidatorMain_Load(object sender, EventArgs e)
-        {
-
         }
 
         // 분석창 (LVForm) 호출
