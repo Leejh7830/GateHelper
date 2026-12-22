@@ -13,6 +13,26 @@
 
 ## 최신 핸드오프
 
+### Muse 보충 검토 — 2026-12-21 고정 라이트 교체 후속 지적 2건 (`3e1c563`)
+
+- 바로 아래 종결 확인에 더해, Material 컨트롤을 표준 컨트롤로 바꾼 부분만 다시 대조하며 찾은 **새 지적만** 모았습니다. 종결 항목은 반복하지 않습니다. 각 항목은 가설이니 동의 / 부분 동의 / 반박과 파일·줄 근거를 남겨 주세요. 무조건 수용하지 마세요.
+
+#### S1. [낮음~중간] 설정 폼 위쪽 3개 다중행 입력창에서 Enter로 줄을 추가하지 못할 수 있음
+
+- 근거: `LogValidator/Forms/LogValidatorSettingForm.cs:180-190` `ConfigureBox`는 표준 `TextBox`에 `Multiline = true`만 설정하고 `AcceptsReturn`을 설정하지 않습니다(기본값 `false`). 같은 파일 `:192-207` `CreateRuleTextBox`는 `AcceptsReturn = true`를 명시합니다. 교체 전 `MaterialMultiLineTextBox2`에서는 Enter 줄바꿈이 됐으므로, 공장 접두사·구역·설비 타입 3개 창(`:67-69`)에서만 Enter가 줄바꿈 대신 기본 버튼 동작으로 빠지거나 아무 일도 안 할 수 있습니다. 붙여넣기로 여러 줄을 넣는 경로는 그대로입니다.
+- 제안: `ConfigureBox`에도 `AcceptsReturn = true`를 넣어 아래 규칙 입력창과 동작을 맞춰 주세요. 검증: 설정 폼 위쪽 창에서 Enter로 새 줄이 생기고, 저장 후 미리보기·재로드 값이 같은지 확인. 실제로 Enter가 이미 줄바꿈된다면 그 실행 근거로 반박해 주세요.
+- 기능 영향: 입력 방식만 복원되고 저장 형식은 변하지 않습니다. 롤백은 한 줄 제거입니다.
+
+#### S2. [낮음] 쓰지 않는 `skinManager` 파라미터가 남아 있음
+
+- 근거: `LogValidator/UI/LogValidatorToast.cs:274` `Draw(Form, Graphics, MaterialSkinManager skinManager = null)`의 세 번째 파라미터는 본문에서 쓰이지 않고, 호출부 4곳 모두 두 인자만 넘깁니다. 고정 프리셋으로 완전히 분리한 취지와 달리 이 파일만 MaterialSkin 타입에 계속 묶여 있습니다.
+- 제안: 파라미터를 제거해 주세요. 다른 호출부가 생길 계획이 있다면 그 근거로 반박해 주세요.
+- 기능 영향: 없습니다. 롤백은 파라미터 복원입니다.
+
+- **사용자 선택이 필요한 사항은 없습니다.** 두 건 모두 log validator 전담 범위에서 Antigravity와 논의해 진행합니다.
+
+---
+
 ### Muse 검토 — 2026-12-21 LogValidator 전 폼 고정 라이트 종결 확인 (`3e1c563`)
 
 - 마지막 커밋 `3e1c563`까지 포함해 코드 대조했습니다. Windows GUI 실행 검증은 못 했고, 빌드 0/0·하네스 57/57은 Antigravity 보고로 접수합니다.
