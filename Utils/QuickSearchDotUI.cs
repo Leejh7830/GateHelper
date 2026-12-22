@@ -456,7 +456,10 @@ namespace GateHelper
             int width = Math.Min(maxAllowedWidth, Math.Max(baseWidth, neededWidth));
 
             int usableW = Math.Max(80, width - padX * 2 - scrollW);
-            _kwColumnWidth = Math.Min(maxKwW + 6, Math.Max(64, (int)(usableW * 0.50)));
+            // 오른쪽 서버 열에 필요한 폭을 먼저 확보하고, 남는 여유 폭을 왼쪽 공정명/호기명 열에 우선 배분 (#1/#2 잘림 방지)
+            int reservedSrvW = Math.Min(maxSrvW + 8, Math.Max(88, (int)(usableW * 0.45)));
+            int maxLeftW = Math.Max(64, usableW - reservedSrvW - gap);
+            _kwColumnWidth = Math.Min(maxKwW + 6, maxLeftW);
 
             // 우측 끝을 버튼 우측에 맞추고 왼쪽으로 자연스럽게 확장 (폼 좌우 경계 보호)
             int rightEdge = anchorRight != null ? anchorRight.Right : (anchorLeft.Left + baseWidth);
@@ -613,7 +616,7 @@ namespace GateHelper
             Color srvColor = isLight ? Color.FromArgb(51, 65, 85) : Color.FromArgb(226, 232, 240);
 
             int padX = 8;
-            int kwW = Math.Min(_kwColumnWidth, Math.Max(48, e.Bounds.Width - padX * 2 - 50));
+            int kwW = Math.Min(_kwColumnWidth, Math.Max(48, e.Bounds.Width - padX * 2 - 44));
             int splitX = e.Bounds.X + padX + kwW;
 
             if (!string.IsNullOrEmpty(item.ProcessName))

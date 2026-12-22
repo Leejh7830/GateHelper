@@ -200,7 +200,7 @@ namespace GateHelper
             string metaNotesPath = GetMetaPath("ReleaseNotes.txt");
             string content =
 @"
-v2.6.9 / 26.12.20 / Test Version
+v2.6.10 / 26.12.21 / Test Version
 - leejh7830@lgespartner.com
 - 비영리 목적으로 제작한 유틸리티입니다.
 
@@ -287,6 +287,7 @@ v2.6.6 / 26.12.16 개선 - 처음 사용자용 툴팁 추가 / 파일버전 및 
 v2.6.7 / 26.12.17 신규 - RDP 상단 서버명 배너 옵션 추가 / FAV 스마트 접속·2줄 표시 / Detect 대기 상태 표시
 v2.6.8 / 26.12.19 개선 - Cyan·Violet·Emerald 테마 추가 / RDP 배너 반응속도·호버 숨김 개선 / 접속 토스트·전역 단축키(RDP 목록·Main 소환) 추가
 v2.6.9 / 26.12.20 개선 - RDP 목록 메인(전체 최소화) 추가 / 대시보드 배경·테두리·크기 고정 / 옵션 버튼 가독성·툴팁·로그 레벨 정비
+v2.6.10 / 26.12.21 개선 - UDP 기능 완전 제거(기존 수동 허용한 UDP 방화벽 규칙 삭제 가능) / 서버매핑 공정명 검색·2줄 드롭다운(4건) / 대시보드 자동 동기화·백업 복구·문구 정정 / 메인폼 테마 테두리·빈 리스트 라벨 통일·EnportalURL 선택 항목화
         
 ";
             try

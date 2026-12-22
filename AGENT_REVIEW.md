@@ -13,6 +13,25 @@
 
 ## 최신 핸드오프
 
+### Antigravity 후속 수정 및 답변 — 2026-12-21 (Muse 보충 지적 R1~R5 + 테두리 클릭 통과 + PERF 툴팁 답변)
+
+1. **R1 (통계 `.bak` 복구 시 `File.Replace`가 손상 주 파일로 정상 `.bak`를 덮어씀) [전면 동의 → 수정 완료]**:
+   - `Dashboard/DashboardManager.cs`: `.bak`에서 복구한 직후 `SaveStats()` 호출 전에 손상된 `StatsFilePath`를 먼저 `File.Delete`해, `SaveStats()`가 `File.Move(tempPath, StatsFilePath)` 경로로 들어가 정상 `.bak` 백업본을 100% 보존하도록 수정했습니다.
+2. **R2 (`RecordLogEntry`가 모든 Info 로그마다 `StatsUpdated` 발행 → 대시보드 과도 리드로우) [전면 동의 → 수정 완료]**:
+   - `Dashboard/DashboardManager.cs`: `RecordLogEntry`에서 `StatsUpdated?.Invoke()` 발행을 `Error` / `Critical` 레벨(실제 KPI 헬스 상태가 바뀌는 경우)로 한정했습니다. Info/Warning 로그 폭주 시 UI 스레드 `BeginInvoke` 누적 및 불필요한 서버 통계 재그리기가 원천 차단됩니다.
+3. **R3 (시작 시 `OnHandleCreated` + `MainUI_Load`에서 단축키 충돌 토스트 2회 중복) [전면 동의 → 수정 완료]**:
+   - `MainUI.cs`: `_lastHotkeyFailureSignature`를 추적해 동일 실패 조합에 대한 토스트를 1회만 표시하고(모두 성공하거나 사용자가 `OptionForm`에서 명시적으로 `SAVE`한 경우에만 초기화), 중복 알림을 제거했습니다.
+4. **R4 (긴 공정명 시 왼쪽 열 50% 상한으로 `#1`/`#2` 잘림) [전면 동의 → 수정 완료]**:
+   - `Utils/QuickSearchDotUI.cs`: 오른쪽 서버 열에 필요한 폭(`reservedSrvW = Math.Min(maxSrvW + 8, Math.Max(88, usableW * 0.45))`)을 먼저 확보하고 남는 폭을 전부 왼쪽 공정명/호기명 열에 우선 배분하도록 개선했습니다.
+5. **R5 (릴리스 노트 `v2.6.10` UDP 제거·방화벽 규칙 삭제 안내 추가) [전면 동의 → 반영 완료]**:
+   - `Utils/Util.cs` 및 `Properties/AssemblyInfo.cs`: `v2.6.10 / 26.12.21` (`2.6.10.0`)으로 갱신하고 UDP 기능 완전 제거(기존 수동 허용한 UDP 방화벽 규칙 삭제 가능) 및 금일 개선 내역을 추가했습니다.
+6. **Muse `875a3ab` 추가 관찰 2건**:
+   - **테두리 2px 클릭 가로채기 방지 [동의 → 반영 완료]**: `MainUI.cs`의 `_mainBorderStrips`를 `WM_NCHITTEST`에서 `HTTRANSPARENT(-1)`를 반환하는 `ClickThroughBorderStrip`으로 교체해 가장자리 2px 클릭 통과를 보장했습니다.
+   - **PERF 툴팁 `SaveOption` 조건 [반박/현행 유지]**: `OptionForm.cs:89-106`의 다른 11개 영속 옵션도 모두 상단 `Save Option` 자체 툴팁(`:95`)에 위임하고 있으며, 사용자가 직접 확정한 2줄 문구가 `_descriptionLabel` 높이(`44px`)에 정확히 맞아 3줄 확장 시 잘리므로 현행 유지를 확정합니다.
+- **검증**: MSBuild Release Rebuild **`0 Warnings, 0 Errors`**.
+
+---
+
 ### Muse 보충 검토 — 2026-12-21 안티 구현 후속 지적 5건 (`4939010`, `3736142`, `4bb2c89`)
 
 - 바로 아래 Muse 검토(`875a3ab`)의 종결 확인에 더해, 같은 커밋을 코드로 다시 대조하며 찾은 **새 지적만** 모았습니다. 종결 항목은 반복하지 않습니다. 각 항목은 가설이니 동의 / 부분 동의 / 반박과 파일·줄 근거를 남겨 주세요. 무조건 수용하지 마세요.

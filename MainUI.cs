@@ -79,6 +79,7 @@ namespace GateHelper
         private Font _olvRegularFont;
         private static readonly Font _olvEmptyHintFont = new Font("맑은 고딕", 8.5f, FontStyle.Regular);
         private Panel[] _mainBorderStrips;
+        private string _lastHotkeyFailureSignature = string.Empty;
 
         // [WorkLog] 관리용
         private WorkLogForm _workLogForm;
@@ -1233,6 +1234,7 @@ return [0, cells.length];";
                 ConnectionProfiler.Enabled = _appSettings.EnablePerfProfiling;
                 RdpBannerOverlayManager.ApplyStyle(_appSettings.RdpBannerColor, _appSettings.RdpBannerSize, _appSettings.RdpBannerOpacity);
                 RdpBannerOverlayManager.SetEnabled(_appSettings.ShowRdpServerBanner);
+                _lastHotkeyFailureSignature = string.Empty; // 사용자가 명시 저장했으므로 충돌 시 다시 안내
                 ApplyHotkeysAndNotify();
 
                 if (oldAutoScreenUnlock != _appSettings.AutoScreenUnlock)
@@ -1697,11 +1699,20 @@ return [0, cells.length];";
             var failedHotkeys = GlobalHotkeyManager.ApplyHotkeys(this.Handle, _appSettings);
             if (failedHotkeys.Count > 0)
             {
-                ToastNotification.Show(
-                    $"일부 단축키가 다른 프로그램과 충돌해 등록되지 않았습니다:\n{string.Join(", ", failedHotkeys)}",
-                    "단축키 충돌",
-                    ToastIcon.Warning,
-                    3200);
+                string signature = string.Join("|", failedHotkeys);
+                if (!string.Equals(_lastHotkeyFailureSignature, signature, StringComparison.Ordinal))
+                {
+                    _lastHotkeyFailureSignature = signature;
+                    ToastNotification.Show(
+                        $"일부 단축키가 다른 프로그램과 충돌해 등록되지 않았습니다:\n{string.Join(", ", failedHotkeys)}",
+                        "단축키 충돌",
+                        ToastIcon.Warning,
+                        3200);
+                }
+            }
+            else
+            {
+                _lastHotkeyFailureSignature = string.Empty;
             }
         }
 
@@ -1769,13 +1780,29 @@ return [0, cells.length];";
             OlvServerList.Invalidate();
         }
 
+        private sealed class ClickThroughBorderStrip : Panel
+        {
+            private const int WM_NCHITTEST = 0x0084;
+            private static readonly IntPtr HTTRANSPARENT = new IntPtr(-1);
+
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == WM_NCHITTEST)
+                {
+                    m.Result = HTTRANSPARENT;
+                    return;
+                }
+                base.WndProc(ref m);
+            }
+        }
+
         private void InitializeMainFormBorder()
         {
             if (_mainBorderStrips != null) return;
             _mainBorderStrips = new Panel[4];
             for (int i = 0; i < 4; i++)
             {
-                var p = new Panel
+                var p = new ClickThroughBorderStrip
                 {
                     TabStop = false,
                     Margin = Padding.Empty,

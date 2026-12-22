@@ -204,12 +204,13 @@ namespace GateHelper.Dashboard
                     return;
                 }
 
-                // 2. 주 파일 손상 시 직전 정상 백업본(.bak)에서 자동 복구
+                // 2. 주 파일 손상 시 직전 정상 백업본(.bak)에서 자동 복구 (손상 주 파일을 먼저 제거해 .bak 보존)
                 if (TryLoadStatsFromFile(backupPath, out var backupStats))
                 {
                     Stats = backupStats;
                     EnsureStatsIntegrity();
                     LogManager.LogMessage("[Dashboard] 주 통계 파일 손상이 감지되어 백업본(.bak)에서 자동 복구했습니다.", LogManager.Level.Warning);
+                    try { if (File.Exists(StatsFilePath)) File.Delete(StatsFilePath); } catch { }
                     SaveStats();
                     return;
                 }
@@ -583,7 +584,10 @@ namespace GateHelper.Dashboard
                 _recentLogs.TryDequeue(out _);
             }
 
-            StatsUpdated?.Invoke();
+            if (level == LogManager.Level.Error || level == LogManager.Level.Critical)
+            {
+                StatsUpdated?.Invoke();
+            }
         }
 
         /// <summary>
