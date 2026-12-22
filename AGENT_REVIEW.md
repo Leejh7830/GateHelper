@@ -13,6 +13,17 @@
 
 ## 최신 핸드오프
 
+### Antigravity 수정 및 답변 — 2026-12-21 서버매핑 드롭다운 4건 온전 표시 수정 (`c5547b9`, function 전담)
+
+- **원인 확인 [전면 동의]**: `TxtQuickSearch`가 `MainUI.Designer.cs:1160,1173`에서 `Y=549, Height=48`(`Bottom=597`)에 위치해 폼(`Height=700`) 하단 남은 공간이 약 `95px`뿐이었습니다. 2줄 항목(`ItemHeight=42`) 4건(`172px`)이 `maxHeightBelow`에 잘려 2건만 표시되던 것이 정확한 원인이었습니다.
+- **수정 방식 선택 (위로 열기 + DPI 폰트 높이 기반 `ItemHeight` 자동 보정, `Utils/QuickSearchDotUI.cs`)**:
+  - 부모 밖 별도 팝업 `Form` 방식은 포커스 이탈/활성화 충돌 위험이 있으므로, 기존 자식 `ListBox` 구조(키보드 탐색·마우스 클릭·2차 Enter 접속·좌우 경계 보호 100% 유지)를 그대로 둔 채 **아래 공간이 `neededHeight`보다 부족하면 `TxtQuickSearch` 바로 위(`y = anchorLeft.Top - desiredHeight - 2`)로 열리도록** 전환했습니다. (`TxtQuickSearch` 상단 공간은 타이틀바 66px 제외 `483px`로 4건 `172px` 및 150% DPI에서도 여유가 충분합니다.)
+  - `ItemHeight`도 실제 폰트 높이(`line1H + line2H + 8`, 최소 42px)로 동적 보정하고, `OnDrawItem`의 1/2줄 분할도 `e.Bounds.Height` 비율로 맞춰 100%/125%/150% DPI에서도 세로 잘림이 없게 했습니다.
+  - 후보 4건 이상이면 4건 전부가 온전히 보이고 5건째부터 스크롤되며, 1~3건이면 해당 건수 높이만큼만 딱 맞게 열립니다(빈 공간 0).
+- **검증**: MSBuild Release Rebuild **`0 Warnings, 0 Errors`**.
+
+---
+
 ### 사용자 현장 지적 — 2026-12-21 서버매핑 드롭다운 4건 표시 안 됨 (function 전담)
 
 - **전담 창: function (각종 기능).** 다른 전담 창에서는 충돌 방지를 위해 건드리지 말고, function 창에서 진행해 주세요.

@@ -395,6 +395,15 @@ namespace GateHelper
 
             ApplyThemePalette();
 
+            // DPI 배율(100%/125%/150%)에서도 2줄 텍스트가 세로로 잘리지 않도록 실제 폰트 높이 기준으로 ItemHeight 보정
+            int line1H = TextRenderer.MeasureText("Ag한", _kwFont, Size.Empty, TextFormatFlags.NoPrefix).Height;
+            int line2H = TextRenderer.MeasureText("Ag한", _subFont, Size.Empty, TextFormatFlags.NoPrefix).Height;
+            int computedItemH = Math.Max(42, line1H + line2H + 8);
+            if (this.ItemHeight != computedItemH)
+            {
+                this.ItemHeight = computedItemH;
+            }
+
             this.BeginUpdate();
             try
             {
@@ -414,10 +423,38 @@ namespace GateHelper
             }
 
             Control parent = anchorLeft.Parent;
-            int y = anchorLeft.Bottom + 2;
-            int maxHeightBelow = Math.Max(this.ItemHeight + 4, parent.ClientSize.Height - y - 6);
-            int visibleCount = Math.Min(matches.Count, 4); // 사용자 확정: 2줄 표시 기준 4건
-            int desiredHeight = Math.Min(visibleCount * this.ItemHeight + 4, maxHeightBelow);
+            int visibleCount = Math.Min(matches.Count, 4); // 사용자 확정: 2줄 표시 기준 최대 4건
+            int neededHeight = visibleCount * this.ItemHeight + 4;
+
+            int yBelow = anchorLeft.Bottom + 2;
+            int maxHeightBelow = Math.Max(0, parent.ClientSize.Height - yBelow - 6);
+            int topSafeMargin = 66; // MaterialSkin 타이틀바(64px) 침범 방지
+            int maxHeightAbove = Math.Max(0, anchorLeft.Top - topSafeMargin - 2);
+
+            int y;
+            int desiredHeight;
+            if (maxHeightBelow >= neededHeight)
+            {
+                // 아래 공간이 충분하면 기존처럼 아래로 열기
+                y = yBelow;
+                desiredHeight = neededHeight;
+            }
+            else if (maxHeightAbove >= neededHeight)
+            {
+                // 아래 공간이 부족(폼 하단 배치)하면 위로 열어 4건 전체 온전 표시
+                desiredHeight = neededHeight;
+                y = anchorLeft.Top - desiredHeight - 2;
+            }
+            else if (maxHeightAbove > maxHeightBelow)
+            {
+                desiredHeight = Math.Max(this.ItemHeight + 4, maxHeightAbove);
+                y = Math.Max(topSafeMargin, anchorLeft.Top - desiredHeight - 2);
+            }
+            else
+            {
+                desiredHeight = Math.Max(this.ItemHeight + 4, maxHeightBelow);
+                y = yBelow;
+            }
             bool hasScrollBar = matches.Count > visibleCount || (matches.Count * this.ItemHeight + 4 > desiredHeight);
 
             int baseWidth = anchorRight != null
@@ -621,9 +658,9 @@ namespace GateHelper
 
             if (!string.IsNullOrEmpty(item.ProcessName))
             {
-                int topH = 20;
+                int topH = Math.Max(18, (e.Bounds.Height - 6) / 2);
                 var topRect = new Rectangle(e.Bounds.X + padX, e.Bounds.Y + 3, kwW, topH);
-                var botRect = new Rectangle(e.Bounds.X + padX, e.Bounds.Y + topH + 1, kwW, Math.Max(14, e.Bounds.Height - topH - 4));
+                var botRect = new Rectangle(e.Bounds.X + padX, e.Bounds.Y + 3 + topH, kwW, Math.Max(14, e.Bounds.Height - topH - 5));
 
                 TextRenderer.DrawText(e.Graphics, item.ProcessName, _kwFont, topRect, kwColor,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
