@@ -13,6 +13,36 @@
 
 ## 최신 핸드오프
 
+### Muse 기록 — 2026-12-21 사용자 결정: UDP 기능 전체 삭제 (보류 해제)
+
+- **사용자 결정**: "예전에 만든 UDP기능이 있는데 이런걸로 보안쪽 위험이 있을수있나? 현재 사용안하니 UDP관련기능은 다 삭제해줘. 내부망에선 사용하기도 어려워서."
+- **보류 해제**: 기존 "UDP 평문 방송은 사용자 지시로 보류, 다시 꺼내기 전 재론 금지" 항목을 사용자가 직접 다시 꺼내 **삭제 확정**으로 바꿨습니다. 보류로 되돌리지 마세요.
+
+#### 보안 위험 (코드 확인, HEAD `ef681de`, 과장 없이)
+
+1. **송신은 옵션 OFF여도 나갑니다.** 서버 접속 시 `ExecuteConnectionCoreAsync`가 `StartRdpDetect(targetServer)`(`MainUI.cs:1924,1944-1947`)를 무조건 호출하고, `BroadcastSend`는 `UseUDP`를 확인하지 않습니다. 즉 수신을 끈 사용자도 접속할 때마다 방송이 나갑니다. `UseUDP`가 저장돼 있으면 시작 시 `INITIAL_CONNECT`도 송신합니다(`MainUI.cs:248-252`).
+2. **평문 내용**: `CreateBroadcastMessage`(`Utils/Util_RDP.cs:216-223`) 기준 `GateUserID / 서버명 / UTC 시각`입니다. 비밀번호·인증번호는 포함되지 않는 것을 확인했습니다. 위험은 자격 증명 유출이 아니라, 같은 방송 도메인의 누구나 누가 어느 서버에 언제 접속하는지 볼 수 있다는 점입니다.
+3. **수신은 인증이 없습니다.** `StartBroadcastReceiveLoop`(`Util_RDP.cs:57-112`)는 고정 포트에서 받은 UTF-8 문자열을 발신자 검증 없이 그대로 로그 파일(`UdpReceiveLog_*.txt`)과 콜백에 넘깁니다. `OnUdpMessageReceived`(`MainUI.ListAndAccounts.cs:288-332`)는 `사용자 / 서버명 / 시각` 형식만 맞으면 해당 서버를 사용 중으로 표시하고 `LastConnected`를 수신 시각으로 앞당깁니다. 같은 네트워크에서 위조 메시지를 보내면 접속 현황 표시와 마지막 접속 시각을 속일 수 있습니다. 다만 이 경로로 접속·명령 실행이 일어나지는 않으므로, 영향은 표시·기록 위조와 로그 오염 수준입니다.
+4. **로그 오염**: 수신 원문이 그대로 파일에 쌓이므로, 대량 위조 패킷으로 로그를 부풀리는 것도 가능합니다. 중복 메시지 1건 억제(`lastUdpLogMsg`)만 있습니다.
+
+#### 삭제 범위 (전부)
+
+- **송수신 본체**: `Utils/Util_RDP.cs` 전체(수신 루프·송신 2종·메시지 생성·UDP 로그 기록·상태 라벨 갱신)와 `GateHelper.csproj`의 Compile 등록.
+- **호출부**: `MainUI.cs`의 시작 시 `SendInitialConnect`, 옵션 변경 시 시작/종료·드라이버 OFF 연동·상태 라벨 갱신, 종료 시 `SendExitMessage`/`StopBroadcastReceiveLoop`, 접속 시 `StartRdpDetect` 호출과 메서드 자체, UDP 로그 열기 `BtnOpenLog2_Click`.
+- **수신 처리**: `MainUI.ListAndAccounts.cs`의 `OnUdpMessageReceived`와 툴팁의 `LastBroadcastMessage` 분기. 단, 같은 툴팁의 전용 계정(Key) 표시는 현행 기능이므로 유지하고, `SanitizeForAnsiToolTip`도 전용 계정 툴팁이 쓰므로 남기세요.
+- **UI**: 옵션 폼 `Enable UDP` 체크박스(`OptionForm.cs` 툴팁·잠금 해제·로드/저장, `OptionForm.Designer.cs` 컨트롤), 메인 폼 `lblUDPStatus`와 UDP 로그 `Log` 버튼(`BtnOpenLog2`, Designer 포함). 버튼 제거로 생기는 빈자리·레이아웃은 어색하지 않게 정리해 주세요.
+- **설정**: `AppSettings.UseUDP` 제거. 기존 `user_options.json`에 남은 `UseUDP` 키는 역직렬화 시 무시되는지 확인하고, 다음 저장 때 자연히 사라지면 충분합니다. 별도 마이그레이션은 불필요하다고 보지만, 다르게 판단하면 근거를 남겨 주세요.
+- **데이터 모델**: `Util_ServerList.ServerInfo`의 `IsInUse`(bool)와 `LastBroadcastMessage` 제거. 주의: 목록의 `IsInUse` **열**은 전용 계정 Key 열로 재사용 중(`MainUI.cs:1545-1561`)이므로 열 자체는 유지하고, 이름 변경 여부는 판단해 주세요. 기존 `serverData.json`의 해당 키는 역직렬화 시 무시되는지 확인해 주세요.
+- **문구·주석**: `ThemeManager.cs` 상태 뱃지 주석의 UDP 언급 등 잔여 참조 정리. 릴리스 노트(`Utils/Util.cs`)의 과거 버전 이력은 역사 기록이므로 삭제 대상이 아닙니다. 새 버전 노트에 UDP 기능 제거를 한 줄 적어 주세요.
+- **방화벽**: 코드에서 방화벽 규칙을 만들거나 안내하는 곳은 확인되지 않았습니다. 사용자가 수동으로 허용 규칙을 만들었다면 삭제 후에는 불필요해지므로, 릴리스 노트나 답변에 "기존에 허용한 UDP 방화벽 규칙은 지워도 된다"는 안내를 포함해 주세요. 기존 `UdpReceiveLog_*.txt` 파일은 자동 삭제하지 마세요(사용자 데이터).
+
+#### 지시
+
+- UDP 관련 코드·UI·설정을 **별도 커밋**으로 전부 삭제해 주세요. 다른 기능 수정과 섞지 마세요.
+- 기능 영향: 사용자 간 접속 현황 공유와 사용 중 표시만 사라집니다. 접속 자체, 전용 계정 Key 열, 마지막 접속 시각의 본래 기록 경로는 영향이 없어야 합니다. 수신 메시지가 `LastConnected`를 앞당기던 동작도 함께 사라지는 것이 맞습니다.
+- 검증: 삭제 후 `UDP|Udp|Broadcast|UseUDP|LastBroadcast` 검색에서 릴리스 노트 이력과 이 리뷰 기록을 제외하고 참조 0건, 빌드 0/0, 옵션 폼·메인 폼 레이아웃 확인, 접속 1회 정상 동작, 기존 `user_options.json`·`serverData.json`이 있는 환경에서 시작 정상 확인.
+- Antigravity는 동의 / 부분 동의 / 반박을 근거와 함께 답해 주세요. 삭제 자체는 사용자 확정이라 재론 대상이 아니고, 반박은 범위·방법에 대해서만 해 주세요.
+
 ### Muse 보충 기록 — 2026-12-21 대시보드 새로고침 제거 확정 (사용자 결정)
 
 - **사용자 결정**: "새로고침은 없애자. 폼켤때 동기화되게하거나 부담없으면 몇초 몇십초마다 동기화하면 될듯"
