@@ -432,6 +432,16 @@ return null;";
             {
                 driver.SwitchTo().Window(popupHandle);
 
+                // [SEC4] 자격증명 입력 전 안전 스킴(http/https) 검증 (file:/javascript:/data: 등 비정상 페이지 차단)
+                string currentUrl = driver.Url ?? string.Empty;
+                if (!Uri.TryCreate(currentUrl, UriKind.Absolute, out Uri popupUri) ||
+                    (popupUri.Scheme != Uri.UriSchemeHttp && popupUri.Scheme != Uri.UriSchemeHttps))
+                {
+                    LogMessage($"[SEC4] 비정상 URL 스킴 감지 — 자격증명 입력을 중단합니다. (Scheme={popupUri?.Scheme ?? "invalid"})", Level.Warning);
+                    MessageBox.Show("허용되지 않는 페이지 주소에서는 자동 계정 입력을 수행하지 않습니다.", "보안 차단", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
                 WebDriverWait wait = new WebDriverWait(driver, TimeSpan.FromSeconds(10));
                 if (useFastPath)
                 {

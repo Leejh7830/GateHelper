@@ -367,7 +367,7 @@ namespace GateHelper
         private Font _srvFont = new Font("맑은 고딕", 8.5f, FontStyle.Regular);
         private SolidBrush _bgBrush = new SolidBrush(Color.FromArgb(38, 42, 50));
         private SolidBrush _selBgBrush = new SolidBrush(Color.FromArgb(56, 82, 112));
-        private ToolTip _itemToolTip = new ToolTip { InitialDelay = 300, ReshowDelay = 100 };
+        private ToolTip _itemToolTip = new ToolTip { InitialDelay = 300, ReshowDelay = 100, ShowAlways = true };
         private int _hoverIndex = -1;
         private int _kwColumnWidth = 90;
         private QuickSearchPopupHost _popupHost;
@@ -601,8 +601,8 @@ namespace GateHelper
                 {
                     var _ = _popupHost.Handle;
                 }
-                SetWindowPos(_popupHost.Handle, HWND_TOPMOST, screenX, screenY, width, desiredHeight, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-                _isPopupOpen = true;
+                bool shown = SetWindowPos(_popupHost.Handle, HWND_TOPMOST, screenX, screenY, width, desiredHeight, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                _isPopupOpen = shown;
             }
         }
 

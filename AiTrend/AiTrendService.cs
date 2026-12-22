@@ -1288,7 +1288,7 @@ namespace GateHelper.AiTrend
             {
                 try
                 {
-                    string url = $"https://generativelanguage.googleapis.com/v1beta/models/{modelName}:generateContent?key={apiKey}";
+                    string url = $"https://generativelanguage.googleapis.com/v1beta/models/{modelName}:generateContent";
                     string jsonBody = new JObject
                     {
                         ["contents"] = new JArray
@@ -1308,6 +1308,7 @@ namespace GateHelper.AiTrend
                     HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
                     req.Method = "POST";
                     req.ContentType = "application/json";
+                    req.Headers["x-goog-api-key"] = apiKey; // [SEC7] URL 쿼리 대신 헤더 전송
                     req.ContentLength = bytes.Length;
                     req.Timeout = 14000;
 

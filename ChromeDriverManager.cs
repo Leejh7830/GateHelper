@@ -58,6 +58,7 @@ namespace GateHelper
                 ChromeDriverService service;
                 if (File.Exists(localDriverPath))
                 {
+                    LogLocalDriverIntegrity(localDriverPath);
                     LogMessage($"[로컬 드라이버 우선] 실행 폴더의 chromedriver.exe를 직접 사용합니다: {localDriverPath}", Level.Info);
                     service = ChromeDriverService.CreateDefaultService(localDriverDir);
                 }
@@ -434,6 +435,42 @@ namespace GateHelper
             }
         }
 
+        // [SEC5] 로컬 chromedriver.exe 실행 전 SHA-256 해시 및 코드 서명 여부 로깅 (차단 없이 감사 추적)
+        private static void LogLocalDriverIntegrity(string driverPath)
+        {
+            try
+            {
+                string sha256Hex = "unknown";
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                using (var fs = new FileStream(driverPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    byte[] hash = sha.ComputeHash(fs);
+                    sha256Hex = BitConverter.ToString(hash).Replace("-", "").Substring(0, 16);
+                }
 
+                string signer = null;
+                try
+                {
+                    using (var cert = System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(driverPath))
+                    {
+                        signer = cert?.Subject;
+                    }
+                }
+                catch { }
+
+                if (!string.IsNullOrEmpty(signer))
+                {
+                    LogMessage($"[SEC5 로컬 드라이버 검증] SHA256={sha256Hex}... | 서명={signer}", Level.Info);
+                }
+                else
+                {
+                    LogMessage($"[SEC5 로컬 드라이버 검증] SHA256={sha256Hex}... | 미서명 바이너리 (출처 확인 권장)", Level.Warning);
+                }
+            }
+            catch (Exception ex)
+            {
+                LogMessage($"[SEC5 로컬 드라이버 검증] 확인 중 예외: {ex.Message}", Level.Warning);
+            }
+        }
     }
 }

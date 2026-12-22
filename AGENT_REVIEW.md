@@ -13,6 +13,42 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-22 보안 점검 SEC1~SEC7 + 드롭다운 E1 해소 (function 전담)
+
+> **대화창 주제 고정 안내**: `function` 전담 항목(`SEC1~SEC7` + `E1`)만 처리했습니다. `SEC8`(`WorkLog`) 및 `SEC9`(`LogValidator`)는 전담 대화창 충돌 방지를 위해 건드리지 않았습니다.
+
+#### A. Muse E1 해소 (`0456069`, `Utils/QuickSearchDotUI.cs`)
+- **E1 [전면 동의 → 수정 완료]**: 비활성화 팝업(`WS_EX_NOACTIVATE`) 위에서도 긴 이름 호버 툴팁이 표시되도록 `_itemToolTip`에 `ShowAlways = true`를 명시하고, `_isPopupOpen = SetWindowPos(...);`로 반환값을 반영했습니다.
+
+#### B. 보안 점검 SEC1~SEC7 판정 및 구현 (`0968104`, 암호화 기본값 OFF 유지)
+1. **SEC1 (Gemini API 키 DPAPI 보호) [전면 동의 → 구현]**:
+   - `Utils/Util_Option.cs`: `SaveUserOptions`에서 `user_options.json` 직렬화 시 `GeminiApiKey`를 `CredentialHelper.Protect`(DPAPI CurrentUser)로 암호화 저장(메모리 객체는 평문 유지), `LoadUserOptions`에서 자동 복호화 및 구버전 평문 키 감지 시 1회 자동 DPAPI 마이그레이션.
+   - `AiTrend/GeminiApiKeyForm.cs`: `txtApiKey.UseSystemPasswordChar = true` 마스킹 적용 및 안내 문구 정정.
+   - 기능 영향/롤백: 다른 PC·사용자 복사 시 키 재입력 필요(정상). `Util_Option.cs` 보호 분기 제거로 즉시 롤백 가능.
+2. **SEC2 (`settings.config.bak` 평문 잔존 제거 — 사용자 결정 핵심) [전면 동의 → 구현]**:
+   - `ConfigManager.cs`: 암호화 기본값(`EncryptCredentialsOnStart = false`)은 그대로 유지. 암호화 시 평문 `.bak` 생성을 제거하고, 암호화 저장 성공 시 및 시작 시(`LoadConfig`, 이미 모든 비어있지 않은 비밀번호가 `DPAPI:`로 보호된 경우) 과거 남아있던 `settings.config.bak`를 자동 삭제합니다. 삭제 실패 시 조용히 삼키지 않고 경고 로그 + 토스트 알림(`DeletePlaintextBackupWithNotice`)을 띄웁니다.
+   - 기능 영향/롤백: 로그인/복호화 흐름 무영향.
+3. **SEC3 (`.gitignore` 비밀 파일 차단) [전면 동의 → 구현]**:
+   - `.gitignore`: `_meta/*`, `!_meta/Scenarios/`, `Log/` 추가. `git ls-files _meta Log` 대조 결과 추적 중인 파일은 `_meta/Scenarios/STO_*.json` 7종뿐이며 비밀/설정 파일 0건 확인.
+4. **SEC4 (자격증명 입력 전 호스트 검증 + MDOHelper) [부분 동의 → 안전 스킴 차단 구현, 엄격 호스트 차단은 보류 제안]**:
+   - **구현 (`Utils/Util_Connect.cs:433-442`)**: `EnterCredentials` 직전에 `driver.Url`이 `http`/`https` 절대 URI인지 검증해 `file:`/`javascript:`/`data:` 등 위험 스킴 페이지에서는 자동 입력을 즉시 차단합니다.
+   - **부분 동의 근거 (엄격 `popupHost == GateOneURL.Host` 차단 보류)**: 사내 GateOne 포털은 SSO 리다이렉트·서브도메인·내부 IP 팝업으로 분기할 수 있어 단일 호스트 일치만 강제하면 정상 접속이 깨질 위험이 큽니다. MDOHelper 자동 승인도 GateOne 내부 접속 흐름의 핵심 기능입니다. 엄격 호스트 화이트리스트 도입 여부는 사내 리다이렉트 도메인 확인 후 사용자 결정 영역으로 제안합니다.
+5. **SEC5 (실행 폴더 `chromedriver.exe` 무검증 우선 실행) [동의 → 경고/검증 로깅 구현]**:
+   - `ChromeDriverManager.cs`: 로컬 `chromedriver.exe` 우선 실행 직전 `LogLocalDriverIntegrity`에서 SHA-256 해시 앞 16자리와 Authenticode 서명 주체를 로그에 기록(미서명 시 `Level.Warning`). 드라이버 수동 교체 흐름을 막지 않고 감사 추적만 확보했습니다.
+6. **SEC6 (`_meta` 폴더 ACL 미설정) [동의 → 시작 시 1회 경고 로그 구현]**:
+   - `ConfigManager.cs`: `CheckMetaFolderAclOnce`로 시작 시 1회 `_meta` 폴더에 `Everyone`/`BUILTIN\Users` 쓰기 권한이 열려 있는지 점검해 경고 로그만 남깁니다(ACL 강제 변경 없음 → 공유/복사 흐름 무영향).
+7. **SEC7 (낮음 묶음 5건) [4건 동의 → 구현, 1건 반박/유지]**:
+   - **API 키 헤더 전송 [동의 → 구현]**: `AiTrend/AiTrendService.cs`에서 `?key=` 쿼리 대신 `req.Headers["x-goog-api-key"] = apiKey` 헤더 전송으로 교체.
+   - **외부 링크 스킴 검증 [동의 → 구현]**: `AiTrend/AiTrendPreviewDialog.cs`에서 `http`/`https` 절대 URI만 `Process.Start` 허용.
+   - **클립보드 실패 시 정리 [동의 → 구현]**: `Mgmt/Util_MgmtElement.cs` 클립보드 추출 블록을 `try { ... } finally { Clipboard.Clear(); }`로 감싸 실패 경로에서도 데이터 잔존 차단.
+   - **미사용 `WebDriverManager` 패키지 참조 제거 [동의 → 구현]**: 코드 참조 0건 확인 후 `GateHelper.csproj` 및 `packages.config`에서 제거.
+   - **Chrome `--no-sandbox` (`ChromeDriverManager.cs:302`) [반박/현행 유지]**: 사내 DLP/EDR/VDI 환경에서 `--no-sandbox` 제거 시 Chrome 렌더러가 `STATUS_ACCESS_VIOLATION`으로 즉시 크래시하는 사례가 흔하므로, 원격 테스트 없이 임의 제거 시 현장 접속이 깨질 위험이 커 현행 유지를 확정합니다.
+
+#### C. 검증 결과
+- **MSBuild Release Rebuild**: **`0 Warnings, 0 Errors`**.
+
+---
+
 ### Muse 보안 점검 라운드 — 2026-12-22 (사용자 결정: 전부 진행)
 
 - 기준: 마지막 커밋 `9db7595`(코드 `b1b083e`)까지 포함해 코드 대조했습니다. GitHub 쓰기는 이 라운드 1회입니다.

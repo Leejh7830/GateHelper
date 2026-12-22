@@ -184,24 +184,32 @@ namespace GateHelper.Mgmt
                 {
                     await Util_Element.ScrollAndClickAsync(driver, gridElement, 500);
 
-                    RunInSTA(() => Clipboard.Clear());
-
-                    new OpenQA.Selenium.Interactions.Actions(driver)
-                        .KeyDown(OpenQA.Selenium.Keys.Control).SendKeys("a").KeyUp(OpenQA.Selenium.Keys.Control)
-                        .KeyDown(OpenQA.Selenium.Keys.Control).SendKeys("c").KeyUp(OpenQA.Selenium.Keys.Control)
-                        .Perform();
-
-                    // 클립보드에 데이터가 찰 때까지 최대 3초 대기
-                    bool hasText = false;
-                    for (int w = 0; w < 15; w++)
+                    // [SEC7] 예외/실패 경로에서도 클립보드에 수집 데이터가 잔존하지 않도록 finally 정리 보장
+                    try
                     {
-                        await Task.Delay(200);
-                        RunInSTA(() => hasText = Clipboard.ContainsText());
-                        if (hasText) break;
-                    }
+                        RunInSTA(() => Clipboard.Clear());
 
-                    if (hasText)
-                        RunInSTA(() => { rawData = Clipboard.GetText(); Clipboard.Clear(); });
+                        new OpenQA.Selenium.Interactions.Actions(driver)
+                            .KeyDown(OpenQA.Selenium.Keys.Control).SendKeys("a").KeyUp(OpenQA.Selenium.Keys.Control)
+                            .KeyDown(OpenQA.Selenium.Keys.Control).SendKeys("c").KeyUp(OpenQA.Selenium.Keys.Control)
+                            .Perform();
+
+                        // 클립보드에 데이터가 찰 때까지 최대 3초 대기
+                        bool hasText = false;
+                        for (int w = 0; w < 15; w++)
+                        {
+                            await Task.Delay(200);
+                            RunInSTA(() => hasText = Clipboard.ContainsText());
+                            if (hasText) break;
+                        }
+
+                        if (hasText)
+                            RunInSTA(() => { rawData = Clipboard.GetText(); });
+                    }
+                    finally
+                    {
+                        try { RunInSTA(() => Clipboard.Clear()); } catch { }
+                    }
 
                     new OpenQA.Selenium.Interactions.Actions(driver)
                         .SendKeys(OpenQA.Selenium.Keys.Escape).Perform();

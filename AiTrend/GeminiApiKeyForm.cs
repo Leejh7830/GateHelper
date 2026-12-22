@@ -14,6 +14,7 @@ namespace GateHelper.AiTrend
         {
             InitializeComponent();
             CurrentApiKey = existingKey ?? "";
+            txtApiKey.UseSystemPasswordChar = true;
             txtApiKey.Text = CurrentApiKey;
         }
 
@@ -31,7 +32,7 @@ namespace GateHelper.AiTrend
 
                 MessageBox.Show(string.IsNullOrEmpty(key) 
                     ? "API Key가 삭제되었습니다.\n(기본 스타터팩 모드로 동작합니다.)" 
-                    : "Gemini API Key가 안전하게 저장되었습니다!\n이제 AI 실시간 분석 및 한국어 요약이 동작합니다.", 
+                    : "Gemini API Key가 현재 Windows 계정으로 암호화(DPAPI)되어 저장되었습니다.\n이제 AI 실시간 분석 및 한국어 요약이 동작합니다.", 
                     "설정 완료", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
                 this.DialogResult = DialogResult.OK;

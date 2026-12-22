@@ -458,9 +458,15 @@ namespace GateHelper.AiTrend
             var item = _items[_currentIndex];
             if (!string.IsNullOrWhiteSpace(item.HtmlUrl))
             {
+                if (!Uri.TryCreate(item.HtmlUrl.Trim(), UriKind.Absolute, out Uri parsedUri) ||
+                    (parsedUri.Scheme != Uri.UriSchemeHttp && parsedUri.Scheme != Uri.UriSchemeHttps))
+                {
+                    MessageBox.Show(this, "허용되지 않는 링크 형식입니다. (http/https만 열 수 있습니다)", "보안 안내", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
                 try
                 {
-                    Process.Start(new ProcessStartInfo(item.HtmlUrl) { UseShellExecute = true });
+                    Process.Start(new ProcessStartInfo(parsedUri.AbsoluteUri) { UseShellExecute = true });
                 }
                 catch (Exception ex)
                 {

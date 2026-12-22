@@ -123,7 +123,22 @@ namespace GateHelper
                     return;
                 }
                 
-                string json = Newtonsoft.Json.JsonConvert.SerializeObject(settings, Newtonsoft.Json.Formatting.Indented);
+                // [SEC1] Gemini API Key는 user_options.json 저장 시 DPAPI(CurrentUser)로 암호화 보호 (메모리 객체는 평문 유지)
+                string plainKey = settings.GeminiApiKey;
+                string storedKey = (!string.IsNullOrWhiteSpace(plainKey) && !plainKey.StartsWith("DPAPI:"))
+                    ? CredentialHelper.Protect(plainKey)
+                    : plainKey;
+
+                string json;
+                try
+                {
+                    settings.GeminiApiKey = storedKey;
+                    json = Newtonsoft.Json.JsonConvert.SerializeObject(settings, Newtonsoft.Json.Formatting.Indented);
+                }
+                finally
+                {
+                    settings.GeminiApiKey = plainKey;
+                }
                 File.WriteAllText(file, json);
                 LogMessage("사용자 옵션을 파일에 저장했습니다.", Level.Info);
             }
@@ -145,6 +160,20 @@ namespace GateHelper
                     
                     if (settings != null && settings.SaveOption)
                     {
+                        // [SEC1] DPAPI 복호화 및 구버전 평문 API Key 자동 마이그레이션
+                        if (!string.IsNullOrWhiteSpace(settings.GeminiApiKey))
+                        {
+                            if (settings.GeminiApiKey.StartsWith("DPAPI:"))
+                            {
+                                settings.GeminiApiKey = CredentialHelper.Unprotect(settings.GeminiApiKey);
+                            }
+                            else
+                            {
+                                // 구버전 평문 키 감지 → DPAPI로 자동 재저장
+                                SaveUserOptions(settings);
+                            }
+                        }
+
                         LogMessage("사용자 옵션을 파일에서 불러왔습니다.", Level.Info);
                         return settings;
                     }

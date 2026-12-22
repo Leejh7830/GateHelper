@@ -208,6 +208,11 @@ namespace GateHelper
                 };
 
                 LogManager.LogMessage($"Configuration file loaded successfully: {_configFilePath}", Level.Info);
+
+                // [SEC2] 이미 모든 비밀번호가 암호화(DPAPI)되어 있는데 과거 평문 백업(.bak)이 남아있으면 자동 정리
+                CleanupPlaintextBackupIfProtected(config);
+                // [SEC6] _meta 폴더에 공용 쓰기 권한(ACL)이 열려 있는지 시작 시 1회 점검(경고 로그만, 강제 변경 없음)
+                CheckMetaFolderAclOnce();
             }
             catch (ConfigurationErrorsException ex)
             {
@@ -220,6 +225,84 @@ namespace GateHelper
                 LogManager.LogException(ex, Level.Error, $"An unexpected error occurred while loading the configuration file: {_configFilePath}");
                 MessageBox.Show($"설정 파일을 불러오는 중 예상치 못한 오류가 발생했습니다.\n{ex.Message}", "오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 Environment.Exit(1);
+            }
+        }
+
+        private static bool _aclCheckedOnce = false;
+
+        private void CheckMetaFolderAclOnce()
+        {
+            if (_aclCheckedOnce) return;
+            _aclCheckedOnce = true;
+
+            try
+            {
+                string dir = Path.GetDirectoryName(_configFilePath);
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
+
+                var acl = Directory.GetAccessControl(dir);
+                var rules = acl.GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier));
+                var worldSid = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.WorldSid, null);
+                var usersSid = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinUsersSid, null);
+
+                foreach (System.Security.AccessControl.FileSystemAccessRule rule in rules)
+                {
+                    if (rule.AccessControlType != System.Security.AccessControl.AccessControlType.Allow) continue;
+                    bool isBroad = rule.IdentityReference.Equals(worldSid) || rule.IdentityReference.Equals(usersSid);
+                    bool canWrite = (rule.FileSystemRights & (
+                        System.Security.AccessControl.FileSystemRights.Write |
+                        System.Security.AccessControl.FileSystemRights.Modify |
+                        System.Security.AccessControl.FileSystemRights.FullControl)) != 0;
+
+                    if (isBroad && canWrite)
+                    {
+                        LogManager.LogMessage("[SEC6] _meta 폴더에 공용 쓰기 권한(Everyone/Users)이 허용되어 있습니다. 공용 PC·공유 폴더 대신 개인 사용자 폴더 설치를 권장합니다.", Level.Warning);
+                        break;
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void CleanupPlaintextBackupIfProtected(Configuration config)
+        {
+            string bakPath = _configFilePath + ".bak";
+            if (!File.Exists(bakPath)) return;
+
+            string[] keys = new[] { "GateUserPW", "GatePW_A", "GatePW_B", "ManagementUserPW" };
+            bool hasProtectedKey = false;
+            foreach (var key in keys)
+            {
+                string val = config?.AppSettings?.Settings[key]?.Value ?? string.Empty;
+                if (string.IsNullOrEmpty(val)) continue;
+                if (val.StartsWith("DPAPI:")) hasProtectedKey = true;
+                else return;
+            }
+
+            if (!hasProtectedKey) return;
+            DeletePlaintextBackupWithNotice(bakPath);
+        }
+
+        private static void DeletePlaintextBackupWithNotice(string bakPath)
+        {
+            if (string.IsNullOrEmpty(bakPath) || !File.Exists(bakPath)) return;
+            try
+            {
+                File.Delete(bakPath);
+                LogManager.LogMessage($"[SEC2] 암호화 완료 후 평문 백업 파일({Path.GetFileName(bakPath)})을 삭제했습니다.", Level.Info);
+            }
+            catch (Exception ex)
+            {
+                LogManager.LogException(ex, Level.Warning, $"[SEC2] 평문 백업 파일({Path.GetFileName(bakPath)}) 삭제 실패");
+                try
+                {
+                    ToastNotification.Show(
+                        $"평문 백업 파일({Path.GetFileName(bakPath)}) 삭제에 실패했습니다.\n_meta 폴더에서 직접 삭제해 주세요.",
+                        "보안 알림",
+                        ToastIcon.Warning,
+                        4500);
+                }
+                catch { }
             }
         }
 
@@ -322,22 +405,9 @@ namespace GateHelper
                             continue;
                         }
 
-                        // autoProtect == true 이면 암호화 시도
+                        // autoProtect == true 이면 암호화 시도 (평문 .bak 백업 파일은 남기지 않음 — SEC2)
                         try
                         {
-                            // 백업 생성(최소한의 안전장치)
-                            try
-                            {
-                                var bakPath = _configFilePath + ".bak";
-                                if (!File.Exists(bakPath))
-                                    File.Copy(_configFilePath, bakPath);
-                            }
-                            catch
-                            {
-                                // best-effort backup - 실패해도 계속
-                                LogManager.LogMessage($"Failed to create config backup (best-effort).", Level.Warning);
-                            }
-
                             // 암호화하여 덮어쓰기
                             string protectedValue = CredentialHelper.Protect(stored);
                             setting.Value = protectedValue;
@@ -364,6 +434,9 @@ namespace GateHelper
                         configuration.Save(ConfigurationSaveMode.Modified);
                         LogManager.LogMessage($"Credential migration: configuration saved. Protected keys: {protectedCount}", Level.Info);
 
+                        // [SEC2] 암호화 저장 성공 후 기존에 남아있던 평문 .bak 백업 파일 즉시 삭제
+                        DeletePlaintextBackupWithNotice(_configFilePath + ".bak");
+
                         // 중요한 변경 사항 발생 시 메모리상의 LoadedConfig도 최신화
                         try
                         {
@@ -383,6 +456,8 @@ namespace GateHelper
                 else
                 {
                     LogManager.LogMessage("Credential migration: no changes applied.", Level.Info);
+                    // [SEC2] 이미 암호화된 상태인데 과거 평문 .bak가 남아있다면 정리
+                    CleanupPlaintextBackupIfProtected(configuration);
                 }
             }
             catch (Exception ex)
