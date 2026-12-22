@@ -530,13 +530,26 @@ v2.6.10 / 26.12.21 개선 - UDP 기능 완전 제거(기존 수동 허용한 UDP
             public List<string> Keywords { get; set; } = new List<string>();
         }
 
+        public sealed class ServerMappingValidationReport
+        {
+            public List<string> Errors { get; } = new List<string>();
+            public List<string> Warnings { get; } = new List<string>();
+            public int LoadedRowCount { get; set; }
+            public int DeduplicatedExactRowCount { get; set; }
+            public bool HasErrors => Errors.Count > 0;
+            public bool HasWarnings => Warnings.Count > 0;
+        }
+
         private static readonly object _mappingCacheLock = new object();
         private static Dictionary<string, string> _serverMappingCache =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private static readonly List<ServerMappingRow> _serverMappingRows =
             new List<ServerMappingRow>();
+        private static bool _hasLoadedMappingOnce = false;
+        private static string _lastMappingFilePath = string.Empty;
         private static DateTime _lastMappingWriteUtc = DateTime.MinValue;
         private static long _lastMappingFileLength = -1;
+        public static ServerMappingValidationReport LastMappingValidationReport { get; private set; } = new ServerMappingValidationReport();
 
         public static int ServerMappingCount
         {
@@ -592,16 +605,25 @@ v2.6.10 / 26.12.21 개선 - UDP 기능 완전 제거(기존 수동 허용한 UDP
             return filePath;
         }
 
+        private static string NormalizeSpacing(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+            var parts = text.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            return string.Join(" ", parts).ToLowerInvariant();
+        }
+
         /// <summary>
         /// 매핑 엑셀 파일의 수정 시각/크기 변경을 감지하여, 변경된 경우에만 행 단위(TargetServer/Keywords/Process)로 메모리에 재적재합니다.
-        /// 파일이 엑셀에 의해 열려 있어도 FileShare.ReadWrite 권한으로 안전하게 읽어옵니다.
+        /// 1열 세로 병합을 지원하며, 행 번호 기반 검증 리포트(오류/경고 분리)를 1회 표시합니다.
         /// </summary>
-        /// <returns>실제로 엑셀을 다시 읽었으면 true, 변경 없음으로 캐시를 재사용했으면 false</returns>
-        public static bool LoadServerMappingCache(bool forceReload = false)
+        public static bool LoadServerMappingCache(bool forceReload = false, bool showUiPopup = true)
         {
-            string filePath = EnsureMappingFileExists();
+            return LoadServerMappingCacheFromFile(EnsureMappingFileExists(), forceReload, showUiPopup);
+        }
 
-            if (!File.Exists(filePath))
+        internal static bool LoadServerMappingCacheFromFile(string filePath, bool forceReload = false, bool showUiPopup = true)
+        {
+            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
             {
                 LogMessage("[캐시 로드 실패] 매핑 파일이 존재하지 않습니다.", Level.Error);
                 return false;
@@ -623,120 +645,227 @@ v2.6.10 / 26.12.21 개선 - UDP 기능 완전 제거(기존 수동 허용한 UDP
 
             lock (_mappingCacheLock)
             {
+                // 유효 행 0건이어도 같은 파일 버전이면 재로드/반복 팝업 원천 차단
                 if (!forceReload &&
-                    _serverMappingCache.Count > 0 &&
+                    _hasLoadedMappingOnce &&
+                    string.Equals(_lastMappingFilePath, filePath, StringComparison.OrdinalIgnoreCase) &&
                     writeUtc == _lastMappingWriteUtc &&
                     fileLen == _lastMappingFileLength)
                 {
-                    return false; // 변경 없음 → 0ms 메모리 캐시 즉시 재사용
+                    return false;
                 }
             }
 
-            // 중복 발생 내역을 메모리에 임시 수집할 리스트 생성
-            List<string> conflictLogs = new List<string>();
+            var report = new ServerMappingValidationReport();
             var newCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var newRows = new List<ServerMappingRow>();
 
+            // 중복/검증 추적용 인덱스
+            var termFirstRow = new Dictionary<string, Tuple<string, int>>(StringComparer.OrdinalIgnoreCase);
+            var exactRowSignatureFirstRow = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var normalizedTermToRaw = new Dictionary<string, Tuple<string, int>>(StringComparer.OrdinalIgnoreCase);
+
             try
             {
-                // 💡 [핵심 방어] 사용자가 엑셀을 열어두었어도 ReadWrite 공유 모드로 스트림을 열어 락 붕괴 방지
                 using (var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 {
                     using (var workbook = new XLWorkbook(stream))
                     {
-                        var worksheet = workbook.Worksheet(1); // 첫 번째 시트 접근
+                        var worksheet = workbook.Worksheet(1);
                         var usedRange = worksheet.RangeUsed();
                         if (usedRange != null)
                         {
-                            // 헤더 이름으로 Keywords/Process 열 위치 자동 판별 (기본: 2열 Keywords, 3열 Process)
-                            var headerRow = usedRange.FirstRowUsed();
-                            int kwCol = 2;
-                            int procCol = 3;
-                            if (headerRow != null)
+                            // 1) 명시적 1열 세로 병합만 수집 (다중 열/2~3열/헤더 포함 병합은 지원 안 함 오류 보고)
+                            var mergedServerByRow = new Dictionary<int, string>();
+                            int maxMergedRow = 1;
+                            foreach (var merged in worksheet.MergedRanges)
                             {
-                                string h2 = headerRow.Cell(2).GetValue<string>().Trim();
-                                string h3 = headerRow.Cell(3).GetValue<string>().Trim();
-                                if (h2.Equals("Process", StringComparison.OrdinalIgnoreCase) ||
-                                    h2.Equals("공정", StringComparison.OrdinalIgnoreCase) ||
-                                    h2.Equals("공정명", StringComparison.OrdinalIgnoreCase))
+                                int c1 = merged.RangeAddress.FirstAddress.ColumnNumber;
+                                int c2 = merged.RangeAddress.LastAddress.ColumnNumber;
+                                int r1 = merged.RangeAddress.FirstAddress.RowNumber;
+                                int r2 = merged.RangeAddress.LastAddress.RowNumber;
+
+                                if (c1 == 1 && c2 == 1 && r1 >= 2 && r2 >= r1)
                                 {
-                                    procCol = 2;
-                                    kwCol = 3;
+                                    string serverVal = worksheet.Cell(r1, 1).GetValue<string>().Trim();
+                                    for (int r = r1; r <= r2; r++)
+                                    {
+                                        mergedServerByRow[r] = serverVal;
+                                    }
+                                    if (r2 > maxMergedRow) maxMergedRow = r2;
                                 }
-                                else if (h3.Equals("Keywords", StringComparison.OrdinalIgnoreCase))
+                                else
                                 {
-                                    procCol = 2;
-                                    kwCol = 3;
+                                    string addr = merged.RangeAddress.ToStringRelative();
+                                    string msg = $"[{r1}~{r2}행] 지원하지 않는 병합({addr}): 1열(TargetServer) 세로 병합만 지원합니다.";
+                                    report.Errors.Add(msg);
+                                    LogMessage($"[매핑 검증 오류] {msg}", Level.Warning);
                                 }
                             }
 
-                            var rows = usedRange.RowsUsed().Skip(1); // 헤더행(1행) 제외
+                            // 2) 헤더 판별 (기본 2열 Keywords, 3열 Process — 2열이 Process여도 자동 인식)
+                            int headerRowNum = usedRange.FirstRowUsed().WorksheetRow().RowNumber();
+                            int lastRowNum = Math.Max(usedRange.LastRowUsed().WorksheetRow().RowNumber(), maxMergedRow);
+                            int kwCol = 2;
+                            int procCol = 3;
+                            string h2 = worksheet.Cell(headerRowNum, 2).GetValue<string>().Trim();
+                            string h3 = worksheet.Cell(headerRowNum, 3).GetValue<string>().Trim();
+                            bool hasProcessHeader =
+                                h2.Equals("Process", StringComparison.OrdinalIgnoreCase) ||
+                                h2.Equals("공정", StringComparison.OrdinalIgnoreCase) ||
+                                h2.Equals("공정명", StringComparison.OrdinalIgnoreCase) ||
+                                h3.Equals("Process", StringComparison.OrdinalIgnoreCase) ||
+                                h3.Equals("공정", StringComparison.OrdinalIgnoreCase) ||
+                                h3.Equals("공정명", StringComparison.OrdinalIgnoreCase);
 
-                            foreach (var row in rows)
+                            if (h2.Equals("Process", StringComparison.OrdinalIgnoreCase) ||
+                                h2.Equals("공정", StringComparison.OrdinalIgnoreCase) ||
+                                h2.Equals("공정명", StringComparison.OrdinalIgnoreCase) ||
+                                h3.Equals("Keywords", StringComparison.OrdinalIgnoreCase))
                             {
-                                string targetServer = row.Cell(1).GetValue<string>().Trim();
-                                string keywordsToken = row.Cell(kwCol).GetValue<string>().Trim();
-                                string processName = row.Cell(procCol).GetValue<string>().Trim();
+                                procCol = 2;
+                                kwCol = 3;
+                            }
 
-                                if (string.IsNullOrEmpty(targetServer) ||
-                                    (string.IsNullOrEmpty(keywordsToken) && string.IsNullOrEmpty(processName)))
+                            var pendingEmptyProcessRows = new List<int>();
+                            bool anyRowHasProcess = false;
+
+                            // 3) 행 단위 순회 (실제 엑셀 행 번호 기준)
+                            for (int rowNum = headerRowNum + 1; rowNum <= lastRowNum; rowNum++)
+                            {
+                                bool isMergedServerRow = mergedServerByRow.TryGetValue(rowNum, out string mergedSrv);
+                                string rawServer = isMergedServerRow
+                                    ? mergedSrv
+                                    : worksheet.Cell(rowNum, 1).GetValue<string>().Trim();
+                                string keywordsToken = worksheet.Cell(rowNum, kwCol).GetValue<string>().Trim();
+                                string processName = worksheet.Cell(rowNum, procCol).GetValue<string>().Trim();
+
+                                bool hasServer = !string.IsNullOrEmpty(rawServer);
+                                bool hasKw = !string.IsNullOrEmpty(keywordsToken);
+                                bool hasProc = !string.IsNullOrEmpty(processName);
+
+                                // 완전히 빈 구분 행(병합 아님)은 무시
+                                if (!hasServer && !hasKw && !hasProc && !isMergedServerRow)
                                     continue;
 
-                                var rowEntry = new ServerMappingRow
+                                // 오류: 병합 아닌데 서버명(1열)이 비어 있음 (위 행 자동 이어받기 금지)
+                                if (!hasServer)
                                 {
-                                    TargetServer = targetServer,
-                                    ProcessName = processName
-                                };
+                                    string msg = isMergedServerRow
+                                        ? $"[{rowNum}행] 병합된 1열의 서버명이 비어 있습니다."
+                                        : $"[{rowNum}행] 서버명(1열)이 비어 있습니다 (병합되지 않은 빈 칸은 자동 이어받지 않습니다).";
+                                    report.Errors.Add(msg);
+                                    LogMessage($"[매핑 검증 오류] {msg}", Level.Warning);
+                                    continue;
+                                }
 
-                                // 1) 공정명 등록 (정확 일치 캐시 + 중복 경고)
-                                if (!string.IsNullOrEmpty(processName))
+                                // 오류: 서버만 있고 호기·공정 둘 다 비어 있음
+                                if (!hasKw && !hasProc)
                                 {
-                                    if (!newCache.ContainsKey(processName))
+                                    string msg = $"[{rowNum}행] '{rawServer}' 행의 호기/키워드와 공정명이 모두 비어 있습니다.";
+                                    report.Errors.Add(msg);
+                                    LogMessage($"[매핑 검증 오류] {msg}", Level.Warning);
+                                    continue;
+                                }
+
+                                if (hasProc) anyRowHasProcess = true;
+
+                                // 경고: 호기·공정 한쪽만 비어 있음
+                                if (!hasKw && hasProc)
+                                {
+                                    report.Warnings.Add($"[{rowNum}행] 호기/키워드가 비어 있습니다 (공정명만 입력됨).");
+                                }
+                                else if (hasKw && !hasProc)
+                                {
+                                    pendingEmptyProcessRows.Add(rowNum);
+                                }
+
+                                // 키워드 파싱
+                                var parsedKeywords = new List<string>();
+                                if (hasKw)
+                                {
+                                    foreach (string kw in keywordsToken.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
                                     {
-                                        newCache.Add(processName, targetServer);
-                                    }
-                                    else
-                                    {
-                                        string existingServer = newCache[processName];
-                                        if (!string.Equals(existingServer, targetServer, StringComparison.OrdinalIgnoreCase))
-                                        {
-                                            string conflictInfo = $"[공정명] '{processName}' ➔ [{existingServer}] vs [{targetServer}]";
-                                            LogMessage($"[캐시 경고] 중복 공정명 충돌: {conflictInfo} (우선 적용: {existingServer})", Level.Warning);
-                                            conflictLogs.Add(conflictInfo);
-                                            rowEntry.ProcessName = string.Empty; // 먼저 적힌 행 우선
-                                        }
+                                        string trimmed = kw.Trim();
+                                        if (!string.IsNullOrEmpty(trimmed))
+                                            parsedKeywords.Add(trimmed);
                                     }
                                 }
 
-                                // 2) 콤마(,)를 기준으로 키워드 분리 및 공백 정제
-                                if (!string.IsNullOrEmpty(keywordsToken))
+                                // 완전 동일 행 중복 감지 (자동 정리: 첫 행만 유지)
+                                string exactSig = $"{rawServer.ToLowerInvariant()}|{processName.ToLowerInvariant()}|{string.Join(",", parsedKeywords.Select(k => k.ToLowerInvariant()))}";
+                                if (exactRowSignatureFirstRow.TryGetValue(exactSig, out int firstExactRow))
                                 {
-                                    string[] keywords = keywordsToken.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
-                                    foreach (string kw in keywords)
-                                    {
-                                        string displayKeyword = kw.Trim();
-                                        if (string.IsNullOrEmpty(displayKeyword)) continue;
+                                    report.DeduplicatedExactRowCount++;
+                                    string msg = $"[{rowNum}행] {firstExactRow}행과 완전히 동일한 중복 행입니다 (자동으로 1건만 반영).";
+                                    report.Errors.Add(msg);
+                                    LogMessage($"[매핑 검증 오류] {msg}", Level.Warning);
+                                    continue;
+                                }
+                                exactRowSignatureFirstRow[exactSig] = rowNum;
 
-                                        if (!newCache.ContainsKey(displayKeyword))
-                                        {
-                                            newCache.Add(displayKeyword, targetServer);
-                                            rowEntry.Keywords.Add(displayKeyword);
-                                        }
-                                        else
-                                        {
-                                            string existingServer = newCache[displayKeyword];
-                                            if (!string.Equals(existingServer, targetServer, StringComparison.OrdinalIgnoreCase))
-                                            {
-                                                string conflictInfo = $"'{displayKeyword}' ➔ [{existingServer}] vs [{targetServer}]";
-                                                LogMessage($"[캐시 경고] 중복 키워드 충돌: {conflictInfo} (우선 적용: {existingServer})", Level.Warning);
-                                                conflictLogs.Add(conflictInfo);
-                                            }
-                                            else if (!rowEntry.Keywords.Contains(displayKeyword, StringComparer.OrdinalIgnoreCase))
-                                            {
-                                                rowEntry.Keywords.Add(displayKeyword);
-                                            }
-                                        }
+                                var rowEntry = new ServerMappingRow
+                                {
+                                    TargetServer = rawServer,
+                                    ProcessName = processName
+                                };
+
+                                // 1) 공정명 등록 및 중복/표기 검사
+                                if (hasProc)
+                                {
+                                    if (!termFirstRow.TryGetValue(processName, out var existing))
+                                    {
+                                        termFirstRow[processName] = Tuple.Create(rawServer, rowNum);
+                                        newCache[processName] = rawServer;
                                     }
+                                    else if (!string.Equals(existing.Item1, rawServer, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        string msg = $"[{rowNum}행] 공정명 '{processName}'이(가) {existing.Item2}행 [{existing.Item1}]과(와) 다른 서버 [{rawServer}]에 중복 등록됨 (먼저 적힌 행 우선).";
+                                        report.Errors.Add(msg);
+                                        LogMessage($"[매핑 검증 오류] {msg}", Level.Warning);
+                                        rowEntry.ProcessName = string.Empty;
+                                    }
+                                    else
+                                    {
+                                        string msg = $"[{rowNum}행] 같은 서버 [{rawServer}] 내 공정명 '{processName}'이(가) {existing.Item2}행과 중복됩니다.";
+                                        report.Errors.Add(msg);
+                                        LogMessage($"[매핑 검증 오류] {msg}", Level.Warning);
+                                    }
+
+                                    CheckNormalizedSpacing(processName, rowNum, normalizedTermToRaw, report);
+                                }
+
+                                // 2) 키워드 등록 및 중복/표기 검사
+                                var seenInRow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                                foreach (string displayKeyword in parsedKeywords)
+                                {
+                                    if (!seenInRow.Add(displayKeyword))
+                                    {
+                                        report.Errors.Add($"[{rowNum}행] 같은 행 내 키워드 '{displayKeyword}'이(가) 중복되었습니다.");
+                                        continue;
+                                    }
+
+                                    if (!termFirstRow.TryGetValue(displayKeyword, out var existing))
+                                    {
+                                        termFirstRow[displayKeyword] = Tuple.Create(rawServer, rowNum);
+                                        newCache[displayKeyword] = rawServer;
+                                        rowEntry.Keywords.Add(displayKeyword);
+                                    }
+                                    else if (!string.Equals(existing.Item1, rawServer, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        string msg = $"[{rowNum}행] 키워드 '{displayKeyword}'이(가) {existing.Item2}행 [{existing.Item1}]과(와) 다른 서버 [{rawServer}]에 중복 등록됨 (먼저 적힌 행 우선).";
+                                        report.Errors.Add(msg);
+                                        LogMessage($"[매핑 검증 오류] {msg}", Level.Warning);
+                                    }
+                                    else
+                                    {
+                                        string msg = $"[{rowNum}행] 같은 서버 [{rawServer}] 내 키워드 '{displayKeyword}'이(가) {existing.Item2}행과 중복됩니다.";
+                                        report.Errors.Add(msg);
+                                        LogMessage($"[매핑 검증 오류] {msg}", Level.Warning);
+                                        rowEntry.Keywords.Add(displayKeyword);
+                                    }
+
+                                    CheckNormalizedSpacing(displayKeyword, rowNum, normalizedTermToRaw, report);
                                 }
 
                                 if (!string.IsNullOrEmpty(rowEntry.ProcessName) || rowEntry.Keywords.Count > 0)
@@ -744,40 +873,71 @@ v2.6.10 / 26.12.21 개선 - UDP 기능 완전 제거(기존 수동 허용한 UDP
                                     newRows.Add(rowEntry);
                                 }
                             }
+
+                            // 구버전 2열 파일(Process 헤더도 없고 공정명도 전 행 비어있음)에서는 공정명 빈칸 경고를 남발하지 않음
+                            if ((hasProcessHeader || anyRowHasProcess) && pendingEmptyProcessRows.Count > 0)
+                            {
+                                foreach (int r in pendingEmptyProcessRows)
+                                {
+                                    report.Warnings.Add($"[{r}행] 공정명이 비어 있습니다 (호기/키워드만 입력됨).");
+                                }
+                            }
                         }
                     }
                 }
+
+                report.LoadedRowCount = newRows.Count;
 
                 lock (_mappingCacheLock)
                 {
                     _serverMappingCache = newCache;
                     _serverMappingRows.Clear();
                     _serverMappingRows.AddRange(newRows);
+                    _hasLoadedMappingOnce = true;
+                    _lastMappingFilePath = filePath;
                     _lastMappingWriteUtc = writeUtc;
                     _lastMappingFileLength = fileLen;
+                    LastMappingValidationReport = report;
                 }
 
-                // 루프가 종료된 후, 수집된 충돌 내역이 있다면 사용자에게 1회 경고 팝업
-                if (conflictLogs.Count > 0)
+                LogMessage($"[캐시 로드 완료] 매핑 파일 적재 완료 ({newCache.Count}건, {newRows.Count}행, 오류 {report.Errors.Count}건, 경고 {report.Warnings.Count}건).", Level.Info);
+                foreach (var w in report.Warnings)
                 {
-                    var displayConflicts = conflictLogs.Take(10).ToList();
-                    string alertMessage = $"엑셀 매핑 데이터에서 {conflictLogs.Count}건의 중복 서버가 발견되었습니다.\n" +
-                                          "시스템 보호를 위해 상단에 먼저 기록된 서버가 유지됩니다.\n\n" +
-                                          "[중복 충돌 상세 내역]\n" +
-                                          string.Join("\n", displayConflicts);
+                    LogMessage($"[매핑 검증 경고] {w}", Level.Info);
+                }
 
-                    if (conflictLogs.Count > 10)
+                // 파일 변경 시 1회만 검증 리포트 표시 (오류가 있으면 모달 리포트, 경고만 있으면 비침습 토스트)
+                if (showUiPopup)
+                {
+                    if (report.HasErrors)
                     {
-                        alertMessage += $"\n...외 {conflictLogs.Count - 10}건 (상세 내역은 로그 참조)";
+                        var sb = new System.Text.StringBuilder();
+                        sb.AppendLine($"서버 매핑 엑셀 검증 결과: 오류 {report.Errors.Count}건, 경고 {report.Warnings.Count}건");
+                        sb.AppendLine();
+                        sb.AppendLine("[오류 - 수정 필요]");
+                        foreach (var err in report.Errors.Take(10))
+                            sb.AppendLine($"• {err}");
+                        if (report.Errors.Count > 10)
+                            sb.AppendLine($"...외 오류 {report.Errors.Count - 10}건 (상세 내역은 로그 참조)");
+
+                        if (report.HasWarnings)
+                        {
+                            sb.AppendLine();
+                            sb.AppendLine("[경고 - 확인 권장]");
+                            foreach (var warn in report.Warnings.Take(5))
+                                sb.AppendLine($"• {warn}");
+                            if (report.Warnings.Count > 5)
+                                sb.AppendLine($"...외 경고 {report.Warnings.Count - 5}건 (상세 내역은 로그 참조)");
+                        }
+
+                        MessageBox.Show(sb.ToString().Trim(), "서버 매핑 검증 리포트", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     }
-
-                    alertMessage += "\n\n사용자가 직접 엑셀 파일을 열어 중복을 정리해 주십시오.";
-
-                    MessageBox.Show(alertMessage, "매핑 캐시 중복 경고", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
-                else
-                {
-                    LogMessage($"[캐시 로드 완료] 매핑 파일 변경 감지 및 적재 완료 ({newCache.Count}건, {newRows.Count}행).", Level.Info);
+                    else if (report.HasWarnings)
+                    {
+                        string preview = string.Join("\n", report.Warnings.Take(2));
+                        if (report.Warnings.Count > 2) preview += $"\n...외 {report.Warnings.Count - 2}건 (로그 참조)";
+                        ToastNotification.Show(preview, $"매핑 확인 ({report.Warnings.Count}건)", ToastIcon.Info, 4200);
+                    }
                 }
 
                 return true;
@@ -786,6 +946,28 @@ v2.6.10 / 26.12.21 개선 - UDP 기능 완전 제거(기존 수동 허용한 UDP
             {
                 LogException(ex, Level.Error, "서버 매핑 엑셀 파일 캐싱 중 치명적 오류 발생");
                 return false;
+            }
+        }
+
+        private static void CheckNormalizedSpacing(
+            string rawTerm,
+            int rowNum,
+            Dictionary<string, Tuple<string, int>> normalizedTermToRaw,
+            ServerMappingValidationReport report)
+        {
+            string norm = NormalizeSpacing(rawTerm);
+            if (string.IsNullOrEmpty(norm)) return;
+
+            if (normalizedTermToRaw.TryGetValue(norm, out var prev))
+            {
+                if (!string.Equals(prev.Item1, rawTerm, StringComparison.OrdinalIgnoreCase))
+                {
+                    report.Warnings.Add($"[{rowNum}행] {prev.Item2}행과 공백/표기 차이 확인 필요: '{prev.Item1}' ↔ '{rawTerm}'");
+                }
+            }
+            else
+            {
+                normalizedTermToRaw[norm] = Tuple.Create(rawTerm, rowNum);
             }
         }
 

@@ -1540,8 +1540,8 @@ return [0, cells.length];";
             LblResetUI.ForeColorChanged += TopBarLabel_ColorGuard;
             ThemeManager.ActiveModeChanged += OnMainThemeChanged_SyncTopBar;
 
-            // [Server Mapping]
-            Util.LoadServerMappingCache();
+            // [Server Mapping] 시작 시에는 조용히 로드(검증 알림은 SERVER MAPPING 열기/파일 수정 시 표시)
+            Util.LoadServerMappingCache(forceReload: false, showUiPopup: false);
             InitializeQuickSearchUI();
 
             // [FAV 2줄 표시 + 툴팁] 긴 서버명 2줄 중앙 정렬 및 호버 툴팁 초기화

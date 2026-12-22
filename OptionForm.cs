@@ -447,8 +447,9 @@ namespace GateHelper
 
             try
             {
-                // 2. OS 기본 프로그램(Excel 등)을 통해 파일 독립 실행
+                // 2. OS 기본 프로그램(Excel 등)을 통해 파일 독립 실행 + 현재 파일 검증 리포트 표시
                 Process.Start(new ProcessStartInfo(mappingFilePath) { UseShellExecute = true });
+                Util.LoadServerMappingCache(forceReload: true, showUiPopup: true);
 
                 LogMessage("[OPEN] 사용자가 매핑 마스터 엑셀 파일을 열었습니다.", Level.Info);
             }
