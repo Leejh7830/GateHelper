@@ -13,6 +13,17 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-22 WorkLog W1 해소 (worklog 전담)
+
+- **W1 [낮음] 저장 실패 시 "자동 저장됨" 오표시 — [전면 동의 → 수정 완료]**
+  - **구현**:
+    - `WorkLog/WorkLogRepository.cs:104-127`: `Save(WorkLogData)` 반환형을 `bool`로 변경(정상 교체 시 `true`, 예외 시 `false`).
+    - `WorkLog/WorkLogForm.cs:466-475`, `WorkLog/WorkLogForm.DetailAndImages.cs:294-306`: `SaveData()`가 반환값을 확인해 실패 시 `ShowAutoSaveFailedStatus()`로 `"⚠ 저장 실패"`(경고 레드 + `Ctrl+S` 재시도 툴팁)를 표시하고, 성공 시에만 `"✓ 자동 저장됨"`을 표시합니다.
+  - **기능 영향/롤백**: 정상 저장 흐름 무영향. `Save` 반환 분기 제거로 즉시 롤백 가능.
+  - **검증**: MSBuild Release Rebuild `0 Warnings, 0 Errors`.
+
+---
+
 ### Muse 검토 — 2026-12-22 WorkLog SEC8·T1 종결 + 시안 A 리디자인 (08e0368, worklog 전담)
 
 - **SEC8 종결 확인**: `DeleteImages`가 순수 파일명 일치와 ImageDir 내부 경로를 2중 검증한 뒤에만 삭제합니다. 정상 이미지 삭제 흐름은 그대로입니다.

@@ -463,11 +463,14 @@ namespace GateHelper
             _data.DetailSplitterDistance = splitDetail.SplitterDistance;
             _data.DetailFontSize = _detailFontSize;
 
-            _repo.Save(_data);
+            bool saved = _repo.Save(_data);
 
-            if (_selectedEntry != null && !this.IsDisposed)
+            if (!this.IsDisposed)
             {
-                UpdateLastUpdatedText(_selectedEntry.LastUpdated);
+                if (!saved)
+                    ShowAutoSaveFailedStatus();
+                else if (_selectedEntry != null)
+                    UpdateLastUpdatedText(_selectedEntry.LastUpdated);
             }
         }
 

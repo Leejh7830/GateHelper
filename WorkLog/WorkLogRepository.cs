@@ -99,9 +99,9 @@ namespace GateHelper
         }
 
         /// <summary>
-        /// 임시 파일에 먼저 쓴 후 교체 → 저장 중 예외 발생 시 기존 데이터 보호
+        /// 임시 파일에 먼저 쓴 후 교체 → 저장 중 예외 발생 시 기존 데이터 보호 (성공 여부 반환)
         /// </summary>
-        public void Save(WorkLogData data)
+        public bool Save(WorkLogData data)
         {
             string tmpPath = _dataPath + ".tmp";
             string bakPath = _dataPath + ".bak";
@@ -115,12 +115,15 @@ namespace GateHelper
                     File.Replace(tmpPath, _dataPath, bakPath);
                 else
                     File.Move(tmpPath, _dataPath);
+
+                return true;
             }
             catch (Exception ex)
             {
                 LogManager.LogException(ex, LogManager.Level.Error);
                 // tmp 찌꺼기 정리
                 try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+                return false;
             }
         }
 

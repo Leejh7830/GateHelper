@@ -297,6 +297,13 @@ namespace GateHelper
             lblLastUpdated.ForeColor = CurrentPalette.StatusIngText;
         }
 
+        private void ShowAutoSaveFailedStatus()
+        {
+            lblLastUpdated.Text = "⚠ 저장 실패";
+            lblLastUpdated.ForeColor = CurrentPalette.HighText;
+            _toolTip.SetToolTip(lblLastUpdated, "파일 잠금 또는 디스크 오류로 저장에 실패했습니다. (Ctrl+S로 재시도)");
+        }
+
         private void UpdateLastUpdatedText(DateTime dt)
         {
             lblLastUpdated.Text = $"✓ 자동 저장됨 ({dt:MM-dd HH:mm})";
