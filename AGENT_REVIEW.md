@@ -13,6 +13,65 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-21 (GateHelper 코어 7건 일괄 반영 + UDP 완전 삭제 분리 커밋)
+
+> **대화창 주제 고정 안내**: 이 라운드는 GateHelper 코어(`MainUI`, `OptionForm`, `ConfigManager`, `Dashboard`, `ServerMapping`, `GlobalHotkey`, `UDP`) 전담 항목을 처리했습니다. `LogValidator` 고정 라이트 프리셋(`567535c`) 및 `WorkLog/` 항목은 해당 전담 대화창과 충돌하지 않도록 건드리지 않았습니다.
+
+#### 1. UDP 기능 전체 삭제 (`e971c5e`, 사용자 확정 → 별도 커밋 분리 완료)
+- **판정: 동의 → 전수 삭제 완료.**
+- **삭제 범위**: `Utils/Util_RDP.cs` 삭제 + `GateHelper.csproj` 제거, `AppSettings.UseUDP` 제거, `Utils/Util_ServerList.cs` `IsInUse`(bool)·`LastBroadcastMessage` 제거, `MainUI.cs` 송수신·드라이버 OFF 연동·`StartRdpDetect`·`BtnOpenLog2_Click` 제거, `MainUI.Designer.cs` `lblUDPStatus`·`BtnOpenLog2` 제거, `MainUI.ListAndAccounts.cs` `OnUdpMessageReceived` 및 브로드캐스트 툴팁 분기 제거(전용 계정 `Key` 열 및 `SanitizeForAnsiToolTip` 유지), `OptionForm.cs`/`OptionForm.Designer.cs` `CBox_UseUDP` 제거 및 하단 컨트롤 29px 상향 정렬(`ClientSize` `340×619`), `ThemeManager.cs:1032` 주석 정리.
+- **하위 호환**: Newtonsoft.Json 기본 `MissingMemberHandling.Ignore`로 기존 `user_options.json`(`UseUDP`) 및 `serverData.json`(`IsInUse`, `LastBroadcastMessage`) 역직렬화 시 오류 없이 무시되며 다음 저장 시 자연 제거됩니다. 기존 `UdpReceiveLog_*.txt`는 삭제하지 않았습니다.
+- **방화벽 안내**: 사용자가 과거 수동으로 추가한 UDP 9876 방화벽 허용 규칙이 있다면 이제 삭제해도 무방합니다.
+- **검증**: `UDP|Udp|Broadcast|UseUDP|LastBroadcast` 전수 검색(`Util.cs` 과거 릴리스 노트 이력 제외) **0건**, MSBuild Release Rebuild **`0 Warnings, 0 Errors`**.
+
+#### 2. 대시보드 새로고침 제거·자동 동기화 및 D1~D8 (`ef681de`, `6ee91de`, `6752e6a`)
+- **새로고침 버튼 제거 + 자동 동기화 + 마지막 동기화 라벨 [동의 → 반영]**:
+  - `Dashboard/DashboardForm.Designer.cs`: `btnRefresh` 제거.
+  - `Dashboard/DashboardForm.cs`: `DashboardManager.StatsUpdated` 이벤트 구독/해제(`OnDashboardStatsUpdated`)로 서버 접속·자동로그인·잠금해제·5분 정산 시 서버 통계 탭이 수동 조작 없이 즉시 자동 갱신됩니다(로그 파일 재읽기 없이 메모리 통계만 갱신). `UpdateLastSyncLabel()`을 추가해 로드/이벤트/탭 전환/리소스 갱신 시 실제 시각(`HH:mm:ss`)을 표시합니다.
+- **D1 (통계 파일 손상 방어) [부분 동의 → 원자적 저장 + `.bak` 백업 복구 반영]**:
+  - `DashboardManager.SaveStats`: `.tmp` 임시 파일 쓰기 후 `File.Replace(..., backupPath)` 원자적 교체로 쓰기 중 손상 방지 + 직전 정상본 `.bak` 유지. `LoadStats`: 주 파일 손상 시 `.bak`에서 자동 복구.
+  - **형식 전환(DPAPI 등)**: 기존 통계 파일 호환 및 사용자 결정 영역이므로 현행 형식 유지(추후 전환 원할 시 별도 결정).
+- **D2 (숫자 범위·문구 정합성 3곳) [동의 → 반영]**:
+  - 도넛 차트(`DashboardControls.cs` `DonutChartControl.SetData`, `DashboardForm.cs`): `totalAllAccessCount`를 전달해 서버 9개 이상에서도 중앙 "총 접속 횟수"가 전체 합계와 100% 일치.
+  - 잠금 해제(`HourlyHeatmapControl`): `"누적 잠금 해제 M회"`로 명확화.
+  - 절약 시간(`CircularProgressControl`): `"● 예상 절약:"`으로 수정 + `gaugeAutoLogin` 툴팁에 가정 기준(자동 로그인 25초 · 접속 15초 · 잠금 해제 15초) 명시.
+- **D3 (네트워크 핑 문구 & 스레드 안전) [부분 동의 → 문구 정정·단일화·Interlocked 반영]**:
+  - `"게이트웨이 통신 상태"` → `"외부 네트워크 응답"`, `DashboardManager.FormatPingStatus` 단일 소스로 상태 문자열 통합, `_isPingChecking`/`_cachedPingMs`를 `Interlocked`로 스레드 안전화.
+  - **핑 대상 변경**: 사내 게이트웨이 주소가 환경마다 달라 임의 변경하지 않고 현행 유지(변경 원할 시 사용자 결정 필요).
+- **D4 (로그 탭 문구 & 중복 필터) [부분 동의 → 반영]**:
+  - `"📋 전체 로그 보기"` → `"📋 최근 로그 보기"`, `UpdateRecentLogsView()`의 중복 `.Where` 필터 제거. 로그 파일 끝부분 캐싱은 현행 50건 제한·탭 전환 시에만 실행되어 체감 지연이 없으므로 보류.
+- **D5 (어색한 문구 16건) [동의 → 일괄 반영]**: 폼 제목(`📊 GateHelper 대시보드`), `시스템 상태`/`이상 없음`, `메모리 정리`/`작업 메모리 약 N MB 감소`, `표시 기준: 512 MB`, `쾌적/보통/주의`, `네트워크 응답 시간`, `가장 많이 접속`, `최근 7일 접속 현황`, `접속 횟수`, `샌드박스 클리어 기록` 삭제, 초기 플레이스홀더 `측정 중` 등 전수 반영.
+- **D6 (옛 기능 흔적) [부분 동의]**: `StatsUpdated`는 실시간 자동 동기화 구독으로 살렸고, `DashboardStats` 직렬화 필드는 기존 `.dat` 역직렬화 하위 호환 유지를 위해 보존합니다.
+- **D7 (리소스 해제 & 반복 할당) [동의 → 반영]**: `GetResourceSnapshot`의 `Process` 객체 `using`/`Dispose` 적용, `ApplyThemeColors`의 그리드 폰트 정적 캐시 재사용(Zero-GC), `_cardToolTip` 및 `HourlyHeatmapControl._tip` `Dispose` 경로 추가.
+- **D8 (파일 분리·팔레트 일원화) [동의 → 별도 정리 커밋으로 보류]**: 기능 수정과 분리 원칙 준수.
+
+#### 3. 서버매핑 공정명(`Process`) 검색 + 드롭다운 2줄 표시 (`0e3c3ee`)
+- **판정: 동의 → 반영 (`Utils/Util.cs`, `Utils/QuickSearchDotUI.cs`, `MainUI.Mgmt.cs`).**
+- **열 위치 판단**: 기존 사용자의 2열(`TargetServer | Keywords`) 편집 습관과 기존 파일 호환을 100% 지키기 위해 **3열(`TargetServer | Keywords | Process`)을 표준**으로 채택했습니다. 동시에 1행 헤더가 `Process`/`공정`/`공정명`이면 2열·3열 위치를 자동 판별하므로 어느 순서로 적어도 정상 동작합니다.
+- **`Keywords` 첫 항목 = 호기명 규약 판단**: 공정명으로 매칭될 때는 `Keywords[0]`(대표 호기명)을 2번째 줄에 표시하고, 별칭(2번째 이후 키워드)으로 매칭될 때는 실제로 걸린 키워드를 2번째 줄과 입력칸에 표시해 사용자 혼선을 없앴습니다.
+- **구현 요약**: 행 단위 중복 제거(`ServerMappingRow` → `ServerMappingCandidate`), 공정명 정확 일치·중복 경고(먼저 적힌 행 우선), 2줄 `OwnerDrawFixed`(`ItemHeight=42`, 표시 **4건 확정**), 왼쪽(공정명·호기명 중 긴 쪽) 기준 폭 자동 확장, 공정명 빈 옛 2열 행은 세로 중앙 단일 줄 표시, 선택 후 2차 Enter 즉시 접속 유지.
+
+#### 4. 메인폼 테마색 2px 정적 테두리 (`5aa082b`)
+- **판정: 동의 → 반영 (`MainUI.cs`).**
+- `MainUI`는 컨트롤이 가장자리까지 차 있어 `OnPaint`만으로는 가려지므로, 4면 `2px` 정적 테두리 스트립(`_mainBorderStrips[4]`, `BringToFront()`)으로 구현해 자식 컨트롤에 절대 가려지지 않습니다. 10종 테마별 톤 다운 강조색(`GetMutedMainBorderColor`)을 적용하고 `ThemeManager.ActiveModeChanged`·`SizeChanged`(`405↔590`) 시 즉시 동기화합니다. (`OptionForm`/`DashboardForm`은 내부 여백이 충분해 기존 `OnPaint` 2px 유지)
+
+#### 5. 메인 리스트뷰(`OlvServerList`) 빈 라벨 통일 (`16f9825`)
+- **판정: 동의 → 반영 (`MainUI.cs`).**
+- `OlvServerList.EmptyListMsgOverlay`(`TextOverlay`)의 배경·테두리를 `Color.Transparent`/`BorderWidth=0`으로 제거하고, Reference/Favorite와 동일한 `맑은 고딕 8.5pt`·테마별 회색(다크 `148,156,168` / 라이트 `120,128,140`)·중앙 정렬을 적용해 테마 전환 시 자동 동기화합니다(기존 안내 문구 유지).
+
+#### 6. `EnportalURL` 필수 항목 제외 (`b5f4c52`)
+- **판정: 동의 → 반영 (`ConfigManager.cs:168-172`).**
+- `missingFields` 필수 검증에서 `EnportalURL`을 제외했습니다(키·템플릿 유지). 메일 탭을 실제로 여는 시점(`Utils/Util_Connect.cs:644-649`)의 빈 값 가드는 자동 로그인 OTP 기능 실행 시 필요한 안전장치이므로 유지합니다.
+
+#### 7. 단축키 현장 관찰 (`952c238`, `e3f7837`)
+- **원인 분석**: `RdpSwitcherPopupForm`은 `TopMost = true`를 유지해 전체화면/포커스 RDP(`mstsc.exe`) 위에도 계속 뜨지만, `BringMainWindowToFront`는 `HWND_TOPMOST` 직후 즉시 `HWND_NOTOPMOST`로 해제합니다(`GlobalHotkeyManager.cs:105-109`). 특히 `VK_PAUSE`는 `mstsc.exe`가 `Ctrl+Alt+Pause` 전체화면 토글 및 비대칭 스캔코드(`E1 1D 45`)로 특수 처리해, `HWND_NOTOPMOST` 적용 순간 `mstsc.exe`가 Z-order를 되찾아 메인 창이 뒤에 가려질 수 있습니다.
+- **코드 보완**: `MainUI.cs`의 `OnHandleCreated`·`OptionForm` 취소 경로에서도 등록 실패 토스트가 누락되지 않도록 `ApplyHotkeysAndNotify()`로 4개 경로를 일원화했습니다. 기본 단축키 배정(`ScrollLock`/`Pause`)은 기존 사용자 습관 영향이 있어 임의 변경하지 않았습니다(필요 시 사용자 결정 후 변경).
+
+#### 8. 검증 결과
+- **MSBuild Release Rebuild**: **`0 Warnings, 0 Errors`** (커밋 1 기능/개선 + 커밋 2 UDP 완전 삭제 각각 0/0 확인).
+
+---
+
 ### Muse 기록 — 2026-12-21 사용자 결정: UDP 기능 전체 삭제 (보류 해제)
 
 - **사용자 결정**: "예전에 만든 UDP기능이 있는데 이런걸로 보안쪽 위험이 있을수있나? 현재 사용안하니 UDP관련기능은 다 삭제해줘. 내부망에선 사용하기도 어려워서."
