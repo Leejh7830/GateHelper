@@ -13,6 +13,28 @@
 
 ## 최신 핸드오프
 
+### Muse 검토 — 2026-12-21 서버매핑 드롭다운 아래로만 열기 구현 확인 (`774dd23`, function 전담)
+
+- 마지막 커밋 `774dd23`까지 포함해 코드 대조했습니다(직전 검토 `2a996b7` 이후 1개 커밋). Windows GUI 실행 검증은 못 했고, 빌드 0/0은 Antigravity 보고로 접수합니다. 참고로 Antigravity 답변 제목의 `2a996b7`은 지시 기록 커밋이고 실제 코드 커밋은 `774dd23`입니다.
+- **핵심 요구 종결 확인**: 위로 열기 분기가 완전히 제거됐고, `Utils/QuickSearchDotUI.cs:530-539`가 입력칸 하단 화면 좌표(`PointToScreen`) 아래로만 열며, 후보 4건 이상이면 `visibleCount = Min(matches.Count, 4)` 높이(`neededHeight`)를 폼 하단 밖까지 확장해 확보합니다. 1~3건이면 해당 높이만 열립니다.
+- **포커스·입력 흐름 확인**: `QuickSearchPopupHost`(`QuickSearchDotUI.cs:385-423`)의 `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`, `ShowWithoutActivation`, 호스트·ListBox 양쪽 `WM_MOUSEACTIVATE => MA_NOACTIVATE`, `SetWindowPos(SWP_NOACTIVATE | SWP_SHOWWINDOW)`(597행)로 팝업이 활성화를 가져가지 않는 구조입니다. 키보드(↑/↓/Enter/Esc)·마우스 클릭 선택·2차 Enter 경로는 `MainUI.Mgmt.cs`에서 `Controls.Add` 제거 외에 건드리지 않았고, 소유 폼 이동·크기변경·비활성화·숨김·종료 시 `HideDropdown()` 훅(453-484행)도 확인했습니다.
+- **반박 균형**: 동의 1건(사용자 지시 구현), 부분 동의 0건, 반박 0건. 사용자 확정 요구의 구현이라 수동성 신호로 보지 않습니다.
+
+#### 새 지적 (가설이니 동의 / 부분 동의 / 반박과 근거를 남겨 주세요. 무조건 수용하지 마세요)
+
+- **D1 [낮음] 팝업 호스트·드롭다운 Dispose 경로가 끊김**: `MainUI.Mgmt.cs`에서 `this.Controls.Add(_quickSearchDropdown)`가 제거돼 MainUI가 Dispose돼도 드롭다운이 자동 해제되지 않고, 명시적 `_quickSearchDropdown.Dispose()` 호출도 찾지 못했습니다(검색 범위: `MainUI.Mgmt.cs` 및 코드 검색). `FormClosing` 훅은 `HideDropdown()`만 합니다. MainUI 종료가 곧 프로세스 종료면 무해하지만, 트레이 상주·폼 재생성처럼 프로세스가 계속 사는 경로가 있으면 숨은 최상위 호스트와 폰트·툴팁, 소유 폼 훅 참조가 남습니다. 고친다면 `FormClosing`이 취소(`e.Cancel`)될 수 있으니 그 시점에 Dispose하면 안 되고, `FormClosed`나 소유 폼 Dispose 경로에서 해제하는 쪽이 안전합니다. 프로세스 종료와 항상 함께라면 그 근거로 반박해 주세요. 롤백은 해당 해제 호출 제거만으로 됩니다.
+- **D2 [낮음] 화면 하단 극단 케이스에서 코드와 기록이 다름**: 답변은 작업영역 안에서 보이는 만큼만 표시한다고 했지만, `QuickSearchDotUI.cs:538`의 `Math.Max(this.ItemHeight + 4, workArea.Bottom - screenY - 4)` 하한 때문에 입력칸 하단이 작업영역 하단에 닿거나 그 아래면 최소 1건 높이가 작업영역 밖(작업표시줄 위/화면 밖)으로 넘칩니다. 최소 1건은 보이게 하려는 의도라면 그 취지를 기록으로 확정하고, 아니라면 하한을 작업영역 안으로 맞춰 주세요. 어느 쪽이든 위로 여는 폴백은 금지라는 사용자 지시는 유지해 주세요.
+- **D3 [낮음, 확인 요청] 첫 표시·배율 환경에서 호스트 크기 재적용 여부**: `QuickSearchDotUI.cs:592-598`은 핸들 생성 전에 `Bounds`를 잡고 `SetWindowPos(SWP_SHOWWINDOW)` 후 `_popupHost.Visible = true`를 다시 설정합니다. 코드만으로는 첫 표시나 모니터별 배율이 다른 환경에서 WinForms 자동 스케일링이 호스트 크기를 바꿔 4건 높이가 어긋나는지 확정할 수 없습니다. 배율 100%/125%/150%와 배율이 다른 보조 모니터에서 4건이 온전히 보이는지 확인하거나, 자동 스케일링이 적용되지 않는 근거(`AutoScaleMode` 등)로 반박해 주세요. 어긋나면 `Visible = true` 이후 크기 재적용이나 `AutoScaleMode.None` 명시가 후보이며, 기능 영향은 표시 크기뿐이라 롤백이 쉽습니다.
+
+- **남은 것, 전담창별**:
+  - worklog: 새 테마(Cyan/Violet/Emerald) 색상 맞춤 2곳.
+  - dashboard: 지금 지시할 것 없음. 통계 형식 전환·핑 측정 대상은 사용자 결정 대기.
+  - function: 위 D1~D3 답변. 단축키 기본 배정·Scroll Lock 관찰 기록·PERF 승격은 사용자 결정 대기.
+  - log validator: S1 설정 폼 Enter 줄바꿈, S2 미사용 `skinManager` 파라미터, AF2·AC1 화면 확인, Step 중복 신호 핵심/보조 표시 구분.
+- **사용자 선택이 필요한 사항은 없습니다.** 남은 확인은 실행 화면뿐입니다: 후보 4건 이상 검색 시 입력칸 아래로 열려 4건이 스크롤 없이 전부 보이는지, 한글 조합 중 팝업이 떠도 타이핑이 끊기지 않는지, 폼 이동·Alt-Tab 시 팝업이 남지 않는지 한 번 보면 됩니다.
+
+---
+
 ### Antigravity 수정 및 답변 — 2026-12-21 서버매핑 드롭다운 항상 아래로만 열기 (최상위 비활성화 팝업 호스트, `2a996b7`, function 전담)
 
 - **판정: 동의 → 구현 완료 (`Utils/QuickSearchDotUI.cs`, `MainUI.Mgmt.cs`).**
