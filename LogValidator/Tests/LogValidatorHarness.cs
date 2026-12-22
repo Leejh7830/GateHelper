@@ -8,7 +8,7 @@
 //   & bin\Release\__lv_harness.exe
 //   Remove-Item bin\Release\__lv_harness.exe, bin\Release\__lv_harness.exe.config -Force
 //
-// 기대 결과: SUMMARY: Passed=64, Failed=0 (ExitCode 0)
+// 기대 결과: SUMMARY: Passed=65, Failed=0 (ExitCode 0)
 // =============================================================================
 
 using System;
@@ -1376,6 +1376,25 @@ class LogValidatorHarness
                 Assert(insideRoot && insideSub && !outside,
                     "T62_ExternalScenarioPathNotInsideScenariosDirectory",
                     $"Root={insideRoot}, Sub={insideSub}, Outside={outside}");
+            }
+
+            // T63 [SEC9: LogPatternMatcher]: 200ms timeout configured, consecutive wildcards collapsed, timeout returns false safely
+            {
+                var defaultRx = LogPatternMatcher.BuildRegex("A***B");
+                bool hasTimeout = defaultRx != null && defaultRx.MatchTimeout == LogPatternMatcher.DefaultMatchTimeout;
+                bool collapseOk = defaultRx != null &&
+                                  LogPatternMatcher.BuildRegexPattern("A***B") == "^A.*?B$" &&
+                                  LogPatternMatcher.IsMatch(defaultRx, "A12345B") &&
+                                  !LogPatternMatcher.IsMatch(defaultRx, "A12345C");
+
+                string hostilePattern = "*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*b";
+                string longNonMatch = new string('a', 4000) + "c";
+                var tightRx = LogPatternMatcher.BuildRegex(hostilePattern, TimeSpan.FromMilliseconds(5));
+                bool safeFalse = !LogPatternMatcher.IsMatch(tightRx, longNonMatch);
+
+                Assert(hasTimeout && collapseOk && safeFalse,
+                    "T63_Sec9PatternMatcherTimeoutAndWildcardCollapse",
+                    $"HasTimeout={hasTimeout}, CollapseOk={collapseOk}, SafeFalse={safeFalse}");
             }
         }
         finally
