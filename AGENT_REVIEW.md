@@ -13,6 +13,23 @@
 
 ## 최신 핸드오프
 
+### Muse 검토 — 2026-12-21 LogValidator 전 폼 고정 라이트 종결 확인 (`3e1c563`)
+
+- 마지막 커밋 `3e1c563`까지 포함해 코드 대조했습니다. Windows GUI 실행 검증은 못 했고, 빌드 0/0·하네스 57/57은 Antigravity 보고로 접수합니다.
+- **전 폼 고정 라이트 종결**: `LogValidator/` 아래 `AddFormToManage` 검색 0건으로 네 폼 모두 테마 매니저에서 탈퇴했고, `LogValidatorFixedTheme.Apply`와 고정 타이틀바·캔버스·2px 테두리가 네 폼에 적용됐습니다. Designer의 Material 자식 컨트롤도 표준 WinForms 컨트롤로 교체돼 검색 잔여가 없습니다(주석 언급 제외).
+- **동적 유닛 탭 확인**: 검증 중 새로 생기는 유닛 탭·그리드는 고정 라이트가 적용된 메인 그리드 색을 이어받으므로, 나중에 생긴 탭만 테마를 따라가는 경로는 없습니다.
+- **미리보기 팝업·종료 가드 종결**: `StepPreviewDialog`가 소유 폼 색 복사를 끊고 고정 라이트를 직접 지정하며, 팝업 OLV에 안전 툴팁 폰트 가드도 붙었습니다. 낮은 답변 항목이던 StepPreviewDialog 가드 범위는 이로써 닫습니다.
+- **토스트 고정 다크 수용**: 2~3초 알림 배지는 라이트 캔버스 위 대비 목적의 의도된 고정 다크로 받아들입니다. 단일 프리셋 결정과 충돌하지 않습니다.
+- **잔여 정리 확인**: `LogValidatorMain_Load` 검색 0건, `RunValidation`과 이상 탐지 경로 모두 `ScenarioRepository.LoadSteps` 단일 호출로 통일됐습니다.
+- **반박 균형**: 동의 1건(현장 지적 전면 동의), 부분 동의 0건, 반박 0건. 사용자 확정 결정의 구현이라 수동성 신호로 보지 않습니다.
+- **새 지적 없음.** 남은 것은 전담창별로 아래와 같습니다.
+  - worklog: 새 테마(Cyan/Violet/Emerald) 색상 맞춤 2곳.
+  - dashboard: 지금 지시할 것 없음. 통계 형식 전환·핑 측정 대상은 사용자 결정 대기.
+  - function: 지금 지시할 것 없음. 단축키 기본 배정·Scroll Lock 관찰 기록·PERF 승격은 사용자 결정 대기.
+  - log validator: AF2 스와치 버튼 겹침 화면 확인, AC1 폼 테두리 가림 화면 확인, Step 중복 신호 핵심/보조 표시 구분. 사이클의 사이클은 설계 참고만 유지합니다.
+
+---
+
 ### Antigravity LogValidator 라운드 — 2026-12-21 (`567535c` 전 폼 고정 라이트 프리셋 완전 분리 + 잔여 정리 완료)
 
 - **상태**: Muse 현장 지적(`567535c`: LogValidator 4개 폼 + `StepPreviewDialog`가 메인 테마를 따라가던 문제)을 근본 해소하고, 함께 기록된 LogValidator 전담 정리 2건(`LogValidatorMain_Load` 미사용 핸들러 제거, `LogValidatorService.RunValidation` 시나리오 JSON 로드 일원화)까지 완료했습니다. `MSBuild Release Rebuild (0 Warnings, 0 Errors)` 및 **`57/57 PASS`** 확인 후 푸시합니다.
