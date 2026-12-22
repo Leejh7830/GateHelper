@@ -41,6 +41,8 @@ namespace GateHelper.LogValidator
         private string _loadedFilePath; // 현재 편집 중인 시나리오 파일 전체 경로 (중복 창 방지 및 자체 저장/이름변경 감지용)
         private DateTime _loadedFileWriteTimeUtc = DateTime.MinValue; // 외부 수정 충돌 감지용 마지막 쓰기 시각
         private string _savedSnapshot = string.Empty; // [UX-8(d)] 스냅샷 기반 미저장 변경 감지
+        private string _builderBaselineName = string.Empty; // [F2] 빌더 단순 선택과 실제 수정을 구분하기 위한 기준값
+        private string _builderBaselinePattern = string.Empty;
         private TextBox _txtRawLogFind; // [UX-8(a)] 원시 로그 최소 찾기 입력창
         private int _rawFindIndex = -1;
 
@@ -52,6 +54,48 @@ namespace GateHelper.LogValidator
             {
                 _currentScenarioDirectory = directoryPath;
             }
+        }
+
+        /// <summary>
+        /// [사용자 결정: 시나리오 편집기 전체 1개 단일 실행]
+        /// 이미 열린 편집기를 활성화하고, 다른 파일 요청 시 미저장 변경사항을 확인한 뒤 전환합니다.
+        /// </summary>
+        public void TrySwitchToFile(string filePath, string targetDirectory)
+        {
+            if (this.WindowState == FormWindowState.Minimized)
+                this.WindowState = FormWindowState.Normal;
+            this.BringToFront();
+            this.Activate();
+
+            if (string.IsNullOrEmpty(filePath))
+            {
+                if (!HasUnsavedChanges() && _scenarioLadderList.Count == 0 && string.IsNullOrEmpty(_loadedFilePath))
+                {
+                    SetTargetDirectory(targetDirectory);
+                }
+                ShowToast("이미 열린 시나리오 편집기를 활성화했습니다.");
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(_loadedFilePath))
+            {
+                try
+                {
+                    if (string.Equals(Path.GetFullPath(_loadedFilePath), Path.GetFullPath(filePath), StringComparison.OrdinalIgnoreCase))
+                        return;
+                }
+                catch { }
+            }
+
+            if (HasUnsavedChanges())
+            {
+                var confirm = MessageBox.Show(
+                    $"현재 편집 중인 시나리오에 저장되지 않은 변경사항이 있습니다.\n저장하지 않고 '{Path.GetFileName(filePath)}'(으)로 전환하시겠습니까?",
+                    "시나리오 전환 확인", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                if (confirm != DialogResult.Yes) return;
+            }
+
+            LoadScenarioFile(filePath);
         }
 
         // 💡 [성능 최적화] 마스킹 패턴을 정규식으로 변환할 때마다 새로 생성하지 않고 캐싱하여 재사용
@@ -88,6 +132,7 @@ namespace GateHelper.LogValidator
             LogValidatorFixedTheme.Apply(this);
 
             MarkScenarioClean();            // 💡 [UX-8(d)] 초기 깨끗한 스냅샷 기록
+            CaptureBuilderBaseline();
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -108,10 +153,17 @@ namespace GateHelper.LogValidator
             _savedSnapshot = BuildScenarioSnapshot();
         }
 
+        private void CaptureBuilderBaseline()
+        {
+            _builderBaselineName = txtEventName?.Text ?? string.Empty;
+            _builderBaselinePattern = rtbMaskedPreview?.Text ?? string.Empty;
+        }
+
         private bool HasUnsavedChanges()
         {
             bool ladderDirty = !string.Equals(_savedSnapshot, BuildScenarioSnapshot(), StringComparison.Ordinal);
-            bool builderDirty = !string.IsNullOrWhiteSpace(txtEventName?.Text) || !string.IsNullOrWhiteSpace(rtbMaskedPreview?.Text);
+            bool builderDirty = !string.Equals(txtEventName?.Text ?? string.Empty, _builderBaselineName, StringComparison.Ordinal)
+                || !string.Equals(rtbMaskedPreview?.Text ?? string.Empty, _builderBaselinePattern, StringComparison.Ordinal);
             return ladderDirty || builderDirty;
         }
 
@@ -452,6 +504,7 @@ namespace GateHelper.LogValidator
             _selectedLadderStepForEdit = step;
             _selectedTemplateForEdit = null;
             RenderHighlightLog(rtbMaskedPreview, step.MaskingPattern ?? "");
+            CaptureBuilderBaseline();
         }
 
         /// <summary>
@@ -535,6 +588,7 @@ namespace GateHelper.LogValidator
             _originalLogBackup = selectedRow.LogMessage;
 
             RenderHighlightLog(rtbMaskedPreview, selectedRow.LogMessage);
+            CaptureBuilderBaseline();
             // 💡 컨텍스트메뉴는 생성자에서 1회 생성 완료 - 여기서 재생성 불필요
         }
 
@@ -618,11 +672,19 @@ namespace GateHelper.LogValidator
                     _selectedTemplateForEdit = null;
                     txtEventName.Text = string.Empty;
                     rtbMaskedPreview.Clear();
+                    CaptureBuilderBaseline();
                 }
 
                 olvUnitRepository.SetObjects(_unitTemplateList);
-                UnitTemplateRepository.SaveTemplates(_unitTemplateList);
-                ShowToast($"✓ 유닛 카드가 삭제되었습니다 ({selected.EventName})");
+                if (UnitTemplateRepository.SaveTemplates(_unitTemplateList, out string saveErr))
+                {
+                    ShowToast($"✓ 유닛 카드가 삭제되었습니다 ({selected.EventName})");
+                }
+                else
+                {
+                    MessageBox.Show($"유닛 카드 목록 파일 저장에 실패했습니다:\n{saveErr}", "유닛 카드 저장 오류", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    ShowToast($"⚠ 카드 삭제 후 파일 저장 실패 ({selected.EventName})");
+                }
             });
 
             cms.Opening += (s, e) =>
@@ -677,7 +739,10 @@ namespace GateHelper.LogValidator
 
                 olvUnitRepository.RefreshObject(_selectedTemplateForEdit);
                 _selectedTemplateForEdit = null;
-                UnitTemplateRepository.SaveTemplates(_unitTemplateList);
+                if (!UnitTemplateRepository.SaveTemplates(_unitTemplateList, out string saveErr))
+                {
+                    MessageBox.Show($"유닛 카드 파일 저장에 실패했습니다:\n{saveErr}", "유닛 카드 저장 오류", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
             }
             else
             {
@@ -690,11 +755,15 @@ namespace GateHelper.LogValidator
                 var newUnit = new UnitTemplateModel { EventName = eventName, MaskingPattern = patternText };
                 _unitTemplateList.Add(newUnit);
                 olvUnitRepository.SetObjects(_unitTemplateList);
-                UnitTemplateRepository.SaveTemplates(_unitTemplateList);
+                if (!UnitTemplateRepository.SaveTemplates(_unitTemplateList, out string saveErr))
+                {
+                    MessageBox.Show($"유닛 카드 파일 저장에 실패했습니다:\n{saveErr}", "유닛 카드 저장 오류", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
             }
 
             txtEventName.Text = string.Empty;
             rtbMaskedPreview.Clear();
+            CaptureBuilderBaseline();
         }
 
         #endregion
@@ -712,6 +781,7 @@ namespace GateHelper.LogValidator
             _selectedLadderStepForEdit = null; // [P5] 유닛 템플릿 선택 전환 시 이전 사다리 수정 대상 해제
             txtEventName.Text = selectedTemplate.EventName;
             RenderHighlightLog(rtbMaskedPreview, selectedTemplate.MaskingPattern);
+            CaptureBuilderBaseline();
         }
 
         private void olvUnitRepository_MouseDown(object sender, MouseEventArgs e)
@@ -1278,6 +1348,7 @@ namespace GateHelper.LogValidator
             txtScenarioName.Text = string.Empty;
             txtEventName.Text = string.Empty;
             rtbMaskedPreview.Clear();
+            CaptureBuilderBaseline();
             MarkScenarioClean();
         }
 
@@ -1320,18 +1391,28 @@ namespace GateHelper.LogValidator
             try
             {
                 // 💡 [LV-4] 하위 폴더에서 불러온 시나리오는 원본 폴더에 그대로 저장
-                string targetDir = ScenarioLadderOps.ResolveSaveDirectory(_currentScenarioDirectory, GetScenarioDirectoryPath());
+                string scenariosRoot = GetScenarioDirectoryPath();
+                string targetDir = ScenarioLadderOps.ResolveSaveDirectory(_currentScenarioDirectory, scenariosRoot);
                 string targetFilePath = Path.Combine(targetDir, $"{scenarioName}.json");
 
                 bool isSameLoadedFile = !string.IsNullOrEmpty(_loadedFilePath) &&
                     string.Equals(Path.GetFullPath(targetFilePath), Path.GetFullPath(_loadedFilePath), StringComparison.OrdinalIgnoreCase);
+                bool isLoadedInsideScenarios = ScenarioLadderOps.IsInsideScenariosDirectory(_loadedFilePath, scenariosRoot);
                 bool deleteOldFileAfterSave = false;
                 string oldFilePathToDelete = null;
 
                 if (isSameLoadedFile)
                 {
+                    // [G2] 편집 중인 파일이 외부/검증기에서 삭제된 경우 조용히 재생성하지 않고 확인
+                    if (!File.Exists(targetFilePath))
+                    {
+                        var recreateConfirm = MessageBox.Show(
+                            $"'{scenarioName}.json' 파일이 열린 이후 외부(또는 검증기)에서 삭제되었습니다.\n현재 편집 내용으로 파일을 다시 생성하시겠습니까?",
+                            "삭제된 파일 재생성 확인", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                        if (recreateConfirm != DialogResult.Yes) return;
+                    }
                     // 본인 파일을 그대로 저장할 때는 덮어쓰기 팝업을 생략하되, 외부 수정 충돌은 감지
-                    if (File.Exists(targetFilePath) && _loadedFileWriteTimeUtc != DateTime.MinValue)
+                    else if (_loadedFileWriteTimeUtc != DateTime.MinValue)
                     {
                         DateTime diskWriteUtc = File.GetLastWriteTimeUtc(targetFilePath);
                         if (Math.Abs((diskWriteUtc - _loadedFileWriteTimeUtc).TotalSeconds) > 2.0)
@@ -1343,9 +1424,9 @@ namespace GateHelper.LogValidator
                         }
                     }
                 }
-                else if (!string.IsNullOrEmpty(_loadedFilePath) && File.Exists(_loadedFilePath))
+                else if (!string.IsNullOrEmpty(_loadedFilePath) && isLoadedInsideScenarios && File.Exists(_loadedFilePath))
                 {
-                    // 불러온 시나리오의 이름을 변경해 저장하는 경우: 이름 변경(기존 삭제) vs 복제 저장(기존 유지) 선택
+                    // [G1] 이름 변경(기존 삭제)은 Scenarios 폴더 내부 파일로 한정 — 외부 폴더 원본은 절대 삭제하지 않음
                     if (File.Exists(targetFilePath))
                     {
                         var overwriteConfirm = MessageBox.Show(
@@ -1375,25 +1456,39 @@ namespace GateHelper.LogValidator
 
                 ScenarioRepository.SaveSteps(targetFilePath, _scenarioLadderList);
 
+                bool oldFileDeleteFailed = false;
+                string oldFileDeleteError = null;
                 if (deleteOldFileAfterSave && !string.IsNullOrEmpty(oldFilePathToDelete) && File.Exists(oldFilePathToDelete))
                 {
                     try { File.Delete(oldFilePathToDelete); }
                     catch (Exception delEx)
                     {
+                        oldFileDeleteFailed = true;
+                        oldFileDeleteError = delEx.Message;
                         System.Diagnostics.Debug.WriteLine($"기존 시나리오 파일 삭제 실패: {delEx.Message}");
                     }
                 }
 
                 _loadedFilePath = targetFilePath;
                 _loadedFileWriteTimeUtc = File.GetLastWriteTimeUtc(targetFilePath);
-                _currentScenarioDirectory = ScenarioLadderOps.IsInsideScenariosDirectory(targetFilePath, GetScenarioDirectoryPath())
+                _currentScenarioDirectory = ScenarioLadderOps.IsInsideScenariosDirectory(targetFilePath, scenariosRoot)
                     ? Path.GetDirectoryName(targetFilePath)
                     : null;
                 MarkScenarioClean();
 
-                ShowToast(deleteOldFileAfterSave
-                    ? $"✓ 이름이 변경되어 저장되었습니다  ({scenarioName}.json)"
-                    : $"✓ 저장되었습니다  ({scenarioName}.json)");
+                if (oldFileDeleteFailed)
+                {
+                    MessageBox.Show(
+                        $"새 시나리오 '{scenarioName}.json'은(는) 저장되었으나 기존 파일 삭제에 실패했습니다.\n기존 파일: {Path.GetFileName(oldFilePathToDelete)}\n사유: {oldFileDeleteError}",
+                        "기존 파일 삭제 실패", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    ShowToast($"⚠ 저장 완료 (기존 파일 삭제 실패)");
+                }
+                else
+                {
+                    ShowToast(deleteOldFileAfterSave
+                        ? $"✓ 이름이 변경되어 저장되었습니다  ({scenarioName}.json)"
+                        : $"✓ 저장되었습니다  ({scenarioName}.json)");
+                }
 
                 // 💡 [실시간 크로스 폼 인터락] 저장이 완료되었음을 글로벌 브로커를 통해 검증기 창에 즉각 통지
                 Core.ScenarioEventBroker.PublishScenarioSaved();
@@ -1462,6 +1557,7 @@ namespace GateHelper.LogValidator
                     txtScenarioName.Text = Path.GetFileNameWithoutExtension(filePath);
                     txtEventName.Text = string.Empty;
                     rtbMaskedPreview.Clear();
+                    CaptureBuilderBaseline();
                     RefreshStepTooltips();
                     RefreshAndGroupVisual();
                     MarkScenarioClean();

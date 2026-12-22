@@ -8,7 +8,7 @@
 //   & bin\Release\__lv_harness.exe
 //   Remove-Item bin\Release\__lv_harness.exe, bin\Release\__lv_harness.exe.config -Force
 //
-// 기대 결과: SUMMARY: Passed=62, Failed=0 (ExitCode 0)
+// 기대 결과: SUMMARY: Passed=64, Failed=0 (ExitCode 0)
 // =============================================================================
 
 using System;
@@ -1346,6 +1346,36 @@ class LogValidatorHarness
                        string.Equals(resolvedNull, defaultDir, StringComparison.OrdinalIgnoreCase),
                     "T60_ScenarioLadderOpsResolveSaveDirectorySubfolder",
                     $"Sub={resolvedSub}, Null={resolvedNull}");
+            }
+
+            // T61 [F1: UnitTemplateRepository]: Save failure returns false and populates errorMessage
+            {
+                string dirAsFile = Path.Combine(tempDir, "cannot_write_as_file_dir");
+                Directory.CreateDirectory(dirAsFile);
+                var list = new List<UnitTemplateModel>
+                {
+                    new UnitTemplateModel { EventName = "EVT_FAIL", MaskingPattern = "EVT_FAIL=1" }
+                };
+                bool saved = UnitTemplateRepository.SaveTemplates(list, out string errMsg, dirAsFile);
+                Assert(!saved && !string.IsNullOrWhiteSpace(errMsg),
+                    "T61_UnitTemplateRepositorySaveFailureReturnsError",
+                    $"Saved={saved}, Err={errMsg}");
+            }
+
+            // T62 [G1: ScenarioLadderOps.IsInsideScenariosDirectory]: External file is excluded from rename-delete
+            {
+                string scenRoot = Path.Combine(tempDir, "Scenarios");
+                string scenSub = Path.Combine(scenRoot, "GroupA");
+                string extDir = Path.Combine(tempDir, "ExternalFolder");
+                Directory.CreateDirectory(scenSub);
+                Directory.CreateDirectory(extDir);
+
+                bool insideRoot = ScenarioLadderOps.IsInsideScenariosDirectory(Path.Combine(scenRoot, "A.json"), scenRoot);
+                bool insideSub = ScenarioLadderOps.IsInsideScenariosDirectory(Path.Combine(scenSub, "B.json"), scenRoot);
+                bool outside = ScenarioLadderOps.IsInsideScenariosDirectory(Path.Combine(extDir, "A.json"), scenRoot);
+                Assert(insideRoot && insideSub && !outside,
+                    "T62_ExternalScenarioPathNotInsideScenariosDirectory",
+                    $"Root={insideRoot}, Sub={insideSub}, Outside={outside}");
             }
         }
         finally

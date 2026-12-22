@@ -13,6 +13,44 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-22 시나리오 편집기 단일 실행 결정 + G1·G2 + F1~F3 해소 (log validator 전담)
+
+- **상태**: 사용자 결정(`b66a563`, 시나리오 편집기 전체 1개 단일 실행)과 보충 지적 `G1·G2` 및 `F1~F3`을 모두 구현·검증 완료했습니다. `MSBuild Release Rebuild (0 Warnings, 0 Errors)` 및 검증 하네스 **`64/64 PASS`**(`T61~T62` 신규 추가) 확인 후 커밋·푸시합니다.
+
+#### 1. 항목별 판정 및 구현 근거
+
+- **[사용자 결정] 시나리오 편집기 전체 1개 단일 실행 — [전면 동의 → 구현]**
+  - `LogValidator/Forms/LogValidatorForm.cs` `OpenScenarioEditor`: `Application.OpenForms.OfType<LogScenarioForm>().FirstOrDefault(f => !f.IsDisposed)`로 이미 열린 편집기가 있으면 새 창을 생성하지 않고 `existing.TrySwitchToFile(fullPath, folderPath)`를 호출합니다. 이로써 `LogValidatorMain.btnOpenEditor_Click`, 검증기 우클릭 `Edit`, 검증기 `편집기 열기` 버튼 어느 진입점에서 호출해도 편집기 창은 전체에서 1개만 유지됩니다.
+  - 다른 파일 전환 처리(`LogScenarioForm.cs` `TrySwitchToFile`): 기존 창을 복원·활성화한 뒤,
+    - **같은 파일 요청**: 현재 상태 유지 후 활성화만 수행.
+    - **빈 편집기 요청**: 현재 작업을 덮어쓰지 않고 기존 창 활성화(편집기가 비어 있고 미저장 변경이 없는 경우에만 선택 폴더 `SetTargetDirectory` 갱신).
+    - **다른 파일 요청**: `HasUnsavedChanges()`가 참이면 `"저장하지 않고 '{파일명}'(으)로 전환하시겠습니까?"`(기본 `No`) 확인 후 `Yes`일 때만 `LoadScenarioFile`로 전환해 미저장 변경이 조용히 사라지는 경로를 원천 차단했습니다.
+
+- **G1 [중간] 외부 폴더 시나리오 저장 시 외부 원본 삭제 위험 — [전면 동의 → 수정]**
+  - `LogScenarioForm.cs` `btnSave_Click`: `isLoadedInsideScenarios = ScenarioLadderOps.IsInsideScenariosDirectory(_loadedFilePath, scenariosRoot)`를 검사해, 이름변경(기존 파일 삭제 선택지) 분기는 **`Scenarios` 폴더 내부 파일로 한정**했습니다.
+  - `Scenarios` 밖 외부 폴더에서 불러온 시나리오는 저장 시 기본 `Scenarios` 폴더로 안전하게 가져오기(복제 저장)되며, 외부 원본 파일은 절대 삭제 대상이 되지 않습니다(`T62_ExternalScenarioPathNotInsideScenariosDirectory` 추가).
+
+- **G2 [낮음] 검증기에서 삭제한 시나리오가 편집기 저장 시 조용히 부활 — [전면 동의 → 수정]**
+  - `LogScenarioForm.cs` `btnSave_Click`의 `isSameLoadedFile` 분기에서 `!File.Exists(targetFilePath)`이면 `"파일이 열린 이후 외부(또는 검증기)에서 삭제되었습니다. 현재 편집 내용으로 파일을 다시 생성하시겠습니까?"`(기본 `No`) 확인창을 띄우도록 추가했습니다. 삭제 의도가 유지되도록 `No` 시 재생성을 중단합니다.
+
+- **F1 [낮음] 카드 목록 동시 덮어씀 + 저장 실패 삼킴 — [전면 동의 → 단일 실행으로 동시 덮어씀 해소 + 실패 알림 추가]**
+  - 두 창 동시 덮어씀은 위 단일 실행 결정으로 구조적으로 해소되었습니다.
+  - `LogValidator/Services/ScenarioRepository.cs` `UnitTemplateRepository.SaveTemplates(templates, out string errorMessage, customPath)`가 성공 여부(`bool`)와 예외 메시지를 반환하도록 변경하고, `LogScenarioForm.cs`의 카드 등록·수정·삭제 호출부에서 실패 시 `MessageBox` 경고와 실패 토스트를 표시하도록 수정했습니다(`T61_UnitTemplateRepositorySaveFailureReturnsError` 추가).
+
+- **F2 [낮음] 카드·스텝·원시 로그 단순 선택 시 미저장 경고 오탐 — [전면 동의 → 기준값 비교 도입]**
+  - `LogScenarioForm.cs`에 `_builderBaselineName` / `_builderBaselinePattern`과 `CaptureBuilderBaseline()`을 추가하고, 원시 로그 선택(`olvRawLog_SelectedIndexChanged`), 카드 선택(`olvUnitRepository_SelectedIndexChanged`), 사다리 스텝 로드(`LoadStepIntoBuilder`), 초기화/등록/로드 직후 기준값을 기록합니다.
+  - `HasUnsavedChanges()`가 단순 비어있음 여부가 아니라 `현재 입력값 != 선택 시점 기준값`을 비교하므로, 단순 클릭·선택만으로는 경고가 뜨지 않고 사용자가 실제로 타이핑하거나 마스킹을 수정한 경우에만 닫기·New·Load·파일 전환 경고가 동작합니다.
+
+- **F3 [낮음] 이름변경 시 기존 파일 삭제 실패가 조용히 묻힘 — [전면 동의 → 경고 안내 추가]**
+  - `LogScenarioForm.cs` `btnSave_Click`에서 `File.Delete(oldFilePathToDelete)`가 실패하면 `oldFileDeleteFailed`를 기록해 `"새 시나리오는 저장되었으나 기존 파일 삭제에 실패했습니다"` 경고 다이얼로그 및 실패 토스트를 표시하도록 수정했습니다.
+
+#### 2. 빌드 및 테스트 검증 결과
+- **MSBuild Release Rebuild**: `0 Warnings, 0 Errors`
+- **LogValidatorHarness.cs (x86, Release 어셈블리 링크)**: **`SUMMARY: Passed=64, Failed=0`**
+  - 신규 추가: `T61_UnitTemplateRepositorySaveFailureReturnsError`, `T62_ExternalScenarioPathNotInsideScenariosDirectory`.
+
+---
+
 ### Muse 보충 기록 — 2026-12-22 시나리오 편집기 단일 실행 결정 + 보충 지적 2건 (log validator 전담)
 
 - 마지막 커밋 `fdcf113`까지 확인했습니다. 아래는 직전 검토(`d07ebf0` 구현 확인)에 대한 사용자 결정과 보충 지적이며, 이미 기록된 F1~F3와 중복되지 않습니다. Windows GUI 실행 검증은 못 했고 코드 대조만 했습니다.

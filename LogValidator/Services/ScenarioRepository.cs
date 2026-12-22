@@ -117,8 +117,14 @@ namespace GateHelper.LogValidator.Services
             return result;
         }
 
-        public static void SaveTemplates(List<UnitTemplateModel> templates, string customPath = null)
+        public static bool SaveTemplates(List<UnitTemplateModel> templates, string customPath = null)
         {
+            return SaveTemplates(templates, out _, customPath);
+        }
+
+        public static bool SaveTemplates(List<UnitTemplateModel> templates, out string errorMessage, string customPath = null)
+        {
+            errorMessage = null;
             string path = string.IsNullOrWhiteSpace(customPath) ? DefaultFilePath : customPath;
             try
             {
@@ -128,10 +134,12 @@ namespace GateHelper.LogValidator.Services
 
                 string json = JsonSerializer.Serialize(templates ?? new List<UnitTemplateModel>(), _writeOptions);
                 File.WriteAllText(path, json);
+                return true;
             }
-            catch
+            catch (System.Exception ex)
             {
-                // 저장 실패 시 UI 크래시 방지
+                errorMessage = ex.Message;
+                return false;
             }
         }
     }

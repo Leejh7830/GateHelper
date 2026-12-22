@@ -2502,28 +2502,16 @@ namespace GateHelper.LogValidator
 
         private void OpenScenarioEditor(string fullPath, string folderPath)
         {
+            // [사용자 결정: 시나리오 편집기 전체 1개 단일 실행]
+            var existing = Application.OpenForms.OfType<LogScenarioForm>().FirstOrDefault(f => !f.IsDisposed);
+            if (existing != null)
+            {
+                existing.TrySwitchToFile(fullPath, folderPath);
+                return;
+            }
+
             if (!string.IsNullOrEmpty(fullPath))
             {
-                string normalizedTarget = Path.GetFullPath(fullPath);
-                foreach (Form openForm in Application.OpenForms)
-                {
-                    if (openForm is LogScenarioForm existing && !existing.IsDisposed && !string.IsNullOrEmpty(existing.LoadedFilePath))
-                    {
-                        try
-                        {
-                            if (string.Equals(Path.GetFullPath(existing.LoadedFilePath), normalizedTarget, StringComparison.OrdinalIgnoreCase))
-                            {
-                                if (existing.WindowState == FormWindowState.Minimized)
-                                    existing.WindowState = FormWindowState.Normal;
-                                existing.BringToFront();
-                                existing.Activate();
-                                return;
-                            }
-                        }
-                        catch { }
-                    }
-                }
-
                 new LogScenarioForm(fullPath).Show();
                 return;
             }
