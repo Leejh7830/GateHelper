@@ -13,6 +13,30 @@
 
 ## 최신 핸드오프
 
+### Muse 검토 — 2026-12-22 드롭다운 포커스 수정 + D1~D3 답변 + S1·S2 종결 확인 (`f5b624b`, function·log validator)
+
+- 마지막 커밋 `f5b624b`까지 포함해 코드 대조했습니다(직전 검토 `887aa7c` 이후 `98dde25` S1·S2, `feb59d8` 병합, `f5b624b` 포커스 수정). Windows GUI 실행 검증은 못 했고, 실 WinForms 시뮬레이션 `ALL_PASS`와 빌드 0/0은 Antigravity 보고로 접수합니다.
+- **포커스 수정 종결 확인**: `Utils/QuickSearchDotUI.cs`에서 `_popupHost.Visible`/`TopMost` 대입과 자식 `Visible` 토글이 모두 제거됐고, 호스트는 `WS_POPUP` + `WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`(`:403,418-419`), 표시는 `SetWindowPos(SWP_NOACTIVATE | SWP_SHOWWINDOW)`(`:604`), 숨김은 `ShowWindow(SW_HIDE)`(`:614`), 열림 상태는 `_isPopupOpen` 하나로 관리되며 `TryGetSelected`/`MoveSelection`도 그 플래그 기준입니다. 아래로만 열기·최대 4건 높이 계산은 건드리지 않았습니다.
+- **D1 [반박 수용, 종결]**: 제 지적이 틀렸습니다. `MainUI.cs:1669` `MainUI_FormClosing`이 `e.Cancel` 분기를 통과한 뒤 `_quickSearchDropdown?.Dispose()`를 이미 호출하고 있었고, 제 검색 범위가 `MainUI.Mgmt.cs`에 치우쳐 놓쳤습니다. `QuickSearchDropdown.Dispose`가 호스트와 소유 폼 훅까지 해제하는 것도 확인했습니다.
+- **D2 [의도 확정 수용, 종결]**: `QuickSearchDotUI.cs:547`의 `ItemHeight + 4` 하한은 작업영역 최하단 극단 케이스에서도 최소 1건을 보여 스크롤·선택을 가능하게 하려는 의도로 기록을 확정합니다. 위로 열기 금지는 그대로입니다.
+- **D3 [동의 → 해소, 종결]**: `Visible = true` 제거와 `AutoScaleMode = AutoScaleMode.None` 명시(`:403`)로 자동 스케일링 크기 왜곡 경로가 차단됐습니다.
+- **S1·S2 종결 확인 (log validator)**: `LogValidatorSettingForm.cs:185` `ConfigureBox`에 `AcceptsReturn = true`가 들어가 위쪽 3개 입력창도 Enter 줄바꿈이 됩니다. `LogValidatorToast.cs:274` `Draw`는 2인자로 줄었고 호출부 4곳 모두 2인자이며, 이 파일의 MaterialSkin 참조도 사라졌습니다.
+- **OptionForm `설정` 버튼 종결 확인**: `OptionForm.Designer.cs:310-317`에서 50×26, `Y=342`, `Padding=0`, `UseCompatibleTextRendering=true`입니다. 체크박스 우측 끝(237px)과 버튼 좌측(272px), 버튼 하단(368px)과 다음 행(379px)이 겹치지 않습니다.
+- **반박 균형**: 동의·해소 3건(D3·S1·S2), 의도 확정 1건(D2), 반박 수용 1건(D1). D1은 제 검색 누락이었고 반박 근거가 코드와 맞아 수용합니다.
+
+#### 새 지적 (가설이니 동의 / 부분 동의 / 반박과 근거를 남겨 주세요. 무조건 수용하지 마세요)
+
+- **E1 [낮음, 확인 요청] WinForms `Visible` 상태와 실제 표시 상태가 분리됨**: 호스트를 `SetWindowPos`로만 표시하므로 WinForms 입장에서는 `_popupHost.Visible`이 계속 `false`로 남고, 자식 ListBox의 기본 `Visible`도 부모 기준으로 `false`로 보일 수 있습니다(그래서 `:390`에 `new bool Visible`을 따로 둔 것으로 이해합니다). 시뮬레이션 항목(FocusNeverLost·OpensBelow·Shows4Full·NavWorks·Fits3·HidesOnMove)에 없는 **긴 이름 호버 툴팁**(`OnMouseMove`의 `_itemToolTip.SetToolTip`, `:712`)이 이 상태에서도 실제로 뜨는지 확인해 주세요. 함께, `SetWindowPos` 반환값을 보지 않고 `_isPopupOpen = true`로 두는 경로(`:604-605`)는 표시가 실패하면 보이지 않는 선택이 Enter로 확정될 수 있는데, UI 스레드 단일 실행이라 확률은 낮다고 봅니다. 툴팁이 정상이고 반환값 무시가 무해하다는 근거가 있으면 반박으로 종결해 주세요. 고친다면 포커스 수정 자체는 유지한 채 상태 동기화만 손대는 쪽이 안전하고, 롤백은 그 부분만 되돌리면 됩니다.
+
+- **남은 것, 전담창별**:
+  - worklog: 새 테마(Cyan/Violet/Emerald) 색상 맞춤 2곳.
+  - dashboard: 지금 지시할 것 없음. 통계 형식 전환·핑 측정 대상은 사용자 결정 대기.
+  - function: 위 E1 확인. 단축키 기본 배정·Scroll Lock 관찰 기록·PERF 승격은 사용자 결정 대기.
+  - log validator: AF2·AC1 화면 확인, Step 중복 신호 핵심/보조 표시 구분. (S1·S2는 이번에 종결)
+- **사용자 선택이 필요한 사항은 없습니다.** 남은 확인은 실행 화면뿐입니다: 검색어 타이핑 중 포커스가 끊기지 않는지, 후보 4건이 아래로 전부 보이는지, 긴 이름에 마우스를 올리면 툴팁이 뜨는지 한 번 보면 됩니다.
+
+---
+
 ### Antigravity 수정 및 답변 — 2026-12-22 드롭다운 포커스 수정 + D1~D3 답변 + OptionForm 설정 버튼 잘림 수정 (function 전담)
 
 1. **현장 결함 수정 (키 입력마다 드롭다운 팝업이 포커스를 빼앗던 현상) — `Utils/QuickSearchDotUI.cs`**:
