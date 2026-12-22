@@ -277,6 +277,21 @@ namespace GateHelper
             Color.FromArgb(62, 50, 41), Color.FromArgb(87, 69, 55), Color.FromArgb(251, 191, 36),
             Color.FromArgb(78, 62, 48), Color.FromArgb(46, 37, 31), Color.FromArgb(66, 53, 43));
 
+        private static readonly WorkLogPalette PaletteCyan = CreateDarkWorkLogPalette(
+            Color.FromArgb(14, 22, 36), Color.FromArgb(18, 36, 56), Color.FromArgb(16, 28, 46),
+            Color.FromArgb(24, 46, 70), Color.FromArgb(38, 72, 104), Color.FromArgb(56, 189, 248),
+            Color.FromArgb(24, 52, 78), Color.FromArgb(18, 30, 46), Color.FromArgb(28, 48, 72));
+
+        private static readonly WorkLogPalette PaletteViolet = CreateDarkWorkLogPalette(
+            Color.FromArgb(20, 17, 38), Color.FromArgb(30, 24, 56), Color.FromArgb(25, 21, 46),
+            Color.FromArgb(38, 30, 70), Color.FromArgb(62, 50, 108), Color.FromArgb(167, 139, 250),
+            Color.FromArgb(44, 34, 82), Color.FromArgb(28, 24, 48), Color.FromArgb(42, 36, 72));
+
+        private static readonly WorkLogPalette PaletteEmerald = CreateDarkWorkLogPalette(
+            Color.FromArgb(12, 28, 25), Color.FromArgb(14, 42, 38), Color.FromArgb(13, 34, 30),
+            Color.FromArgb(20, 54, 48), Color.FromArgb(34, 82, 72), Color.FromArgb(52, 211, 153),
+            Color.FromArgb(20, 62, 54), Color.FromArgb(18, 36, 32), Color.FromArgb(28, 56, 50));
+
         private static readonly WorkLogPalette PaletteSage = new WorkLogPalette
         {
             CanvasBg = Color.FromArgb(248, 252, 250),
@@ -332,6 +347,9 @@ namespace GateHelper
                     case AppThemeMode.Forest: return PaletteForest;
                     case AppThemeMode.Amber: return PaletteAmber;
                     case AppThemeMode.Sage: return PaletteSage;
+                    case AppThemeMode.Cyan: return PaletteCyan;
+                    case AppThemeMode.Violet: return PaletteViolet;
+                    case AppThemeMode.Emerald: return PaletteEmerald;
                     default: return PaletteDark;
                 }
             }
@@ -383,46 +401,80 @@ namespace GateHelper
             OlvWorkLog.BackColor = p.CanvasBg;
             OlvWorkLog.ForeColor = p.TextPrimary;
 
-            pnlDetailHeader.BackColor = p.HeaderBg;
-            pnlDetailActions.BackColor = p.HeaderBg;
-            pnlTitleTag.BackColor = p.HeaderBg;
-            pnlTitleWrapper.BackColor = p.HeaderBg;
-            lblDetailNo.BackColor = p.HeaderBg;
-            lblTitleBadge.BackColor = p.HeaderBg;
-            lblLastUpdated.ForeColor = p.TextSecondary;
+            pnlDetailHeader.BackColor = p.CanvasBg;
+            pnlDetailActions.BackColor = p.CanvasBg;
+            pnlTitleTag.BackColor = p.CanvasBg;
+            pnlTitleWrapper.BackColor = p.CanvasBg;
+            lblDetailNo.BackColor = p.CanvasBg;
+            lblTitleBadge.BackColor = p.CanvasBg;
+            lblLastUpdated.ForeColor = p.TextMuted;
 
-            txtTitle.BackColor = p.InputBg;
+            if (_pnlPropertyBar != null) _pnlPropertyBar.BackColor = p.CanvasBg;
+            if (_pnlModernTabs != null)
+            {
+                _pnlModernTabs.BackColor = p.CanvasBg;
+                _pnlModernTabs.Invalidate();
+            }
+            if (_pnlEditorHost != null) _pnlEditorHost.BackColor = p.CanvasBg;
+            if (_txtEditNo != null)
+            {
+                _txtEditNo.BackColor = p.InputBg;
+                _txtEditNo.ForeColor = p.Accent;
+            }
+            UpdateModernTabStyles();
+
+            txtTitle.BackColor = p.CanvasBg;
             txtTitle.ForeColor = p.TextPrimary;
             txtTags.BackColor = p.InputBg;
             txtTags.ForeColor = p.TextSecondary;
 
             tabContent.BackColor = p.CanvasBg;
             tabMemo.BackColor = p.CanvasBg;
-            txtContent.BackColor = p.InputBg;
+            txtContent.BackColor = p.CanvasBg;
             txtContent.ForeColor = p.TextPrimary;
-            txtMemo.BackColor = p.InputBg;
+            txtMemo.BackColor = p.CanvasBg;
             txtMemo.ForeColor = p.TextPrimary;
 
-            pnlImageBar.BackColor = p.ToolbarBg;
-            lblImageTitle.ForeColor = p.TextPrimary;
+            pnlImageBar.BackColor = p.CanvasBg;
+            if (_flowImageActions != null) _flowImageActions.BackColor = p.CanvasBg;
+            lblImageTitle.ForeColor = p.TextSecondary;
             flowThumbnails.BackColor = p.ToolbarBg;
 
-            Button[] subtleBtns = { btnZoomIn, btnZoomOut, btnDetailZoomIn, btnDetailZoomOut, btnPasteImage, btnCopyImage, btnActualSize, btnFitScreen, btnPopout, btnOpenExternal, btnToggleText };
+            Button[] subtleBtns = { btnZoomIn, btnZoomOut, btnDetailZoomIn, btnDetailZoomOut };
             foreach (var b in subtleBtns)
             {
                 b.BackColor = p.ButtonBg;
                 b.ForeColor = p.TextPrimary;
                 b.FlatAppearance.BorderColor = p.ButtonBorder;
             }
+
+            // 시안 A 고스트 이미지 툴바 버튼 (배경 투명/캔버스 일체화 + 호버 시 은은한 하이라이트)
+            Button[] ghostImgBtns = { btnToggleText, btnActualSize, btnFitScreen, btnPopout, btnCopyImage, btnOpenExternal };
+            foreach (var b in ghostImgBtns)
+            {
+                b.BackColor = p.CanvasBg;
+                b.ForeColor = p.TextSecondary;
+                b.FlatAppearance.MouseOverBackColor = p.ToolbarBg;
+            }
             btnToggleText.ForeColor = splitDetail.Panel1Collapsed ? p.StatusIngText : p.Accent;
 
-            btnSaveEntry.BackColor = isDark ? Color.FromArgb(20, 95, 60) : Color.FromArgb(22, 145, 72);
+            btnPasteImage.BackColor = p.ButtonBg;
+            btnPasteImage.ForeColor = p.Accent;
+            btnPasteImage.FlatAppearance.BorderColor = p.Accent;
+
+            btnSaveEntry.BackColor = isDark ? Color.FromArgb(24, 118, 72) : Color.FromArgb(26, 148, 78);
             btnSaveEntry.ForeColor = Color.White;
-            btnDeleteEntry.BackColor = isDark ? Color.FromArgb(95, 28, 36) : Color.FromArgb(215, 50, 65);
-            btnDeleteEntry.ForeColor = Color.White;
-            btnDeleteImage.BackColor = isDark ? Color.FromArgb(75, 26, 32) : Color.FromArgb(245, 224, 226);
-            btnDeleteImage.ForeColor = isDark ? Color.FromArgb(255, 130, 130) : p.HighText;
-            btnDeleteImage.FlatAppearance.BorderColor = p.HighText;
+            btnSaveEntry.FlatAppearance.BorderSize = 0;
+
+            // 시안 A 고스트 아웃라인 삭제 버튼 (시각적 피로도 최소화)
+            btnDeleteEntry.BackColor = p.CanvasBg;
+            btnDeleteEntry.ForeColor = isDark ? Color.FromArgb(255, 118, 118) : p.HighText;
+            btnDeleteEntry.FlatAppearance.BorderColor = isDark ? Color.FromArgb(255, 118, 118) : p.HighText;
+            btnDeleteEntry.FlatAppearance.BorderSize = 1;
+
+            btnDeleteImage.BackColor = p.CanvasBg;
+            btnDeleteImage.ForeColor = isDark ? Color.FromArgb(255, 118, 118) : p.HighText;
+            btnDeleteImage.FlatAppearance.MouseOverBackColor = isDark ? Color.FromArgb(65, 25, 30) : Color.FromArgb(248, 226, 228);
 
             if (_menuStatus != null)
             {

@@ -160,15 +160,39 @@ namespace GateHelper
 
         /// <summary>
         /// 항목에 연결된 이미지 파일을 물리적으로 삭제합니다.
+        /// (SEC8 경로 이탈 차단: 순수 파일명만 허용하고 ImageDir 내부 경로인지 2중 검증)
         /// </summary>
         public List<string> DeleteImages(List<string> fileNames)
         {
             var failedFiles = new List<string>();
+            if (fileNames == null || fileNames.Count == 0) return failedFiles;
+
+            string baseDirFull = Path.GetFullPath(ImageDir);
+            if (!baseDirFull.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal))
+                baseDirFull += Path.DirectorySeparatorChar;
+
             foreach (var fileName in fileNames)
             {
+                if (string.IsNullOrWhiteSpace(fileName)) continue;
+
                 try
                 {
-                    string fullPath = Path.Combine(ImageDir, fileName);
+                    string safeName = Path.GetFileName(fileName);
+                    if (string.IsNullOrEmpty(safeName) || !string.Equals(safeName, fileName, StringComparison.Ordinal))
+                    {
+                        LogManager.LogMessage($"[WorkLog] 경로 이탈 의심 이미지 삭제 차단: {fileName}", LogManager.Level.Warning);
+                        failedFiles.Add(fileName);
+                        continue;
+                    }
+
+                    string fullPath = Path.GetFullPath(Path.Combine(baseDirFull, safeName));
+                    if (!fullPath.StartsWith(baseDirFull, StringComparison.OrdinalIgnoreCase))
+                    {
+                        LogManager.LogMessage($"[WorkLog] ImageDir 외부 경로 삭제 차단: {fileName}", LogManager.Level.Warning);
+                        failedFiles.Add(fileName);
+                        continue;
+                    }
+
                     if (File.Exists(fullPath)) File.Delete(fullPath);
                 }
                 catch

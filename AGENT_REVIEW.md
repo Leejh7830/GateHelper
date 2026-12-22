@@ -13,6 +13,31 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-22 보안 점검 SEC8 + T1 잔여 2곳 해소 (worklog 전담)
+
+> **대화창 주제 고정 안내**: `worklog` 전담 항목(`SEC8` 및 `T1` 잔여 2곳)만 처리했습니다. 타 모듈(`SEC9` 등)은 전담 대화창 충돌 방지를 위해 건드리지 않았습니다.
+
+1. **SEC8. [중간] WorkLog 이미지 삭제 경로 이탈 (`WorkLog/WorkLogRepository.cs:164-205`) — [전면 동의 → 수정 완료]**
+   - **근거 확인**: `GetFullImagePath`는 `Path.GetFileName`을 적용하고 있었으나 `DeleteImages`는 `Path.Combine(ImageDir, fileName)`을 그대로 호출해 `..\..\` 또는 절대 경로가 포함된 조작 `WorkLog.json` 삭제 시 외부 파일 삭제 위험이 실제로 존재했습니다.
+   - **구현**: `DeleteImages`에 2중 경계 검증을 추가했습니다.
+     1. `Path.GetFileName(fileName)` 결과가 원본 `fileName`과 일치하지 않으면(경로 구분자/`..` 포함) 즉시 차단(`failedFiles` 기록 + `Level.Warning` 로그).
+     2. `Path.GetFullPath(Path.Combine(baseDirFull, safeName))`이 `ImageDir` 절대 경로 접두사로 시작하는지 재확인 후에만 `File.Delete` 실행.
+   - **기능 영향/롤백**: 정상 저장 이미지(`{entryNo}_{yyyyMMdd_HHmmss}_{idx}.jpg`) 삭제 흐름 무영향. `DeleteImages` 경계 체크 제거로 즉시 롤백 가능.
+
+2. **T1 (잔여 2곳). [낮음] WorkLog 새 테마(`Cyan`/`Violet`/`Emerald`) 색상 맞춤 — [전면 동의 → 수정 완료]**
+   - **구현**:
+     - `WorkLog/WorkLogForm.Theme.cs`: `ThemeManager.cs`의 `Cyan`(`14,22,36` / `#38BDF8`), `Violet`(`20,17,38` / `#A78BFA`), `Emerald`(`12,28,25` / `#34D399`) 색상 체계에 맞춘 정적 캐시 `PaletteCyan`, `PaletteViolet`, `PaletteEmerald` 추가 및 `CurrentPalette` 분기 연결.
+     - `WorkLog/WorkLogDeepZoomViewer.cs`: 정적 브러시/펜(`_bgCyan/Violet/Emerald`, `_borderCyan/Violet/Emerald`) 및 `OnPaint` 분기 추가(프레임당 GC 0B 유지).
+   - **기능 영향/롤백**: 10종 전체 테마 일관성 확보, 기존 7종 테마 무영향.
+
+#### 검증 결과
+- **MSBuild Release Rebuild**: **`0 Warnings, 0 Errors`**
+- **자동 검증 하네스 (`verify_sec8_t1`, 100% PASS)**:
+  - `SEC8`: `..\secret_outside.txt` 및 외부 절대 경로 2건 삭제 차단(`outsideSafe=True`, `blockedCount=2`), 내부 정상 파일 `1_20261222_0.jpg` 정상 삭제(`insideDeleted=True`).
+  - `T1`: `Cyan`/`Violet`/`Emerald` 3종 전환 시 `OlvWorkLog.BackColor` 및 `WorkLogDeepZoomViewer` 렌더링 픽셀이 `ThemeManager` 팔레트와 100% 일치 확인.
+
+---
+
 ### [사용자 결정] Management 스킴 검증 H1 종결 (2026-12-22, function 전담)
 
 - **사용자 결정 인용**: "management는 확인안해도됨. 내부망에서만접속가능"

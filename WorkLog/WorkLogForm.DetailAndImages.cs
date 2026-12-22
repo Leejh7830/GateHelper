@@ -55,8 +55,8 @@ namespace GateHelper
             _selectedEntry = null;
 
             lblDetailNo.Text = "#--";
-            lblLastUpdated.Text = "수정: -";
-            _toolTip.SetToolTip(lblLastUpdated, "마지막 수정 일시: 없음");
+            lblLastUpdated.Text = "";
+            _toolTip.SetToolTip(lblLastUpdated, "마지막 자동 저장 일시: 없음");
             txtTitle.Text = "";
             txtTags.Text = "";
             txtContent.Text = "";
@@ -100,7 +100,7 @@ namespace GateHelper
         {
             var p = CurrentPalette;
             bool isDark = ThemeManager.IsDarkBased(ThemeManager.ActiveMode);
-            btnStatusToggle.Text = $"[ {status} ▼ ]";
+            btnStatusToggle.Text = $"● {status} ▼";
             btnStatusToggle.FlatStyle = FlatStyle.Flat;
             btnStatusToggle.FlatAppearance.BorderSize = 1;
 
@@ -172,7 +172,7 @@ namespace GateHelper
             _selectedEntry.Content = txtContent.Text;
             _selectedEntry.Memo = txtMemo.Text;
             _selectedEntry.Touch();
-            UpdateLastUpdatedText(_selectedEntry.LastUpdated);
+            ShowAutoSavingStatus();
 
             OlvWorkLog.RefreshObject(_selectedEntry);
             _saveDebounceTimer.Stop();
@@ -184,7 +184,7 @@ namespace GateHelper
             if (_isBinding || _selectedEntry == null) return;
             _selectedEntry.Date = dtpDate.Value;
             _selectedEntry.Touch();
-            UpdateLastUpdatedText(_selectedEntry.LastUpdated);
+            ShowAutoSavingStatus();
             OlvWorkLog.RefreshObject(_selectedEntry);
             _saveDebounceTimer.Stop();
             _saveDebounceTimer.Start();
@@ -202,7 +202,7 @@ namespace GateHelper
 
             _selectedEntry.Status = newStatus;
             _selectedEntry.Touch();
-            UpdateLastUpdatedText(_selectedEntry.LastUpdated);
+            ShowAutoSavingStatus();
             UpdateStatusButtonUI(newStatus);
 
             OlvWorkLog.RefreshObject(_selectedEntry);
@@ -223,7 +223,7 @@ namespace GateHelper
 
             _selectedEntry.Priority = newPriority;
             _selectedEntry.Touch();
-            UpdateLastUpdatedText(_selectedEntry.LastUpdated);
+            ShowAutoSavingStatus();
             UpdatePriorityButtonUI(newPriority);
 
             OlvWorkLog.RefreshObject(_selectedEntry);
@@ -231,10 +231,77 @@ namespace GateHelper
             _saveDebounceTimer.Start();
         }
 
+        private void lblDetailNo_Click(object sender, EventArgs e)
+        {
+            if (_selectedEntry == null || _txtEditNo == null) return;
+            _txtEditNo.Text = _selectedEntry.No.ToString();
+            _txtEditNo.Visible = true;
+            _txtEditNo.BringToFront();
+            _txtEditNo.Focus();
+            _txtEditNo.SelectAll();
+        }
+
+        private void CancelEditEntryNo()
+        {
+            if (_txtEditNo == null || !_txtEditNo.Visible) return;
+            _cancelingEditNo = true;
+            try
+            {
+                _txtEditNo.Visible = false;
+                lblDetailNo.Invalidate();
+            }
+            finally
+            {
+                _cancelingEditNo = false;
+            }
+        }
+
+        private void CommitEditEntryNo()
+        {
+            if (_cancelingEditNo || _txtEditNo == null || !_txtEditNo.Visible) return;
+            string raw = _txtEditNo.Text.Trim();
+            _txtEditNo.Visible = false;
+
+            if (_selectedEntry == null) return;
+            if (!int.TryParse(raw, out int newNo) || newNo <= 0)
+            {
+                lblDetailNo.Invalidate();
+                return;
+            }
+            if (newNo == _selectedEntry.No)
+            {
+                lblDetailNo.Invalidate();
+                return;
+            }
+
+            // 중복 번호 방지 (선택 유지 및 검색 정합성 보호)
+            if (_items.Any(x => x != _selectedEntry && x.No == newNo))
+            {
+                MessageBox.Show($"이미 #{newNo} 번호를 사용 중인 업무가 있습니다.\r\n다른 번호를 입력해주세요.",
+                    "번호 중복", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                lblDetailNo.Invalidate();
+                return;
+            }
+
+            _selectedEntry.No = newNo;
+            _selectedEntry.Touch();
+            lblDetailNo.Text = $"#{newNo}";
+            lblDetailNo.Invalidate();
+            OlvWorkLog.RefreshObject(_selectedEntry);
+            SaveData();
+        }
+
+        private void ShowAutoSavingStatus()
+        {
+            lblLastUpdated.Text = "● 저장 중...";
+            lblLastUpdated.ForeColor = CurrentPalette.StatusIngText;
+        }
+
         private void UpdateLastUpdatedText(DateTime dt)
         {
-            lblLastUpdated.Text = $"수정: {dt:MM-dd HH:mm}";
-            _toolTip.SetToolTip(lblLastUpdated, $"업무 마지막 수정 일시: {dt:yyyy-MM-dd HH:mm:ss}");
+            lblLastUpdated.Text = $"✓ 자동 저장됨 ({dt:MM-dd HH:mm})";
+            lblLastUpdated.ForeColor = CurrentPalette.TextMuted;
+            _toolTip.SetToolTip(lblLastUpdated, $"마지막 자동 저장: {dt:yyyy-MM-dd HH:mm:ss} (Ctrl+S 즉시 저장)");
         }
 
         private void btnSaveEntry_Click(object sender, EventArgs e)
@@ -347,21 +414,19 @@ namespace GateHelper
                 string fileName = _selectedEntry.ImagePaths[i];
                 string fullPath = _repo.GetFullImagePath(fileName);
 
+                var p = CurrentPalette;
                 var btnThumb = new Button
                 {
-                    Size = new Size(54, 42),
-                    Margin = new Padding(2, 2, 4, 2),
+                    Size = new Size(56, 40),
+                    Margin = new Padding(2, 3, 5, 3),
                     FlatStyle = FlatStyle.Flat,
-                    BackColor = (i == 0) ? Color.FromArgb(0, 120, 215) : Color.FromArgb(30, 36, 44),
+                    BackColor = p.ButtonBg,
                     Cursor = Cursors.Hand,
-                    Text = $"#{i + 1}",
-                    ForeColor = Color.White,
-                    Font = new Font("맑은 고딕", 7.5F, FontStyle.Bold),
-                    ImageAlign = ContentAlignment.MiddleCenter,
-                    TextImageRelation = TextImageRelation.Overlay
+                    Text = "",
+                    ImageAlign = ContentAlignment.MiddleCenter
                 };
-                btnThumb.FlatAppearance.BorderSize = 1;
-                btnThumb.FlatAppearance.BorderColor = Color.FromArgb(50, 60, 75);
+                btnThumb.FlatAppearance.BorderSize = (i == 0) ? 2 : 1;
+                btnThumb.FlatAppearance.BorderColor = (i == 0) ? p.Accent : p.ButtonBorder;
 
                 if (File.Exists(fullPath))
                 {
@@ -370,10 +435,19 @@ namespace GateHelper
                         using (var stream = new MemoryStream(File.ReadAllBytes(fullPath)))
                         using (var orig = Image.FromStream(stream))
                         {
-                            btnThumb.Image = orig.GetThumbnailImage(50, 38, null, IntPtr.Zero);
+                            btnThumb.Image = orig.GetThumbnailImage(52, 36, null, IntPtr.Zero);
                         }
                     }
-                    catch { }
+                    catch
+                    {
+                        btnThumb.Text = $"#{i + 1}";
+                        btnThumb.ForeColor = p.TextSecondary;
+                    }
+                }
+                else
+                {
+                    btnThumb.Text = $"#{i + 1}";
+                    btnThumb.ForeColor = p.TextMuted;
                 }
 
                 btnThumb.Click += (s, e) => LoadImageToViewer(idx);
@@ -421,12 +495,15 @@ namespace GateHelper
                 zoomViewer.ClearImage();
             }
 
-            // 썸네일 버튼 하이라이트 갱신
+            // 썸네일 버튼 하이라이트 갱신 (테마 연동 2px Accent 테두리)
+            var p = CurrentPalette;
             for (int i = 0; i < flowThumbnails.Controls.Count; i++)
             {
                 if (flowThumbnails.Controls[i] is Button btn)
                 {
-                    btn.BackColor = (i == index) ? Color.FromArgb(0, 150, 255) : Color.FromArgb(30, 36, 44);
+                    btn.BackColor = p.ButtonBg;
+                    btn.FlatAppearance.BorderSize = (i == index) ? 2 : 1;
+                    btn.FlatAppearance.BorderColor = (i == index) ? p.Accent : p.ButtonBorder;
                 }
             }
         }

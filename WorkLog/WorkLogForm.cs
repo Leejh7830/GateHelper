@@ -45,6 +45,19 @@ namespace GateHelper
         private float _detailFontSize = 14f;
         private Font _detailFont;
         private Font _titleFont;
+        private Font _tabFontActive;
+        private Font _tabFontNormal;
+
+        // 시안 A (노션/리니어 스타일) 우측 워크스페이스 동적 컨테이너
+        private Panel _pnlPropertyBar;
+        private Panel _pnlModernTabs;
+        private Panel _pnlEditorHost;
+        private Button _btnTabContent;
+        private Button _btnTabMemo;
+        private FlowLayoutPanel _flowImageActions;
+        private TextBox _txtEditNo;
+        private bool _cancelingEditNo = false;
+        private bool _isMemoTabActive = false;
 
         private bool _titleBoxHovered = false;
 
@@ -69,28 +82,21 @@ namespace GateHelper
             InitTimers();
             InitDropdownMenus();
             InitToolTips();
+            InitPlanARightPanelLayout();
             WireEvents();
             LoadData();
 
-            lblTitleBadge.SendToBack();
-            txtTitle.BringToFront();
-
             lblDetailNo.Paint += BadgeLabel_Paint;
-            lblTitleBadge.Paint += BadgeLabel_Paint;
 
             pnlTitleWrapper.Paint += pnlTitleWrapper_Paint;
-            pnlTitleWrapper.SizeChanged += pnlTitleWrapper_SizeChanged;
             pnlTitleWrapper.Click += (s, ev) => txtTitle.Focus();
             pnlTitleWrapper.MouseEnter += (s, ev) => { _titleBoxHovered = true; pnlTitleWrapper.Invalidate(); };
             pnlTitleWrapper.MouseLeave += (s, ev) => { _titleBoxHovered = false; pnlTitleWrapper.Invalidate(); };
             txtTitle.Enter += (s, ev) => pnlTitleWrapper.Invalidate();
             txtTitle.Leave += (s, ev) => pnlTitleWrapper.Invalidate();
 
-            // 초기 wrapper path 생성
-            pnlTitleWrapper_SizeChanged(this, EventArgs.Empty);
-
-            // MaterialSkin 매니저의 폰트 덮어쓰기 방지: 제목 폰트 고정 및 FontChanged 가드 적용
-            _titleFont = new Font("맑은 고딕", 12F, FontStyle.Bold);
+            // MaterialSkin 매니저의 폰트 덮어쓰기 방지: 시안 A 대형 보더리스 제목 폰트(14.5pt Bold) 고정 및 FontChanged 가드 적용
+            _titleFont = new Font("맑은 고딕", 14.5F, FontStyle.Bold);
             txtTitle.Font = _titleFont;
 
             OlvWorkLog.FontChanged += (s, ev) =>
@@ -367,8 +373,14 @@ namespace GateHelper
 
         private void WorkLogForm_KeyDown(object sender, KeyEventArgs e)
         {
+            if (e.Handled) return;
+
             if (e.Control && e.KeyCode == Keys.V)
             {
+                // 제목·본문·메모·검색창·번호수정창 등 텍스트 입력창에 포커스가 있을 때는 일반 텍스트 붙여넣기 허용 (캡처 붙여넣기 차단)
+                if (txtTitle.Focused || txtContent.Focused || txtMemo.Focused || txtSearch.Focused || txtTags.Focused || (_txtEditNo != null && _txtEditNo.Focused))
+                    return;
+
                 PasteClipboardImage();
                 e.Handled = true;
                 e.SuppressKeyPress = true;
@@ -377,6 +389,7 @@ namespace GateHelper
             {
                 SaveData();
                 e.Handled = true;
+                e.SuppressKeyPress = true;
             }
         }
 
@@ -451,6 +464,11 @@ namespace GateHelper
             _data.DetailFontSize = _detailFontSize;
 
             _repo.Save(_data);
+
+            if (_selectedEntry != null && !this.IsDisposed)
+            {
+                UpdateLastUpdatedText(_selectedEntry.LastUpdated);
+            }
         }
 
         private void UpdateStatsHud()
@@ -584,7 +602,13 @@ namespace GateHelper
         private void UpdateFontSize(float size)
         {
             if (_data == null) return;
-            _data.FontSize = _service.ClampFontSize(size, 0);
+            float clamped = _service.ClampFontSize(size, 0);
+
+            // 이미 동일한 폰트 크기가 적용되어 있으면 중복 재생성 방지 (Win32 SysHeader32 0x0 소실 버그 원천 차단)
+            if (_regularFont != null && Math.Abs(_regularFont.Size - clamped) < 0.01f && Math.Abs(_data.FontSize - clamped) < 0.01f)
+                return;
+
+            _data.FontSize = clamped;
 
             var oldRegular = _regularFont;
             var oldBold = _boldFont;
@@ -592,22 +616,31 @@ namespace GateHelper
             _regularFont = new Font("맑은 고딕", _data.FontSize, FontStyle.Regular);
             _boldFont = new Font("맑은 고딕", _data.FontSize, FontStyle.Bold);
 
-            OlvWorkLog.Font = _regularFont;
-            OlvWorkLog.RowHeight = Math.Max(28, (int)(_data.FontSize * 3.0));
+            OlvWorkLog.BeginUpdate();
+            try
+            {
+                OlvWorkLog.Font = _regularFont;
+                OlvWorkLog.RowHeight = Math.Max(28, (int)(_data.FontSize * 3.0));
 
-            // 폰트 크기에 맞춰 고정 열 너비 동적 보정 (스플리터 폭 안에서 6개 열이 밀리지 않고 일자도 잘리지 않도록 최적화)
-            int dateW = TextRenderer.MeasureText("2026-12-31", _boldFont).Width + 12;
-            int noW = TextRenderer.MeasureText("#999", _boldFont).Width + 10;
-            int statusW = TextRenderer.MeasureText("FIXED", _boldFont).Width + 16;
-            int prioW = TextRenderer.MeasureText("★긴급", _boldFont).Width + 12;
+                // 폰트 크기에 맞춰 고정 열 너비 동적 보정 (스플리터 폭 안에서 6개 열이 밀리지 않고 일자도 잘리지 않도록 최적화)
+                int dateW = TextRenderer.MeasureText("2026-12-31", _boldFont).Width + 12;
+                int noW = TextRenderer.MeasureText("#999", _boldFont).Width + 10;
+                int statusW = TextRenderer.MeasureText("FIXED", _boldFont).Width + 16;
+                int prioW = TextRenderer.MeasureText("★긴급", _boldFont).Width + 12;
 
-            colDate.Width = Math.Max(100, dateW);
-            colNo.Width = Math.Max(46, noW);
-            colStatus.Width = Math.Max(66, statusW);
-            colPriority.Width = Math.Max(60, prioW);
-            colImages.Width = 38;
+                colDate.Width = Math.Max(100, dateW);
+                colNo.Width = Math.Max(46, noW);
+                colStatus.Width = Math.Max(66, statusW);
+                colPriority.Width = Math.Max(60, prioW);
+                colImages.Width = 38;
 
-            OlvWorkLog.BuildList(true);
+                OlvWorkLog.BuildList(true);
+            }
+            finally
+            {
+                OlvWorkLog.EndUpdate();
+            }
+            OlvWorkLog.PerformLayout();
             OlvWorkLog.Refresh();
 
             oldRegular?.Dispose();
@@ -617,14 +650,18 @@ namespace GateHelper
         private void btnZoomIn_Click(object sender, EventArgs e)
         {
             if (_data == null) return;
-            UpdateFontSize(_service.ClampFontSize(_data.FontSize, 1f));
+            float next = _service.ClampFontSize(_data.FontSize, 1f);
+            if (Math.Abs(next - _data.FontSize) < 0.01f) return;
+            UpdateFontSize(next);
             SaveData();
         }
 
         private void btnZoomOut_Click(object sender, EventArgs e)
         {
             if (_data == null) return;
-            UpdateFontSize(_service.ClampFontSize(_data.FontSize, -1f));
+            float next = _service.ClampFontSize(_data.FontSize, -1f);
+            if (Math.Abs(next - _data.FontSize) < 0.01f) return;
+            UpdateFontSize(next);
             SaveData();
         }
 
@@ -633,7 +670,11 @@ namespace GateHelper
         private void UpdateDetailFontSize(float size)
         {
             if (_data == null) return;
-            _detailFontSize = _service.ClampFontSize(size, 0);
+            float clamped = _service.ClampFontSize(size, 0);
+            if (_detailFont != null && Math.Abs(_detailFont.Size - clamped) < 0.01f && Math.Abs(_detailFontSize - clamped) < 0.01f)
+                return;
+
+            _detailFontSize = clamped;
             _data.DetailFontSize = _detailFontSize;
 
             var oldDetail = _detailFont;
@@ -671,6 +712,8 @@ namespace GateHelper
             _boldFont?.Dispose();
             _detailFont?.Dispose();
             _titleFont?.Dispose();
+            _tabFontActive?.Dispose();
+            _tabFontNormal?.Dispose();
             _currentViewerImage?.Dispose();
             _toolTip?.Dispose();
             _menuStatus?.Dispose();

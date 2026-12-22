@@ -29,6 +29,9 @@ namespace GateHelper
         private static readonly Brush _bgNord = new SolidBrush(Color.FromArgb(46, 52, 64));
         private static readonly Brush _bgForest = new SolidBrush(Color.FromArgb(19, 40, 31));
         private static readonly Brush _bgAmber = new SolidBrush(Color.FromArgb(36, 29, 24));
+        private static readonly Brush _bgCyan = new SolidBrush(Color.FromArgb(14, 22, 36));
+        private static readonly Brush _bgViolet = new SolidBrush(Color.FromArgb(20, 17, 38));
+        private static readonly Brush _bgEmerald = new SolidBrush(Color.FromArgb(12, 28, 25));
         private static readonly Brush _bgLight = new SolidBrush(Color.FromArgb(245, 247, 250));
         private static readonly Brush _bgRetro = new SolidBrush(Color.FromArgb(243, 241, 234));
         private static readonly Brush _bgSage = new SolidBrush(Color.FromArgb(238, 245, 241));
@@ -36,6 +39,9 @@ namespace GateHelper
         private static readonly Pen _borderNord = new Pen(Color.FromArgb(76, 86, 106), 1f);
         private static readonly Pen _borderForest = new Pen(Color.FromArgb(45, 92, 70), 1f);
         private static readonly Pen _borderAmber = new Pen(Color.FromArgb(87, 69, 55), 1f);
+        private static readonly Pen _borderCyan = new Pen(Color.FromArgb(38, 72, 104), 1f);
+        private static readonly Pen _borderViolet = new Pen(Color.FromArgb(62, 50, 108), 1f);
+        private static readonly Pen _borderEmerald = new Pen(Color.FromArgb(34, 82, 72), 1f);
         private static readonly Pen _borderLight = new Pen(Color.FromArgb(209, 217, 228), 1f);
         private static readonly Pen _borderRetro = new Pen(Color.FromArgb(198, 192, 176), 1f);
         private static readonly Pen _borderSage = new Pen(Color.FromArgb(190, 212, 202), 1f);
@@ -256,6 +262,12 @@ namespace GateHelper
                     bg = _bgForest; border = _borderForest; guideColor = Color.FromArgb(166, 202, 184); break;
                 case AppThemeMode.Amber:
                     bg = _bgAmber; border = _borderAmber; guideColor = Color.FromArgb(198, 184, 168); break;
+                case AppThemeMode.Cyan:
+                    bg = _bgCyan; border = _borderCyan; guideColor = Color.FromArgb(170, 206, 228); break;
+                case AppThemeMode.Violet:
+                    bg = _bgViolet; border = _borderViolet; guideColor = Color.FromArgb(198, 188, 230); break;
+                case AppThemeMode.Emerald:
+                    bg = _bgEmerald; border = _borderEmerald; guideColor = Color.FromArgb(164, 212, 196); break;
                 case AppThemeMode.RetroPaper:
                     bg = _bgRetro; border = _borderRetro; guideColor = Color.FromArgb(100, 96, 86); break;
                 case AppThemeMode.Sage:
