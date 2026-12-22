@@ -513,11 +513,27 @@ v2.6.9 / 26.12.20 개선 - RDP 목록 메인(전체 최소화) 추가 / 대시�
 
         ////////////////////////////////////////////////////////// Server Keyword Mapping START /////////////////////////////////////////////////////////////////////////////
 
+        public sealed class ServerMappingCandidate
+        {
+            public string TargetServer { get; set; }
+            public string ProcessName { get; set; }
+            public string PrimaryKeyword { get; set; }
+            public string DisplayKeyword { get; set; }
+            public string SelectedText { get; set; }
+        }
+
+        private sealed class ServerMappingRow
+        {
+            public string TargetServer { get; set; }
+            public string ProcessName { get; set; }
+            public List<string> Keywords { get; set; } = new List<string>();
+        }
+
         private static readonly object _mappingCacheLock = new object();
         private static Dictionary<string, string> _serverMappingCache =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        private static readonly List<KeyValuePair<string, string>> _serverMappingDisplayList =
-            new List<KeyValuePair<string, string>>();
+        private static readonly List<ServerMappingRow> _serverMappingRows =
+            new List<ServerMappingRow>();
         private static DateTime _lastMappingWriteUtc = DateTime.MinValue;
         private static long _lastMappingFileLength = -1;
 
@@ -534,6 +550,7 @@ v2.6.9 / 26.12.20 개선 - RDP 목록 메인(전체 최소화) 추가 / 대시�
 
         /// <summary>
         /// 매핑 마스터 엑셀 파일의 존재 여부를 확인하고 없으면 자동 생성합니다.
+        /// (3열 표준: TargetServer | Keywords | Process — 기존 2열 파일과 100% 하위 호환)
         /// </summary>
         public static string EnsureMappingFileExists()
         {
@@ -550,13 +567,15 @@ v2.6.9 / 26.12.20 개선 - RDP 목록 메인(전체 최소화) 추가 / 대시�
                     {
                         var worksheet = workbook.Worksheets.Add("MappingMaster");
 
-                        // 표준 가이드 컬럼 작성
+                        // 표준 가이드 컬럼 작성 (기존 2열 습관 보존을 위해 Process를 3열에 배치)
                         worksheet.Cell(1, 1).Value = "TargetServer";
                         worksheet.Cell(1, 2).Value = "Keywords";
+                        worksheet.Cell(1, 3).Value = "Process";
 
                         // 샘플 데이터 주입
                         worksheet.Cell(2, 1).Value = "Server_C";
-                        worksheet.Cell(2, 2).Value = "사과, apple, FSTO_01";
+                        worksheet.Cell(2, 2).Value = "FSTO_01, 사과, apple";
+                        worksheet.Cell(2, 3).Value = "assembly lens #1";
 
                         worksheet.Columns().AdjustToContents();
                         workbook.SaveAs(filePath);
@@ -573,7 +592,7 @@ v2.6.9 / 26.12.20 개선 - RDP 목록 메인(전체 최소화) 추가 / 대시�
         }
 
         /// <summary>
-        /// 매핑 엑셀 파일의 수정 시각/크기 변경을 감지하여, 변경된 경우에만 N:1 구조를 메모리에 재적재합니다.
+        /// 매핑 엑셀 파일의 수정 시각/크기 변경을 감지하여, 변경된 경우에만 행 단위(TargetServer/Keywords/Process)로 메모리에 재적재합니다.
         /// 파일이 엑셀에 의해 열려 있어도 FileShare.ReadWrite 권한으로 안전하게 읽어옵니다.
         /// </summary>
         /// <returns>실제로 엑셀을 다시 읽었으면 true, 변경 없음으로 캐시를 재사용했으면 false</returns>
@@ -615,7 +634,7 @@ v2.6.9 / 26.12.20 개선 - RDP 목록 메인(전체 최소화) 추가 / 대시�
             // 중복 발생 내역을 메모리에 임시 수집할 리스트 생성
             List<string> conflictLogs = new List<string>();
             var newCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            var newDisplayList = new List<KeyValuePair<string, string>>();
+            var newRows = new List<ServerMappingRow>();
 
             try
             {
@@ -628,42 +647,100 @@ v2.6.9 / 26.12.20 개선 - RDP 목록 메인(전체 최소화) 추가 / 대시�
                         var usedRange = worksheet.RangeUsed();
                         if (usedRange != null)
                         {
+                            // 헤더 이름으로 Keywords/Process 열 위치 자동 판별 (기본: 2열 Keywords, 3열 Process)
+                            var headerRow = usedRange.FirstRowUsed();
+                            int kwCol = 2;
+                            int procCol = 3;
+                            if (headerRow != null)
+                            {
+                                string h2 = headerRow.Cell(2).GetValue<string>().Trim();
+                                string h3 = headerRow.Cell(3).GetValue<string>().Trim();
+                                if (h2.Equals("Process", StringComparison.OrdinalIgnoreCase) ||
+                                    h2.Equals("공정", StringComparison.OrdinalIgnoreCase) ||
+                                    h2.Equals("공정명", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    procCol = 2;
+                                    kwCol = 3;
+                                }
+                                else if (h3.Equals("Keywords", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    procCol = 2;
+                                    kwCol = 3;
+                                }
+                            }
+
                             var rows = usedRange.RowsUsed().Skip(1); // 헤더행(1행) 제외
 
                             foreach (var row in rows)
                             {
                                 string targetServer = row.Cell(1).GetValue<string>().Trim();
-                                string keywordsToken = row.Cell(2).GetValue<string>().Trim();
+                                string keywordsToken = row.Cell(kwCol).GetValue<string>().Trim();
+                                string processName = row.Cell(procCol).GetValue<string>().Trim();
 
-                                if (string.IsNullOrEmpty(targetServer) || string.IsNullOrEmpty(keywordsToken))
+                                if (string.IsNullOrEmpty(targetServer) ||
+                                    (string.IsNullOrEmpty(keywordsToken) && string.IsNullOrEmpty(processName)))
                                     continue;
 
-                                // 콤마(,)를 기준으로 키워드 분리 및 공백 정제
-                                string[] keywords = keywordsToken.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
-
-                                foreach (string kw in keywords)
+                                var rowEntry = new ServerMappingRow
                                 {
-                                    string displayKeyword = kw.Trim();
-                                    string cleanKeyword = displayKeyword.ToLower();
-                                    if (string.IsNullOrEmpty(cleanKeyword)) continue;
+                                    TargetServer = targetServer,
+                                    ProcessName = processName
+                                };
 
-                                    if (!newCache.ContainsKey(cleanKeyword))
+                                // 1) 공정명 등록 (정확 일치 캐시 + 중복 경고)
+                                if (!string.IsNullOrEmpty(processName))
+                                {
+                                    if (!newCache.ContainsKey(processName))
                                     {
-                                        newCache.Add(cleanKeyword, targetServer);
-                                        newDisplayList.Add(new KeyValuePair<string, string>(displayKeyword, targetServer));
+                                        newCache.Add(processName, targetServer);
                                     }
                                     else
                                     {
-                                        // 이미 등록된 키워드일 경우, 동일한 서버를 가리키는지 확인
-                                        string existingServer = newCache[cleanKeyword];
-
+                                        string existingServer = newCache[processName];
                                         if (!string.Equals(existingServer, targetServer, StringComparison.OrdinalIgnoreCase))
                                         {
-                                            string conflictInfo = $"'{displayKeyword}' ➔ [{existingServer}] vs [{targetServer}]";
-                                            LogMessage($"[캐시 경고] 중복 키워드 충돌: {conflictInfo} (우선 적용: {existingServer})", Level.Warning);
+                                            string conflictInfo = $"[공정명] '{processName}' ➔ [{existingServer}] vs [{targetServer}]";
+                                            LogMessage($"[캐시 경고] 중복 공정명 충돌: {conflictInfo} (우선 적용: {existingServer})", Level.Warning);
                                             conflictLogs.Add(conflictInfo);
+                                            rowEntry.ProcessName = string.Empty; // 먼저 적힌 행 우선
                                         }
                                     }
+                                }
+
+                                // 2) 콤마(,)를 기준으로 키워드 분리 및 공백 정제
+                                if (!string.IsNullOrEmpty(keywordsToken))
+                                {
+                                    string[] keywords = keywordsToken.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+                                    foreach (string kw in keywords)
+                                    {
+                                        string displayKeyword = kw.Trim();
+                                        if (string.IsNullOrEmpty(displayKeyword)) continue;
+
+                                        if (!newCache.ContainsKey(displayKeyword))
+                                        {
+                                            newCache.Add(displayKeyword, targetServer);
+                                            rowEntry.Keywords.Add(displayKeyword);
+                                        }
+                                        else
+                                        {
+                                            string existingServer = newCache[displayKeyword];
+                                            if (!string.Equals(existingServer, targetServer, StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                string conflictInfo = $"'{displayKeyword}' ➔ [{existingServer}] vs [{targetServer}]";
+                                                LogMessage($"[캐시 경고] 중복 키워드 충돌: {conflictInfo} (우선 적용: {existingServer})", Level.Warning);
+                                                conflictLogs.Add(conflictInfo);
+                                            }
+                                            else if (!rowEntry.Keywords.Contains(displayKeyword, StringComparer.OrdinalIgnoreCase))
+                                            {
+                                                rowEntry.Keywords.Add(displayKeyword);
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (!string.IsNullOrEmpty(rowEntry.ProcessName) || rowEntry.Keywords.Count > 0)
+                                {
+                                    newRows.Add(rowEntry);
                                 }
                             }
                         }
@@ -673,8 +750,8 @@ v2.6.9 / 26.12.20 개선 - RDP 목록 메인(전체 최소화) 추가 / 대시�
                 lock (_mappingCacheLock)
                 {
                     _serverMappingCache = newCache;
-                    _serverMappingDisplayList.Clear();
-                    _serverMappingDisplayList.AddRange(newDisplayList);
+                    _serverMappingRows.Clear();
+                    _serverMappingRows.AddRange(newRows);
                     _lastMappingWriteUtc = writeUtc;
                     _lastMappingFileLength = fileLen;
                 }
@@ -699,7 +776,7 @@ v2.6.9 / 26.12.20 개선 - RDP 목록 메인(전체 최소화) 추가 / 대시�
                 }
                 else
                 {
-                    LogMessage($"[캐시 로드 완료] 매핑 파일 변경 감지 및 적재 완료 ({newCache.Count}건).", Level.Info);
+                    LogMessage($"[캐시 로드 완료] 매핑 파일 변경 감지 및 적재 완료 ({newCache.Count}건, {newRows.Count}행).", Level.Info);
                 }
 
                 return true;
@@ -712,7 +789,7 @@ v2.6.9 / 26.12.20 개선 - RDP 목록 메인(전체 최소화) 추가 / 대시�
         }
 
         /// <summary>
-        /// 입력된 호기명 또는 키워드를 기반으로 메모리에서 타겟 서버명을 찾아 반환합니다.
+        /// 입력된 호기명·키워드 또는 공정명을 기반으로 메모리에서 타겟 서버명을 찾아 반환합니다.
         /// </summary>
         public static string SearchServerByKeyword(string keyword)
         {
@@ -730,44 +807,88 @@ v2.6.9 / 26.12.20 개선 - RDP 목록 메인(전체 최소화) 추가 / 대시�
             return string.Empty; // 검색 결과 없음
         }
 
-        /// <summary>
-        /// 실시간 드롭다운 필터링: 입력 문자열이 키워드(Keywords)에 포함된 매핑 후보만 우선순위 순으로 반환합니다.
-        /// </summary>
-        public static List<KeyValuePair<string, string>> FilterServerMappings(string query, int maxResults = 8)
+        private static int GetMatchRank(string text, string query)
         {
-            var result = new List<KeyValuePair<string, string>>();
+            if (string.IsNullOrEmpty(text)) return -1;
+            if (string.Equals(text, query, StringComparison.OrdinalIgnoreCase)) return 0;
+            if (text.StartsWith(query, StringComparison.OrdinalIgnoreCase)) return 1;
+            if (text.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0) return 2;
+            return -1;
+        }
+
+        /// <summary>
+        /// 실시간 드롭다운 필터링: 입력 문자열이 공정명(Process) 또는 키워드(Keywords)에 포함된 매핑 후보를
+        /// 행 단위로 중복 제거하여 우선순위 순으로 반환합니다.
+        /// </summary>
+        public static List<ServerMappingCandidate> FilterServerMappings(string query, int maxResults = 8)
+        {
+            var result = new List<ServerMappingCandidate>();
             if (string.IsNullOrWhiteSpace(query)) return result;
 
             string q = query.Trim();
-            List<KeyValuePair<string, string>> snapshot;
+            List<ServerMappingRow> snapshot;
             lock (_mappingCacheLock)
             {
-                snapshot = new List<KeyValuePair<string, string>>(_serverMappingDisplayList);
+                snapshot = new List<ServerMappingRow>(_serverMappingRows);
             }
 
-            var scored = new List<Tuple<int, KeyValuePair<string, string>>>();
+            var scored = new List<Tuple<int, ServerMappingCandidate>>();
             for (int i = 0; i < snapshot.Count; i++)
             {
-                var kv = snapshot[i];
-                int rank = -1;
-                if (string.Equals(kv.Key, q, StringComparison.OrdinalIgnoreCase))
-                    rank = 0;
-                else if (kv.Key.StartsWith(q, StringComparison.OrdinalIgnoreCase))
-                    rank = 1;
-                else if (kv.Key.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0)
-                    rank = 2;
+                var row = snapshot[i];
+                int procRank = GetMatchRank(row.ProcessName, q);
 
-                if (rank >= 0)
+                int bestKwRank = int.MaxValue;
+                string bestKw = null;
+                for (int k = 0; k < row.Keywords.Count; k++)
                 {
-                    scored.Add(Tuple.Create(rank, kv));
+                    int r = GetMatchRank(row.Keywords[k], q);
+                    if (r >= 0 && r < bestKwRank)
+                    {
+                        bestKwRank = r;
+                        bestKw = row.Keywords[k];
+                    }
                 }
+
+                bool procMatched = procRank >= 0;
+                bool kwMatched = bestKw != null;
+                if (!procMatched && !kwMatched) continue;
+
+                string primaryKw = row.Keywords.Count > 0 ? row.Keywords[0] : string.Empty;
+                int finalRank;
+                string selectedText;
+                string displayKw;
+
+                if (procMatched && (!kwMatched || procRank <= bestKwRank))
+                {
+                    finalRank = procRank;
+                    selectedText = row.ProcessName;
+                    displayKw = primaryKw;
+                }
+                else
+                {
+                    finalRank = bestKwRank;
+                    selectedText = bestKw;
+                    displayKw = bestKw;
+                }
+
+                scored.Add(Tuple.Create(finalRank, new ServerMappingCandidate
+                {
+                    TargetServer = row.TargetServer,
+                    ProcessName = row.ProcessName ?? string.Empty,
+                    PrimaryKeyword = primaryKw,
+                    DisplayKeyword = displayKw ?? string.Empty,
+                    SelectedText = selectedText
+                }));
             }
 
             scored.Sort((a, b) =>
             {
                 int cmp = a.Item1.CompareTo(b.Item1);
                 if (cmp != 0) return cmp;
-                return string.Compare(a.Item2.Key, b.Item2.Key, StringComparison.OrdinalIgnoreCase);
+                string aSort = !string.IsNullOrEmpty(a.Item2.ProcessName) ? a.Item2.ProcessName : a.Item2.DisplayKeyword;
+                string bSort = !string.IsNullOrEmpty(b.Item2.ProcessName) ? b.Item2.ProcessName : b.Item2.DisplayKeyword;
+                return string.Compare(aSort, bSort, StringComparison.OrdinalIgnoreCase);
             });
 
             int take = Math.Min(maxResults, scored.Count);

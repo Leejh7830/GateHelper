@@ -69,7 +69,6 @@ namespace GateHelper.Dashboard
             this.tabSelectorMain = new MaterialSkin.Controls.MaterialTabSelector();
             this.pnlBottomBar = new System.Windows.Forms.Panel();
             this.lblStoragePath = new System.Windows.Forms.Label();
-            this.btnRefresh = new MaterialSkin.Controls.MaterialButton();
             this.btnResetStats = new MaterialSkin.Controls.MaterialButton();
             this.pnlTopCards.SuspendLayout();
             this.cardUptime.SuspendLayout();
@@ -220,7 +219,7 @@ namespace GateHelper.Dashboard
             this.lblHealthMain.Name = "lblHealthMain";
             this.lblHealthMain.Size = new System.Drawing.Size(245, 28);
             this.lblHealthMain.TabIndex = 1;
-            this.lblHealthMain.Text = "Clean ✨";
+            this.lblHealthMain.Text = "이상 없음";
             // 
             // lblHealthTitle
             // 
@@ -231,7 +230,7 @@ namespace GateHelper.Dashboard
             this.lblHealthTitle.Name = "lblHealthTitle";
             this.lblHealthTitle.Size = new System.Drawing.Size(89, 15);
             this.lblHealthTitle.TabIndex = 0;
-            this.lblHealthTitle.Text = "🛡️ 시스템 헬스";
+            this.lblHealthTitle.Text = "🛡️ 시스템 상태";
             // 
             // tabControlMain
             // 
@@ -302,7 +301,7 @@ namespace GateHelper.Dashboard
             this.lblNetworkPing.Name = "lblNetworkPing";
             this.lblNetworkPing.Size = new System.Drawing.Size(320, 36);
             this.lblNetworkPing.TabIndex = 1;
-            this.lblNetworkPing.Text = "14 ms (초고속)";
+            this.lblNetworkPing.Text = "측정 중";
             // 
             // lblNetworkTitle
             // 
@@ -313,7 +312,7 @@ namespace GateHelper.Dashboard
             this.lblNetworkTitle.Name = "lblNetworkTitle";
             this.lblNetworkTitle.Size = new System.Drawing.Size(211, 19);
             this.lblNetworkTitle.TabIndex = 0;
-            this.lblNetworkTitle.Text = "🌐 네트워크 응답 지연 (Latency)";
+            this.lblNetworkTitle.Text = "🌐 네트워크 응답 시간";
             // 
             // pnlDriverCard
             // 
@@ -343,7 +342,7 @@ namespace GateHelper.Dashboard
             this.btnGcCollect.NoAccentTextColor = System.Drawing.Color.Empty;
             this.btnGcCollect.Size = new System.Drawing.Size(360, 36);
             this.btnGcCollect.TabIndex = 3;
-            this.btnGcCollect.Text = "🧹 RAM 즉시 최적화 정리 (GC)";
+            this.btnGcCollect.Text = "🧹 메모리 정리";
             this.btnGcCollect.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Outlined;
             this.btnGcCollect.UseAccentColor = false;
             this.btnGcCollect.UseVisualStyleBackColor = true;
@@ -357,7 +356,7 @@ namespace GateHelper.Dashboard
             this.lblThreadsHandles.Name = "lblThreadsHandles";
             this.lblThreadsHandles.Size = new System.Drawing.Size(365, 20);
             this.lblThreadsHandles.TabIndex = 2;
-            this.lblThreadsHandles.Text = "스레드: 0개 | 핸들: 0개 | Private: 0MB";
+            this.lblThreadsHandles.Text = "측정 중...";
             // 
             // lblDriverStatus
             // 
@@ -396,7 +395,7 @@ namespace GateHelper.Dashboard
             this.gaugeRam.Name = "gaugeRam";
             this.gaugeRam.Size = new System.Drawing.Size(350, 150);
             this.gaugeRam.TabIndex = 0;
-            this.gaugeRam.Title = "⚡ GateHelper RAM (WorkingSet)";
+            this.gaugeRam.Title = "⚡ GateHelper 메모리";
             this.gaugeRam.Value = 0D;
             this.gaugeRam.ValueText = "0 MB";
             // 
@@ -468,7 +467,7 @@ namespace GateHelper.Dashboard
             // colAccessCount
             // 
             this.colAccessCount.FillWeight = 55F;
-            this.colAccessCount.HeaderText = "접속수";
+            this.colAccessCount.HeaderText = "접속 횟수";
             this.colAccessCount.MinimumWidth = 50;
             this.colAccessCount.Name = "colAccessCount";
             this.colAccessCount.ReadOnly = true;
@@ -691,7 +690,6 @@ namespace GateHelper.Dashboard
             // pnlBottomBar
             // 
             this.pnlBottomBar.Controls.Add(this.lblStoragePath);
-            this.pnlBottomBar.Controls.Add(this.btnRefresh);
             this.pnlBottomBar.Controls.Add(this.btnResetStats);
             this.pnlBottomBar.Location = new System.Drawing.Point(12, 608);
             this.pnlBottomBar.Name = "pnlBottomBar";
@@ -707,28 +705,7 @@ namespace GateHelper.Dashboard
             this.lblStoragePath.Name = "lblStoragePath";
             this.lblStoragePath.Size = new System.Drawing.Size(500, 20);
             this.lblStoragePath.TabIndex = 4;
-            this.lblStoragePath.Text = "● 마지막 동기화: --:--:-- · 실시간 모니터링 중";
-            // 
-            // btnRefresh
-            // 
-            this.btnRefresh.AutoSize = false;
-            this.btnRefresh.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-            this.btnRefresh.Density = MaterialSkin.Controls.MaterialButton.MaterialButtonDensity.Default;
-            this.btnRefresh.Depth = 0;
-            this.btnRefresh.HighEmphasis = true;
-            this.btnRefresh.Icon = null;
-            this.btnRefresh.Location = new System.Drawing.Point(545, 7);
-            this.btnRefresh.Margin = new System.Windows.Forms.Padding(4, 6, 4, 6);
-            this.btnRefresh.MouseState = MaterialSkin.MouseState.HOVER;
-            this.btnRefresh.Name = "btnRefresh";
-            this.btnRefresh.NoAccentTextColor = System.Drawing.Color.Empty;
-            this.btnRefresh.Size = new System.Drawing.Size(115, 36);
-            this.btnRefresh.TabIndex = 1;
-            this.btnRefresh.Text = "🔄 새로고침";
-            this.btnRefresh.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
-            this.btnRefresh.UseAccentColor = false;
-            this.btnRefresh.UseVisualStyleBackColor = true;
-            this.btnRefresh.Click += new System.EventHandler(this.BtnRefresh_Click);
+            this.lblStoragePath.Text = "● 마지막 동기화: 측정 중 · 자동 동기화 중";
             // 
             // btnResetStats
             // 
@@ -764,7 +741,7 @@ namespace GateHelper.Dashboard
             this.MaximizeBox = false;
             this.Name = "DashboardForm";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterParent;
-            this.Text = "📊 GateHelper Analytics & System Dashboard";
+            this.Text = "📊 GateHelper 대시보드";
             this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.DashboardForm_FormClosing);
             this.Load += new System.EventHandler(this.DashboardForm_Load);
             this.pnlTopCards.ResumeLayout(false);
@@ -844,7 +821,6 @@ namespace GateHelper.Dashboard
         private System.Windows.Forms.Panel pnlBottomBar;
         private System.Windows.Forms.Label lblStoragePath;
         private MaterialSkin.Controls.MaterialButton btnResetStats;
-        private MaterialSkin.Controls.MaterialButton btnRefresh;
         private System.Windows.Forms.Label lblLogTabGuide;
         private MaterialSkin.Controls.MaterialButton btnFilterAlerts;
         private MaterialSkin.Controls.MaterialButton btnAckLogs;

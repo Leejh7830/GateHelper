@@ -166,7 +166,6 @@ namespace GateHelper
                 var missingFields = new System.Text.StringBuilder();
 
                 if (string.IsNullOrEmpty(config.AppSettings.Settings["GateOneURL"]?.Value)) missingFields.AppendLine("GateOneURL");
-                if (string.IsNullOrEmpty(config.AppSettings.Settings["EnportalURL"]?.Value)) missingFields.AppendLine("EnportalURL");
                 if (string.IsNullOrEmpty(config.AppSettings.Settings["GateUserID"]?.Value)) missingFields.AppendLine("GateUserID");
                 if (string.IsNullOrEmpty(config.AppSettings.Settings["GateUserPW"]?.Value)) missingFields.AppendLine("GateUserPW");
                 if (string.IsNullOrEmpty(config.AppSettings.Settings["ChromePath"]?.Value)) missingFields.AppendLine("ChromePath");

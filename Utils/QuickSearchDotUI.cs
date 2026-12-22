@@ -363,6 +363,7 @@ namespace GateHelper
     public sealed class QuickSearchDropdown : ListBox
     {
         private Font _kwFont = new Font("맑은 고딕", 9f, FontStyle.Bold);
+        private Font _subFont = new Font("맑은 고딕", 8f, FontStyle.Regular);
         private Font _srvFont = new Font("맑은 고딕", 8.5f, FontStyle.Regular);
         private SolidBrush _bgBrush = new SolidBrush(Color.FromArgb(38, 42, 50));
         private SolidBrush _selBgBrush = new SolidBrush(Color.FromArgb(56, 82, 112));
@@ -370,12 +371,12 @@ namespace GateHelper
         private int _hoverIndex = -1;
         private int _kwColumnWidth = 90;
 
-        public event Action<KeyValuePair<string, string>> ItemPicked;
+        public event Action<Util.ServerMappingCandidate> ItemPicked;
 
         public QuickSearchDropdown()
         {
             this.DrawMode = DrawMode.OwnerDrawFixed;
-            this.ItemHeight = 24;
+            this.ItemHeight = 42;
             this.IntegralHeight = false;
             this.BorderStyle = BorderStyle.FixedSingle;
             this.Visible = false;
@@ -384,7 +385,7 @@ namespace GateHelper
             this.DoubleBuffered = true;
         }
 
-        public void ShowMatches(Control anchorLeft, Control anchorRight, List<KeyValuePair<string, string>> matches)
+        public void ShowMatches(Control anchorLeft, Control anchorRight, List<Util.ServerMappingCandidate> matches)
         {
             if (matches == null || matches.Count == 0 || anchorLeft == null || anchorLeft.Parent == null)
             {
@@ -415,7 +416,7 @@ namespace GateHelper
             Control parent = anchorLeft.Parent;
             int y = anchorLeft.Bottom + 2;
             int maxHeightBelow = Math.Max(this.ItemHeight + 4, parent.ClientSize.Height - y - 6);
-            int visibleCount = Math.Min(matches.Count, 5);
+            int visibleCount = Math.Min(matches.Count, 4); // 사용자 확정: 2줄 표시 기준 4건
             int desiredHeight = Math.Min(visibleCount * this.ItemHeight + 4, maxHeightBelow);
             bool hasScrollBar = matches.Count > visibleCount || (matches.Count * this.ItemHeight + 4 > desiredHeight);
 
@@ -423,14 +424,27 @@ namespace GateHelper
                 ? Math.Max(anchorLeft.Width, anchorRight.Right - anchorLeft.Left)
                 : anchorLeft.Width;
 
-            // 실제 키워드/서버명 길이를 측정하여 긴 서버명이 잘리지 않도록 드롭다운 폭을 자동 확장
-            int maxKwW = 48;
+            // 왼쪽(공정명·호기명 중 긴 쪽) 및 오른쪽(서버명) 길이를 측정하여 드롭다운 폭을 자동 확장
+            int maxKwW = 56;
             int maxSrvW = 80;
             for (int i = 0; i < matches.Count; i++)
             {
-                int kwW = TextRenderer.MeasureText(matches[i].Key ?? string.Empty, _kwFont, Size.Empty, TextFormatFlags.NoPrefix).Width;
-                int srvW = TextRenderer.MeasureText("➔ " + (matches[i].Value ?? string.Empty), _srvFont, Size.Empty, TextFormatFlags.NoPrefix).Width;
-                if (kwW > maxKwW) maxKwW = kwW;
+                var m = matches[i];
+                int leftW;
+                if (!string.IsNullOrEmpty(m.ProcessName))
+                {
+                    int pW = TextRenderer.MeasureText(m.ProcessName, _kwFont, Size.Empty, TextFormatFlags.NoPrefix).Width;
+                    int kW = string.IsNullOrEmpty(m.DisplayKeyword)
+                        ? 0
+                        : TextRenderer.MeasureText(m.DisplayKeyword, _subFont, Size.Empty, TextFormatFlags.NoPrefix).Width;
+                    leftW = Math.Max(pW, kW);
+                }
+                else
+                {
+                    leftW = TextRenderer.MeasureText(m.DisplayKeyword ?? string.Empty, _kwFont, Size.Empty, TextFormatFlags.NoPrefix).Width;
+                }
+                int srvW = TextRenderer.MeasureText("➔ " + (m.TargetServer ?? string.Empty), _srvFont, Size.Empty, TextFormatFlags.NoPrefix).Width;
+                if (leftW > maxKwW) maxKwW = leftW;
                 if (srvW > maxSrvW) maxSrvW = srvW;
             }
 
@@ -441,9 +455,8 @@ namespace GateHelper
             int neededWidth = padX * 2 + maxKwW + gap + maxSrvW + scrollW + 6;
             int width = Math.Min(maxAllowedWidth, Math.Max(baseWidth, neededWidth));
 
-            // 키워드가 짧을수록 서버명이 더 넓은 영역을 차지하도록 동적 분할
             int usableW = Math.Max(80, width - padX * 2 - scrollW);
-            _kwColumnWidth = Math.Min(maxKwW + 6, Math.Max(52, (int)(usableW * 0.42)));
+            _kwColumnWidth = Math.Min(maxKwW + 6, Math.Max(64, (int)(usableW * 0.50)));
 
             // 우측 끝을 버튼 우측에 맞추고 왼쪽으로 자연스럽게 확장 (폼 좌우 경계 보호)
             int rightEdge = anchorRight != null ? anchorRight.Right : (anchorLeft.Left + baseWidth);
@@ -468,14 +481,14 @@ namespace GateHelper
             _hoverIndex = -1;
         }
 
-        public bool TryGetSelected(out KeyValuePair<string, string> item)
+        public bool TryGetSelected(out Util.ServerMappingCandidate item)
         {
             if (this.Visible && this.SelectedIndex >= 0 && this.SelectedIndex < this.Items.Count)
             {
-                item = (KeyValuePair<string, string>)this.Items[this.SelectedIndex];
+                item = (Util.ServerMappingCandidate)this.Items[this.SelectedIndex];
                 return true;
             }
-            item = default(KeyValuePair<string, string>);
+            item = null;
             return false;
         }
 
@@ -557,8 +570,11 @@ namespace GateHelper
                 if (idx >= 0 && idx < this.Items.Count)
                 {
                     this.SelectedIndex = idx;
-                    var pair = (KeyValuePair<string, string>)this.Items[idx];
-                    _itemToolTip?.SetToolTip(this, $"{pair.Key} ➔ {pair.Value}");
+                    var item = (Util.ServerMappingCandidate)this.Items[idx];
+                    string leftTip = !string.IsNullOrEmpty(item.ProcessName)
+                        ? (string.IsNullOrEmpty(item.DisplayKeyword) ? item.ProcessName : $"{item.ProcessName} ({item.DisplayKeyword})")
+                        : item.DisplayKeyword;
+                    _itemToolTip?.SetToolTip(this, $"{leftTip} ➔ {item.TargetServer}");
                 }
                 else
                 {
@@ -573,7 +589,7 @@ namespace GateHelper
             int idx = this.IndexFromPoint(e.Location);
             if (idx >= 0 && idx < this.Items.Count)
             {
-                var picked = (KeyValuePair<string, string>)this.Items[idx];
+                var picked = (Util.ServerMappingCandidate)this.Items[idx];
                 HideDropdown();
                 ItemPicked?.Invoke(picked);
             }
@@ -586,26 +602,44 @@ namespace GateHelper
             bool isSelected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
             e.Graphics.FillRectangle(isSelected ? _selBgBrush : _bgBrush, e.Bounds);
 
-            var pair = (KeyValuePair<string, string>)this.Items[e.Index];
+            var item = (Util.ServerMappingCandidate)this.Items[e.Index];
 
             bool isLight = ThemeManager.ActiveMode == AppThemeMode.Light ||
                            ThemeManager.ActiveMode == AppThemeMode.RetroPaper ||
                            ThemeManager.ActiveMode == AppThemeMode.Sage;
 
             Color kwColor = isLight ? Color.FromArgb(2, 132, 199) : Color.FromArgb(56, 189, 248);
+            Color subColor = isLight ? Color.FromArgb(100, 116, 139) : Color.FromArgb(156, 163, 175);
             Color srvColor = isLight ? Color.FromArgb(51, 65, 85) : Color.FromArgb(226, 232, 240);
 
             int padX = 8;
-            int kwW = Math.Min(_kwColumnWidth, Math.Max(40, e.Bounds.Width - padX * 2 - 50));
+            int kwW = Math.Min(_kwColumnWidth, Math.Max(48, e.Bounds.Width - padX * 2 - 50));
             int splitX = e.Bounds.X + padX + kwW;
 
-            var kwRect = new Rectangle(e.Bounds.X + padX, e.Bounds.Y, kwW, e.Bounds.Height);
+            if (!string.IsNullOrEmpty(item.ProcessName))
+            {
+                int topH = 20;
+                var topRect = new Rectangle(e.Bounds.X + padX, e.Bounds.Y + 3, kwW, topH);
+                var botRect = new Rectangle(e.Bounds.X + padX, e.Bounds.Y + topH + 1, kwW, Math.Max(14, e.Bounds.Height - topH - 4));
+
+                TextRenderer.DrawText(e.Graphics, item.ProcessName, _kwFont, topRect, kwColor,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+
+                if (!string.IsNullOrEmpty(item.DisplayKeyword))
+                {
+                    TextRenderer.DrawText(e.Graphics, item.DisplayKeyword, _subFont, botRect, subColor,
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                }
+            }
+            else
+            {
+                var kwRect = new Rectangle(e.Bounds.X + padX, e.Bounds.Y, kwW, e.Bounds.Height);
+                TextRenderer.DrawText(e.Graphics, item.DisplayKeyword ?? string.Empty, _kwFont, kwRect, kwColor,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            }
+
             var srvRect = new Rectangle(splitX + 4, e.Bounds.Y, Math.Max(40, e.Bounds.Right - (splitX + 4) - padX), e.Bounds.Height);
-
-            TextRenderer.DrawText(e.Graphics, pair.Key, _kwFont, kwRect, kwColor,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-
-            TextRenderer.DrawText(e.Graphics, "➔ " + pair.Value, _srvFont, srvRect, srvColor,
+            TextRenderer.DrawText(e.Graphics, "➔ " + (item.TargetServer ?? string.Empty), _srvFont, srvRect, srvColor,
                 TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
 
@@ -615,6 +649,8 @@ namespace GateHelper
             {
                 _kwFont?.Dispose();
                 _kwFont = null;
+                _subFont?.Dispose();
+                _subFont = null;
                 _srvFont?.Dispose();
                 _srvFont = null;
                 _bgBrush?.Dispose();

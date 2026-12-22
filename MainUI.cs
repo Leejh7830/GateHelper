@@ -77,6 +77,8 @@ namespace GateHelper
         private ProportionalTabSelector _proportionalTabSelector;
         private Font _olvBoldFont;
         private Font _olvRegularFont;
+        private static readonly Font _olvEmptyHintFont = new Font("맑은 고딕", 8.5f, FontStyle.Regular);
+        private Panel[] _mainBorderStrips;
 
         // [WorkLog] 관리용
         private WorkLogForm _workLogForm;
@@ -1207,7 +1209,7 @@ return [0, cells.length];";
                 // OptionForm 닫힌 뒤(저장/취소 모두) 최신 설정 기준으로 전역 단축키 재등록
                 if (result != DialogResult.OK)
                 {
-                    GlobalHotkeyManager.ApplyHotkeys(this.Handle, _appSettings);
+                    ApplyHotkeysAndNotify();
                 }
             }
 
@@ -1249,15 +1251,7 @@ return [0, cells.length];";
                 ConnectionProfiler.Enabled = _appSettings.EnablePerfProfiling;
                 RdpBannerOverlayManager.ApplyStyle(_appSettings.RdpBannerColor, _appSettings.RdpBannerSize, _appSettings.RdpBannerOpacity);
                 RdpBannerOverlayManager.SetEnabled(_appSettings.ShowRdpServerBanner);
-                var failedHotkeys = GlobalHotkeyManager.ApplyHotkeys(this.Handle, _appSettings);
-                if (failedHotkeys.Count > 0)
-                {
-                    ToastNotification.Show(
-                        $"일부 단축키가 다른 프로그램과 충돌해 등록되지 않았습니다:\n{string.Join(", ", failedHotkeys)}",
-                        "단축키 충돌",
-                        ToastIcon.Warning,
-                        3200);
-                }
+                ApplyHotkeysAndNotify();
 
                 if (oldAutoScreenUnlock != _appSettings.AutoScreenUnlock)
                 {
@@ -1566,7 +1560,9 @@ return [0, cells.length];";
 
             OlvServerList.RebuildColumns();
             OlvServerList.EmptyListMsg = "접속한 서버 이력이 여기에 표시됩니다.\n(우클릭: 즐겨찾기 / 전용 ID·PW 설정 / 삭제)";
-            OlvServerList.EmptyListMsgFont = _olvRegularFont;
+            OlvServerList.EmptyListMsgFont = _olvEmptyHintFont;
+            SyncOlvEmptyListStyle();
+            InitializeMainFormBorder();
 
             // [통합 계정 관리] 기존 settings.config 프리셋 1회 자동 이관 및 버튼 텍스트 초기 반영
             ServerCredentialManager.MigrateFromLegacyConfigIfNeeded(_config);
@@ -1615,15 +1611,7 @@ return [0, cells.length];";
             InitializeMainTooltips();
 
             // [전역 단축키] 저장된 옵션 기준 단축키 등록 (기본 OFF, 충돌 시 1회 토스트 안내)
-            var startupFailedHotkeys = GlobalHotkeyManager.ApplyHotkeys(this.Handle, _appSettings);
-            if (startupFailedHotkeys.Count > 0)
-            {
-                ToastNotification.Show(
-                    $"일부 단축키가 다른 프로그램과 충돌해 등록되지 않았습니다:\n{string.Join(", ", startupFailedHotkeys)}",
-                    "단축키 충돌",
-                    ToastIcon.Warning,
-                    3200);
-            }
+            ApplyHotkeysAndNotify();
         }
 
         private void InitializeMainTooltips()
@@ -1754,7 +1742,21 @@ return [0, cells.length];";
             base.OnHandleCreated(e);
             if (_appSettings != null)
             {
-                GlobalHotkeyManager.ApplyHotkeys(this.Handle, _appSettings);
+                ApplyHotkeysAndNotify();
+            }
+        }
+
+        private void ApplyHotkeysAndNotify()
+        {
+            if (this.IsDisposed || !this.IsHandleCreated || _appSettings == null) return;
+            var failedHotkeys = GlobalHotkeyManager.ApplyHotkeys(this.Handle, _appSettings);
+            if (failedHotkeys.Count > 0)
+            {
+                ToastNotification.Show(
+                    $"일부 단축키가 다른 프로그램과 충돌해 등록되지 않았습니다:\n{string.Join(", ", failedHotkeys)}",
+                    "단축키 충돌",
+                    ToastIcon.Warning,
+                    3200);
             }
         }
 
@@ -1796,9 +1798,101 @@ return [0, cells.length];";
         private void OnMainThemeChanged_SyncTopBar(AppThemeMode mode)
         {
             SyncTopBarVersionLabels();
+            SyncOlvEmptyListStyle();
+            SyncMainFormBorderColor();
             if (_favTwoLineOverlays != null)
             {
                 foreach (var ov in _favTwoLineOverlays) ov?.Invalidate();
+            }
+        }
+
+        private void SyncOlvEmptyListStyle()
+        {
+            if (OlvServerList == null || OlvServerList.IsDisposed) return;
+            bool isDark = ThemeManager.IsDarkBased(ThemeManager.ActiveMode);
+            Color hintColor = isDark ? Color.FromArgb(148, 156, 168) : Color.FromArgb(120, 128, 140);
+
+            if (OlvServerList.EmptyListMsgOverlay is BrightIdeasSoftware.TextOverlay overlay)
+            {
+                overlay.Font = _olvEmptyHintFont;
+                overlay.TextColor = hintColor;
+                overlay.BackColor = Color.Transparent;
+                overlay.BorderColor = Color.Transparent;
+                overlay.BorderWidth = 0f;
+                overlay.Alignment = ContentAlignment.MiddleCenter;
+            }
+            OlvServerList.Invalidate();
+        }
+
+        private void InitializeMainFormBorder()
+        {
+            if (_mainBorderStrips != null) return;
+            _mainBorderStrips = new Panel[4];
+            for (int i = 0; i < 4; i++)
+            {
+                var p = new Panel
+                {
+                    TabStop = false,
+                    Margin = Padding.Empty,
+                    Padding = Padding.Empty
+                };
+                _mainBorderStrips[i] = p;
+                this.Controls.Add(p);
+                p.BringToFront();
+            }
+            this.SizeChanged += (s, e) => SyncMainFormBorderLayout();
+            SyncMainFormBorderLayout();
+            SyncMainFormBorderColor();
+        }
+
+        private void SyncMainFormBorderLayout()
+        {
+            if (_mainBorderStrips == null || this.IsDisposed) return;
+            const int t = 2;
+            int w = this.ClientSize.Width;
+            int h = this.ClientSize.Height;
+            if (w <= t * 2 || h <= t * 2) return;
+
+            _mainBorderStrips[0].SetBounds(0, 0, w, t);         // Top
+            _mainBorderStrips[1].SetBounds(0, h - t, w, t);     // Bottom
+            _mainBorderStrips[2].SetBounds(0, t, t, h - t * 2); // Left
+            _mainBorderStrips[3].SetBounds(w - t, t, t, h - t * 2); // Right
+
+            for (int i = 0; i < 4; i++)
+            {
+                _mainBorderStrips[i].BringToFront();
+            }
+        }
+
+        private static Color GetMutedMainBorderColor(AppThemeMode mode)
+        {
+            switch (mode)
+            {
+                case AppThemeMode.Nord:       return Color.FromArgb(94, 129, 172);  // Muted Frost Blue
+                case AppThemeMode.Forest:     return Color.FromArgb(62, 122, 92);   // Muted Emerald Pine
+                case AppThemeMode.Amber:      return Color.FromArgb(148, 110, 68);  // Muted Warm Amber
+                case AppThemeMode.Cyan:       return Color.FromArgb(46, 134, 178);  // Muted Cyan
+                case AppThemeMode.Violet:     return Color.FromArgb(116, 94, 182);  // Muted Violet
+                case AppThemeMode.Emerald:    return Color.FromArgb(44, 146, 114);  // Muted Emerald
+                case AppThemeMode.RetroPaper: return Color.FromArgb(156, 148, 130); // Muted Paper Border
+                case AppThemeMode.Sage:       return Color.FromArgb(110, 148, 132); // Muted Sage
+                case AppThemeMode.Light:      return Color.FromArgb(128, 146, 170); // Muted Slate Blue
+                case AppThemeMode.Dark:
+                default:                      return Color.FromArgb(88, 114, 142);  // Muted Steel Blue
+            }
+        }
+
+        private void SyncMainFormBorderColor()
+        {
+            if (_mainBorderStrips == null || this.IsDisposed) return;
+            Color c = GetMutedMainBorderColor(ThemeManager.ActiveMode);
+            for (int i = 0; i < 4; i++)
+            {
+                if (_mainBorderStrips[i] != null && !_mainBorderStrips[i].IsDisposed)
+                {
+                    _mainBorderStrips[i].BackColor = c;
+                    _mainBorderStrips[i].BringToFront();
+                }
             }
         }
 

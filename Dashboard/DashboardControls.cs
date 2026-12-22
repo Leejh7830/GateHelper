@@ -530,7 +530,7 @@ namespace GateHelper.Dashboard
             }
 
             // 하단 최대치 라벨
-            string maxStr = $"기준 한도: {_maximum:N0} MB";
+            string maxStr = $"표시 기준: {_maximum:N0} MB";
             var sz = g.MeasureString(maxStr, DashboardGdiCache.FontMainRegular);
             g.DrawString(maxStr, DashboardGdiCache.FontMainRegular, pal.TextMuted, new PointF(Width - sz.Width - 10, 68));
 
@@ -746,7 +746,7 @@ namespace GateHelper.Dashboard
             this.Size = new Size(190, 255);
         }
 
-        public void SetData(List<KeyValuePair<string, int>> serverCounts)
+        public void SetData(List<KeyValuePair<string, int>> serverCounts, int? totalAllCount = null)
         {
             _slices.Clear();
             if (serverCounts == null || serverCounts.Count == 0)
@@ -759,14 +759,16 @@ namespace GateHelper.Dashboard
                 return;
             }
 
-            int total = serverCounts.Sum(x => x.Value);
+            int total = totalAllCount.HasValue && totalAllCount.Value >= 0
+                ? Math.Max(totalAllCount.Value, serverCounts.Sum(x => x.Value))
+                : serverCounts.Sum(x => x.Value);
             _centerSub = $"{total:N0}회";
             _centerTitle = "총 접속 횟수";
             _bottomTitle = "서버별 접속 분포";
 
             var top1 = serverCounts[0];
             string topServerName = top1.Key;
-            _bottomHighlight = $"● 점유 1위: {topServerName}";
+            _bottomHighlight = $"● 가장 많이 접속: {topServerName}";
 
             int colorIdx = 0;
             foreach (var kv in serverCounts.Take(5))
@@ -1004,7 +1006,7 @@ namespace GateHelper.Dashboard
 
             // 4. 링 하단: 기능 명칭 & 절약 시간 연동
             string titleStr = _titleText;
-            string savedStr = $"● 누적 절약: {_savedTimeText}";
+            string savedStr = $"● 예상 절약: {_savedTimeText}";
 
             var titleSz = g.MeasureString(titleStr, DashboardGdiCache.FontTitleBold);
             var savedSz = g.MeasureString(savedStr, DashboardGdiCache.FontMainBold);
@@ -1128,7 +1130,7 @@ namespace GateHelper.Dashboard
                     _hoveredIndex = -1;
                     string hint = (CurrentMode == RhythmMode.Weekly7Days)
                         ? "오늘 24시간 타임라인으로 화면을 전환합니다."
-                        : "최근 7일 주간 활동 잔디로 화면을 전환합니다.";
+                        : "최근 7일 접속 현황으로 화면을 전환합니다.";
                     _tip.SetToolTip(this, hint);
                     Invalidate();
                 }
@@ -1270,8 +1272,8 @@ namespace GateHelper.Dashboard
         {
             int totalWeek = _weeklyItems.Sum(x => x.TotalCount);
             string title = _screenUnlockCount > 0
-                ? $"◈ 최근 7일 주간 활동 리듬 (주간 접속 {totalWeek:N0}회 · 잠금 해제 {_screenUnlockCount:N0}회)"
-                : $"◈ 최근 7일 주간 활동 리듬 (주간 총 {totalWeek:N0}회 접속)";
+                ? $"◈ 최근 7일 접속 현황 (주간 접속 {totalWeek:N0}회 · 누적 잠금 해제 {_screenUnlockCount:N0}회)"
+                : $"◈ 최근 7일 접속 현황 (주간 총 {totalWeek:N0}회 접속)";
 
             g.DrawString(title, DashboardGdiCache.FontSubBold, pal.TextTitle, 14, 5);
 
@@ -1369,7 +1371,7 @@ namespace GateHelper.Dashboard
             int todayTotal = _todayHourly.Sum();
             int currentHour = DateTime.Now.Hour;
             string title = _screenUnlockCount > 0
-                ? $"◈ 오늘 24시간 타임라인 (오늘 접속 {todayTotal:N0}회 · 잠금 해제 {_screenUnlockCount:N0}회 · 현재 {currentHour:D2}시)"
+                ? $"◈ 오늘 24시간 타임라인 (오늘 접속 {todayTotal:N0}회 · 누적 잠금 해제 {_screenUnlockCount:N0}회 · 현재 {currentHour:D2}시)"
                 : $"◈ 오늘 24시간 타임라인 (오늘 총 {todayTotal:N0}회 접속 · 현재 {currentHour:D2}시)";
 
             g.DrawString(title, DashboardGdiCache.FontSubBold, pal.TextTitle, 14, 5);
@@ -1411,6 +1413,15 @@ namespace GateHelper.Dashboard
                     g.DrawString(hStr, DashboardGdiCache.FontHourRegular, (h == currentHour ? pal.HourActive : pal.HourMuted), new PointF(bx - 1, startY + blockH + 2));
                 }
             }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                try { _tip?.Dispose(); } catch { }
+            }
+            base.Dispose(disposing);
         }
     }
     #endregion

@@ -14,7 +14,9 @@ namespace GateHelper.Dashboard
     {
         private readonly MaterialSkinManager _materialSkinManager;
         private bool _showOnlyAlerts = false;
-        private Font _gridBoldFont;
+        private static readonly Font _gridRegularFont = new Font("맑은 고딕", 9F, FontStyle.Regular);
+        private static readonly Font _gridBoldFont = new Font("맑은 고딕", 9F, FontStyle.Bold);
+        private ToolTip _cardToolTip;
         private static readonly Pen DarkBorderPen = new Pen(Color.FromArgb(110, 130, 155), 2f);
         private static readonly Pen LightBorderPen = new Pen(Color.FromArgb(120, 135, 155), 2f);
 
@@ -25,7 +27,6 @@ namespace GateHelper.Dashboard
 
             _materialSkinManager = MaterialSkinManager.Instance;
             _materialSkinManager.AddFormToManage(this);
-            _gridBoldFont = new Font("맑은 고딕", 9F, FontStyle.Bold);
         }
 
         protected override void OnShown(EventArgs e)
@@ -64,6 +65,7 @@ namespace GateHelper.Dashboard
         {
             ApplyThemeColors();
             ThemeManager.ActiveModeChanged += OnThemeModeChanged;
+            DashboardManager.StatsUpdated += OnDashboardStatsUpdated;
             SetupCardInteractions();
             UpdateAllViews();
 
@@ -71,6 +73,30 @@ namespace GateHelper.Dashboard
             tabControlMain.SelectedIndexChanged += TabControlMain_SelectedIndexChanged;
 
             UpdateTimerState();
+        }
+
+        private void OnDashboardStatsUpdated()
+        {
+            if (this.IsDisposed || !this.IsHandleCreated) return;
+            if (this.InvokeRequired)
+            {
+                try { this.BeginInvoke(new Action(OnDashboardStatsUpdated)); } catch { }
+                return;
+            }
+            UpdateTopKpiCards();
+            if (tabControlMain.SelectedTab == tpServer)
+            {
+                UpdateServerAccessView();
+            }
+            UpdateLastSyncLabel();
+        }
+
+        private void UpdateLastSyncLabel()
+        {
+            if (lblStoragePath != null && !lblStoragePath.IsDisposed)
+            {
+                lblStoragePath.Text = $"● 마지막 동기화: {DateTime.Now:HH:mm:ss} · 자동 동기화 중";
+            }
         }
 
         private void OnThemeModeChanged(AppThemeMode mode)
@@ -89,52 +115,55 @@ namespace GateHelper.Dashboard
 
         private void SetupCardInteractions()
         {
-            var tip = new ToolTip();
+            _cardToolTip?.Dispose();
+            _cardToolTip = new ToolTip();
 
             // 1. 가동 시간 카드 클릭 시 리소스 모니터 탭으로 이동
             string uptimeTip = "클릭 시 리소스 & 헬스 모니터 탭으로 이동합니다.";
             foreach (Control c in new Control[] { cardUptime, lblUptimeTitle, lblUptimeMain, lblUptimeSub })
             {
                 c.Cursor = Cursors.Hand;
-                tip.SetToolTip(c, uptimeTip);
+                _cardToolTip.SetToolTip(c, uptimeTip);
                 c.Click += (s, ev) => tabControlMain.SelectedTab = tpResource;
             }
 
-            // 2. 활동 카드 클릭 시 서버 접속 분석 탭으로 이동
-            string activityTip = "클릭 시 서버 접속 통계 & 자동 로그인 탭으로 이동합니다.";
+            // 2. 활동 카드 클릭 시 서버 접속 통계 탭으로 이동
+            string activityTip = "클릭 시 서버 접속 통계 탭으로 이동합니다.";
             foreach (Control c in new Control[] { cardActivity, lblActivityTitle, lblActivityMain, lblActivitySub })
             {
                 c.Cursor = Cursors.Hand;
-                tip.SetToolTip(c, activityTip);
+                _cardToolTip.SetToolTip(c, activityTip);
                 c.Click += (s, ev) => tabControlMain.SelectedTab = tpServer;
             }
 
-            // 3. 시스템 헬스 클릭 시 최근 중요 로그 탭으로 즉시 이동
+            // 3. 시스템 상태 클릭 시 최근 중요 로그 탭으로 즉시 이동
             string healthTip = "클릭 시 최근 중요 로그(Error/Warning) 탭으로 이동합니다.";
             foreach (Control c in new Control[] { cardHealth, lblHealthTitle, lblHealthMain, lblHealthSub })
             {
                 c.Cursor = Cursors.Hand;
-                tip.SetToolTip(c, healthTip);
+                _cardToolTip.SetToolTip(c, healthTip);
                 c.Click += (s, ev) =>
                 {
                     _showOnlyAlerts = true;
-                    btnFilterAlerts.Text = "📋 전체 로그 보기";
+                    btnFilterAlerts.Text = "📋 최근 로그 보기";
                     btnFilterAlerts.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
                     UpdateRecentLogsView();
                     tabControlMain.SelectedTab = tpLogs;
                 };
             }
 
-            // 4. RAM 정리 버튼 툴팁
-            tip.SetToolTip(btnGcCollect, "GateHelper 프로그램 자체 메모리만 안전하게 정리합니다.");
+            // 4. 메모리 정리 버튼 및 예상 절약 시간 가정 기준 툴팁
+            _cardToolTip.SetToolTip(btnGcCollect, "GateHelper 작업 메모리를 정리합니다. 일시적으로 느려질 수 있습니다.");
+            _cardToolTip.SetToolTip(gaugeAutoLogin, "예상 절약 시간 가정: 자동 로그인 25초 · 서버 접속 15초 · 잠금 해제 15초");
         }
 
         private void DashboardForm_FormClosing(object sender, FormClosingEventArgs e)
         {
             ThemeManager.ActiveModeChanged -= OnThemeModeChanged;
+            DashboardManager.StatsUpdated -= OnDashboardStatsUpdated;
             _materialSkinManager?.RemoveFormToManage(this);
             timerRefresh?.Stop();
-            try { _gridBoldFont?.Dispose(); } catch { }
+            try { _cardToolTip?.Dispose(); _cardToolTip = null; } catch { }
         }
 
         protected override void OnVisibleChanged(EventArgs e)
@@ -181,6 +210,7 @@ namespace GateHelper.Dashboard
             {
                 UpdateRecentLogsView();
             }
+            UpdateLastSyncLabel();
         }
 
         private void TimerRefresh_Tick(object sender, EventArgs e)
@@ -192,6 +222,7 @@ namespace GateHelper.Dashboard
             if (tabControlMain.SelectedTab == tpResource)
             {
                 UpdateResourceAndUptimeViews();
+                UpdateLastSyncLabel();
             }
         }
 
@@ -397,12 +428,12 @@ namespace GateHelper.Dashboard
                 dgv.BackgroundColor = dgvBg;
                 dgv.DefaultCellStyle.BackColor = dgvBg;
                 dgv.DefaultCellStyle.ForeColor = dgvCellText;
-                dgv.DefaultCellStyle.Font = new Font("맑은 고딕", 9F, FontStyle.Regular);
+                dgv.DefaultCellStyle.Font = _gridRegularFont;
                 dgv.DefaultCellStyle.SelectionBackColor = dgvSelBg;
                 dgv.DefaultCellStyle.SelectionForeColor = dgvSelText;
                 dgv.ColumnHeadersDefaultCellStyle.BackColor = dgvHeaderBg;
                 dgv.ColumnHeadersDefaultCellStyle.ForeColor = textMain;
-                dgv.ColumnHeadersDefaultCellStyle.Font = new Font("맑은 고딕", 9F, FontStyle.Bold);
+                dgv.ColumnHeadersDefaultCellStyle.Font = _gridBoldFont;
                 dgv.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
                 dgv.EnableHeadersVisualStyles = false;
                 dgv.GridColor = dgvGrid;
@@ -448,6 +479,7 @@ namespace GateHelper.Dashboard
             UpdateResourceAndUptimeViews();
             UpdateServerAccessView();
             UpdateRecentLogsView();
+            UpdateLastSyncLabel();
         }
 
         #region [ 1. 상단 KPI 카드 ]
@@ -481,15 +513,15 @@ namespace GateHelper.Dashboard
             int unackedErrors = stats.GetUnacknowledgedErrorCount();
             if (unackedErrors == 0)
             {
-                lblHealthMain.Text = "Clean ✨";
+                lblHealthMain.Text = "이상 없음";
                 lblHealthMain.ForeColor = isDark ? Color.FromArgb(100, 220, 100) : Color.FromArgb(22, 145, 72);
                 if (stats.LastErrorAcknowledgedTime.HasValue)
                 {
-                    lblHealthSub.Text = $"확인 완료 ({stats.LastErrorAcknowledgedTime.Value:HH:mm}) · 신규 에러 없음";
+                    lblHealthSub.Text = $"확인 완료 ({stats.LastErrorAcknowledgedTime.Value:HH:mm}) · 신규 오류 없음";
                 }
                 else
                 {
-                    lblHealthSub.Text = "최근 발생한 에러가 없습니다.";
+                    lblHealthSub.Text = "신규 오류 없음";
                 }
             }
             else
@@ -523,17 +555,17 @@ namespace GateHelper.Dashboard
             Color ramColor;
             if (snap.ProcessRamMb <= 150.0)
             {
-                ramStatus = "매우 쾌적 (Optimal)";
+                ramStatus = "쾌적";
                 ramColor = okGreen;
             }
             else if (snap.ProcessRamMb <= 300.0)
             {
-                ramStatus = "보통 (Normal)";
+                ramStatus = "보통";
                 ramColor = warnAmber;
             }
             else
             {
-                ramStatus = "주의/정리 권장 (High)";
+                ramStatus = "주의";
                 ramColor = dangerRed;
             }
             gaugeRam.SetGaugeData(snap.ProcessRamMb, 512, $"{snap.ProcessRamMb:F1} MB", ramStatus, ramColor);
@@ -541,31 +573,19 @@ namespace GateHelper.Dashboard
             // 2. 실시간 CPU & RAM 꺾은선 트렌드 차트에 샘플 푸시
             chartTrend.AddSample((float)snap.ProcessCpuPercent, (float)snap.ProcessRamMb);
 
-            // 3. 네트워크 핑 카드 갱신
+            // 3. 네트워크 핑 카드 갱신 (DashboardManager 단일 상태 문자열 사용)
             if (snap.NetworkPingMs >= 0)
             {
-                if (snap.NetworkPingMs <= 80)
-                {
-                    lblNetworkPing.Text = $"{snap.NetworkPingMs} ms · 정상";
-                    lblNetworkPing.ForeColor = okGreen;
-                }
-                else if (snap.NetworkPingMs <= 150)
-                {
-                    lblNetworkPing.Text = $"{snap.NetworkPingMs} ms · 주의 (지연)";
-                    lblNetworkPing.ForeColor = warnAmber;
-                }
-                else
-                {
-                    lblNetworkPing.Text = $"{snap.NetworkPingMs} ms · 느림 (지연)";
-                    lblNetworkPing.ForeColor = dangerRed;
-                }
+                string statusText = DashboardManager.FormatPingStatus(snap.NetworkPingMs);
+                lblNetworkPing.Text = $"{snap.NetworkPingMs} ms · {statusText}";
+                lblNetworkPing.ForeColor = snap.NetworkPingMs <= 80 ? okGreen : (snap.NetworkPingMs <= 150 ? warnAmber : dangerRed);
             }
             else
             {
                 lblNetworkPing.Text = "측정 중...";
                 lblNetworkPing.ForeColor = mutedColor;
             }
-            lblNetworkDetails.Text = $"• 게이트웨이 통신 상태: {snap.NetworkStatusText}\n• 실시간 3초주기 핑 패킷 측정 중";
+            lblNetworkDetails.Text = $"• 외부 네트워크 응답: {snap.NetworkStatusText}\n• 3초마다 응답 시간 측정 중";
 
             // 4. 드라이버 상태 & 스레드/핸들 정보
             string driverStr = snap.ChromeDriverRunning ? "🟢 ChromeDriver 활성" : "⚪ ChromeDriver 미실행";
@@ -583,9 +603,12 @@ namespace GateHelper.Dashboard
         private void UpdateServerAccessView()
         {
             var topServers = DashboardManager.GetTopServers(8);
+            int totalAllAccessCount = DashboardManager.Stats.ServerAccessCounts != null
+                ? DashboardManager.Stats.ServerAccessCounts.Values.Sum()
+                : 0;
 
-            // 1. 도넛 차트에 데이터 전달
-            chartServerDonut.SetData(topServers);
+            // 1. 도넛 차트에 데이터 + 전체 서버 합계 전달 (9개 이상 서버에서도 총합 일치)
+            chartServerDonut.SetData(topServers, totalAllAccessCount);
 
             // 2. DataGridView에 표 바인딩 (순위 색상 도넛 차트 일치 & 최근 접속 일시 연동)
             dgvTopServers.Rows.Clear();
@@ -667,13 +690,7 @@ namespace GateHelper.Dashboard
 
             int unacked = DashboardManager.Stats.GetUnacknowledgedErrorCount();
             btnAckLogs.Enabled = unacked > 0;
-            btnAckLogs.Text = unacked > 0 ? $"✔️ 로그 확인 ({unacked}건 클리어)" : "✔️ 모든 로그 확인됨";
-
-            // 주의/심각만 보기 필터 적용
-            if (_showOnlyAlerts)
-            {
-                logs = logs.Where(x => x.Level == "Warning" || x.Level == "Error" || x.Level == "Critical").ToList();
-            }
+            btnAckLogs.Text = unacked > 0 ? $"✔️ 로그 확인 완료로 표시 ({unacked}건)" : "✔️ 모든 로그 확인됨";
 
             foreach (var log in logs)
             {
@@ -732,9 +749,7 @@ namespace GateHelper.Dashboard
             }
             else
             {
-                txtLogDetail.Text = _showOnlyAlerts
-                    ? "🎉 최근 기록된 주의(Warning)나 심각(Error/Critical) 로그가 없습니다. 시스템이 아주 깨끗합니다!"
-                    : "🎉 최근 기록된 에러나 경고 로그가 없습니다. 시스템이 아주 깨끗합니다!";
+                txtLogDetail.Text = "표시할 주의·오류 로그가 없습니다.";
             }
         }
 
@@ -759,7 +774,7 @@ namespace GateHelper.Dashboard
         private void BtnFilterAlerts_Click(object sender, EventArgs e)
         {
             _showOnlyAlerts = !_showOnlyAlerts;
-            btnFilterAlerts.Text = _showOnlyAlerts ? "📋 전체 로그 보기" : "⚠️ 주의/심각만 보기";
+            btnFilterAlerts.Text = _showOnlyAlerts ? "📋 최근 로그 보기" : "⚠️ 주의/심각만 보기";
             btnFilterAlerts.Type = _showOnlyAlerts ? MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained : MaterialSkin.Controls.MaterialButton.MaterialButtonType.Outlined;
             UpdateRecentLogsView();
         }
@@ -771,10 +786,10 @@ namespace GateHelper.Dashboard
 
             // 2. 메시지박스 없이, 사용자가 즉시 주의/심각 로그를 모아볼 수 있도록 자동 전환
             _showOnlyAlerts = true;
-            btnFilterAlerts.Text = "📋 전체 로그 보기";
+            btnFilterAlerts.Text = "📋 최근 로그 보기";
             btnFilterAlerts.Type = MaterialSkin.Controls.MaterialButton.MaterialButtonType.Contained;
 
-            // 3. 전체 뷰 갱신 (상단 헬스 Clean 복구 + 주의/심각 로그 모아서 표시)
+            // 3. 전체 뷰 갱신 (상단 상태 복구 + 주의/심각 로그 모아서 표시)
             UpdateAllViews();
         }
 
@@ -784,17 +799,12 @@ namespace GateHelper.Dashboard
             {
                 double freedMb = DashboardManager.OptimizeSystem();
                 UpdateResourceAndUptimeViews();
-                ToastNotification.Show($"GateHelper 메모리 정리가 완료되었습니다. (약 {freedMb:F1} MB 회수)", "메모리 정리 완료", ToastIcon.Success, 3000);
+                ToastNotification.Show($"작업 메모리 약 {freedMb:F1} MB 감소", "메모리 정리 완료", ToastIcon.Success, 3000);
             }
             catch (Exception ex)
             {
                 ToastNotification.Show($"메모리 정리 중 오류: {ex.Message}", "오류", ToastIcon.Warning, 3500);
             }
-        }
-
-        private void BtnRefresh_Click(object sender, EventArgs e)
-        {
-            UpdateAllViews();
         }
 
         private void BtnOpenLogDir_Click(object sender, EventArgs e)
@@ -814,7 +824,7 @@ namespace GateHelper.Dashboard
         private void BtnResetStats_Click(object sender, EventArgs e)
         {
             var res = MessageBox.Show(
-                "누적 가동 시간, 서버 접속 카운트, 샌드박스 클리어 기록 등 모든 대시보드 통계를 초기화하시겠습니까?\n\n(※ 초기화 후에는 복구할 수 없습니다.)",
+                "누적 가동 시간, 서버 접속 카운트 등 모든 대시보드 통계를 초기화하시겠습니까?\n\n(※ 초기화 후에는 복구할 수 없습니다.)",
                 "통계 초기화 확인",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question
@@ -824,7 +834,7 @@ namespace GateHelper.Dashboard
             {
                 DashboardManager.ResetStats();
                 UpdateAllViews();
-                MessageBox.Show("대시보드 통계가 성공적으로 초기화되었습니다.", "알림", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("대시보드 통계를 초기화했습니다.", "알림", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 

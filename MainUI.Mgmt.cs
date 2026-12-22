@@ -418,9 +418,9 @@ namespace GateHelper
             _quickConnectTwoLineOverlay = new QuickConnectTwoLineOverlay(BtnQuickConnect);
 
             _quickSearchDropdown = new QuickSearchDropdown();
-            _quickSearchDropdown.ItemPicked += pair =>
+            _quickSearchDropdown.ItemPicked += candidate =>
             {
-                ApplyQuickSearchSelection(pair.Key, pair.Value);
+                ApplyQuickSearchSelection(candidate.SelectedText, candidate.TargetServer);
             };
             _quickSearchDropdown.Leave += (s, ev) =>
             {
@@ -663,7 +663,7 @@ namespace GateHelper
                 // 1) 드롭다운이 열려 있으면 현재 하이라이트된 후보 확정
                 if (_quickSearchDropdown != null && _quickSearchDropdown.TryGetSelected(out var picked))
                 {
-                    ApplyQuickSearchSelection(picked.Key, picked.Value);
+                    ApplyQuickSearchSelection(picked.SelectedText, picked.TargetServer);
                     return;
                 }
 

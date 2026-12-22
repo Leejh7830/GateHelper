@@ -165,30 +165,62 @@ namespace GateHelper.Dashboard
             }
         }
 
+        private static bool TryLoadStatsFromFile(string path, out DashboardStats loaded)
+        {
+            loaded = null;
+            if (!File.Exists(path)) return false;
+            try
+            {
+                byte[] cipherBytes = File.ReadAllBytes(path);
+                string json = DecryptString(cipherBytes);
+                if (!string.IsNullOrEmpty(json))
+                {
+                    var parsed = JsonConvert.DeserializeObject<DashboardStats>(json);
+                    if (parsed != null)
+                    {
+                        loaded = parsed;
+                        return true;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                LogManager.LogException(ex, LogManager.Level.Warning, $"Dashboard TryLoadStatsFromFile({Path.GetFileName(path)})");
+            }
+            return false;
+        }
+
         private static void LoadStats()
         {
             try
             {
-                // 1. 암호화된 .dat 파일이 존재하는 경우 (정상)
-                if (File.Exists(StatsFilePath))
+                string backupPath = StatsFilePath + ".bak";
+
+                // 1. 암호화된 .dat 파일 정상 로드
+                if (TryLoadStatsFromFile(StatsFilePath, out var primaryStats))
                 {
-                    byte[] cipherBytes = File.ReadAllBytes(StatsFilePath);
-                    string json = DecryptString(cipherBytes);
-                    if (!string.IsNullOrEmpty(json))
-                    {
-                        Stats = JsonConvert.DeserializeObject<DashboardStats>(json) ?? new DashboardStats();
-                        EnsureStatsIntegrity();
-                        return;
-                    }
+                    Stats = primaryStats;
+                    EnsureStatsIntegrity();
+                    return;
                 }
-                // 2. 기존 평문 .json 파일이 존재하는 경우 (암호화 마이그레이션)
-                else if (File.Exists(LegacyStatsFilePath))
+
+                // 2. 주 파일 손상 시 직전 정상 백업본(.bak)에서 자동 복구
+                if (TryLoadStatsFromFile(backupPath, out var backupStats))
+                {
+                    Stats = backupStats;
+                    EnsureStatsIntegrity();
+                    LogManager.LogMessage("[Dashboard] 주 통계 파일 손상이 감지되어 백업본(.bak)에서 자동 복구했습니다.", LogManager.Level.Warning);
+                    SaveStats();
+                    return;
+                }
+
+                // 3. 기존 평문 .json 파일이 존재하는 경우 (마이그레이션)
+                if (File.Exists(LegacyStatsFilePath))
                 {
                     string json = File.ReadAllText(LegacyStatsFilePath, Encoding.UTF8);
                     Stats = JsonConvert.DeserializeObject<DashboardStats>(json) ?? new DashboardStats();
                     EnsureStatsIntegrity();
 
-                    // 암호화된 파일로 즉시 저장 후 이전 평문 파일 삭제
                     SaveStats();
                     try { File.Delete(LegacyStatsFilePath); } catch { }
                     return;
@@ -237,7 +269,20 @@ namespace GateHelper.Dashboard
                     EnsureDashboardDirectory();
                     string json = JsonConvert.SerializeObject(Stats, Formatting.Indented);
                     byte[] cipherBytes = EncryptString(json);
-                    File.WriteAllBytes(StatsFilePath, cipherBytes);
+
+                    // 원자적 저장 + 직전 정상본 .bak 백업 유지 (쓰기 도중 종료로 인한 전체 초기화 방지)
+                    string tempPath = StatsFilePath + ".tmp";
+                    string backupPath = StatsFilePath + ".bak";
+                    File.WriteAllBytes(tempPath, cipherBytes);
+
+                    if (File.Exists(StatsFilePath))
+                    {
+                        File.Replace(tempPath, StatsFilePath, backupPath, ignoreMetadataErrors: true);
+                    }
+                    else
+                    {
+                        File.Move(tempPath, StatsFilePath);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -753,38 +798,40 @@ namespace GateHelper.Dashboard
             var snap = new SystemResourceSnapshot();
             snap.SessionUptime = _sessionStopwatch.Elapsed;
 
-            // 1. GateHelper Process
+            // 1. GateHelper Process (using으로 Process 핸들 즉시 해제)
             try
             {
-                var curProc = Process.GetCurrentProcess();
-                curProc.Refresh();
-                snap.ProcessRamMb = Math.Round((double)curProc.WorkingSet64 / (1024 * 1024), 1);
-                snap.ProcessPrivateRamMb = Math.Round((double)curProc.PrivateMemorySize64 / (1024 * 1024), 1);
-                snap.ThreadCount = curProc.Threads.Count;
-                snap.HandleCount = curProc.HandleCount;
-
-                // CPU % 계산
-                DateTime now = DateTime.UtcNow;
-                TimeSpan curTotal = curProc.TotalProcessorTime;
-                if (_lastCpuSampleTime != DateTime.MinValue)
+                using (var curProc = Process.GetCurrentProcess())
                 {
-                    double timeWindowMs = (now - _lastCpuSampleTime).TotalMilliseconds;
-                    if (timeWindowMs > 300)
-                    {
-                        double cpuUsedMs = (curTotal - _lastTotalProcessorTime).TotalMilliseconds;
-                        double rawCpu = (cpuUsedMs / (timeWindowMs * Environment.ProcessorCount)) * 100.0;
-                        _cachedCpuPercent = Math.Round(Math.Max(0.0, Math.Min(100.0, rawCpu)), 1);
+                    curProc.Refresh();
+                    snap.ProcessRamMb = Math.Round((double)curProc.WorkingSet64 / (1024 * 1024), 1);
+                    snap.ProcessPrivateRamMb = Math.Round((double)curProc.PrivateMemorySize64 / (1024 * 1024), 1);
+                    snap.ThreadCount = curProc.Threads.Count;
+                    snap.HandleCount = curProc.HandleCount;
 
+                    // CPU % 계산
+                    DateTime now = DateTime.UtcNow;
+                    TimeSpan curTotal = curProc.TotalProcessorTime;
+                    if (_lastCpuSampleTime != DateTime.MinValue)
+                    {
+                        double timeWindowMs = (now - _lastCpuSampleTime).TotalMilliseconds;
+                        if (timeWindowMs > 300)
+                        {
+                            double cpuUsedMs = (curTotal - _lastTotalProcessorTime).TotalMilliseconds;
+                            double rawCpu = (cpuUsedMs / (timeWindowMs * Environment.ProcessorCount)) * 100.0;
+                            _cachedCpuPercent = Math.Round(Math.Max(0.0, Math.Min(100.0, rawCpu)), 1);
+
+                            _lastCpuSampleTime = now;
+                            _lastTotalProcessorTime = curTotal;
+                        }
+                    }
+                    else
+                    {
                         _lastCpuSampleTime = now;
                         _lastTotalProcessorTime = curTotal;
                     }
+                    snap.ProcessCpuPercent = _cachedCpuPercent;
                 }
-                else
-                {
-                    _lastCpuSampleTime = now;
-                    _lastTotalProcessorTime = curTotal;
-                }
-                snap.ProcessCpuPercent = _cachedCpuPercent;
             }
             catch
             {
@@ -793,13 +840,24 @@ namespace GateHelper.Dashboard
 
             // 2. 네트워크 Ping 측정 (비동기 캐싱)
             TriggerBackgroundPingCheck();
-            snap.NetworkPingMs = _cachedPingMs;
+            snap.NetworkPingMs = System.Threading.Interlocked.Read(ref _cachedPingMs);
             snap.NetworkStatusText = _cachedPingStatus;
 
-            // 3. ChromeDriver Status
+            // 3. ChromeDriver Status (반환 Process 배열 즉시 Dispose)
             try
             {
-                snap.ChromeDriverRunning = Process.GetProcessesByName("chromedriver").Length > 0;
+                var chromeDrivers = Process.GetProcessesByName("chromedriver");
+                try
+                {
+                    snap.ChromeDriverRunning = chromeDrivers.Length > 0;
+                }
+                finally
+                {
+                    foreach (var p in chromeDrivers)
+                    {
+                        try { p.Dispose(); } catch { }
+                    }
+                }
                 snap.IsSeleniumDriverAlive = (MainUI._driver != null);
             }
             catch
@@ -811,18 +869,25 @@ namespace GateHelper.Dashboard
             return snap;
         }
 
-        // 네트워크 핑 캐시
+        // 네트워크 핑 캐시 (스레드 안전)
         private static long _cachedPingMs = -1;
-        private static string _cachedPingStatus = "초기화 중";
+        private static volatile string _cachedPingStatus = "측정 중";
         private static DateTime _lastPingCheckTime = DateTime.MinValue;
-        private static bool _isPingChecking = false;
+        private static int _isPingChecking = 0;
+
+        public static string FormatPingStatus(long pingMs)
+        {
+            if (pingMs < 0) return _cachedPingStatus;
+            if (pingMs <= 80) return "정상";
+            if (pingMs <= 150) return "주의 (지연)";
+            return "느림 (지연)";
+        }
 
         private static void TriggerBackgroundPingCheck()
         {
-            if (_isPingChecking) return;
             if ((DateTime.UtcNow - _lastPingCheckTime).TotalSeconds < 3.0) return;
+            if (System.Threading.Interlocked.CompareExchange(ref _isPingChecking, 1, 0) != 0) return;
 
-            _isPingChecking = true;
             _lastPingCheckTime = DateTime.UtcNow;
 
             System.Threading.Tasks.Task.Run(async () =>
@@ -834,26 +899,25 @@ namespace GateHelper.Dashboard
                         var reply = await ping.SendPingAsync("8.8.8.8", 1200);
                         if (reply.Status == System.Net.NetworkInformation.IPStatus.Success)
                         {
-                            _cachedPingMs = reply.RoundtripTime;
-                            if (_cachedPingMs <= 80) _cachedPingStatus = "정상";
-                            else if (_cachedPingMs <= 150) _cachedPingStatus = "주의 (다소 지연)";
-                            else _cachedPingStatus = "지연 감지";
+                            long ms = reply.RoundtripTime;
+                            System.Threading.Interlocked.Exchange(ref _cachedPingMs, ms);
+                            _cachedPingStatus = FormatPingStatus(ms);
                         }
                         else
                         {
-                            _cachedPingMs = -1;
+                            System.Threading.Interlocked.Exchange(ref _cachedPingMs, -1);
                             _cachedPingStatus = "응답 없음";
                         }
                     }
                 }
                 catch
                 {
-                    _cachedPingMs = -1;
-                    _cachedPingStatus = "사내망/오프라인";
+                    System.Threading.Interlocked.Exchange(ref _cachedPingMs, -1);
+                    _cachedPingStatus = "외부 응답 없음 (사내망/오프라인)";
                 }
                 finally
                 {
-                    _isPingChecking = false;
+                    System.Threading.Interlocked.Exchange(ref _isPingChecking, 0);
                 }
             });
         }
