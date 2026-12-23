@@ -13,6 +13,33 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-23 하단 자물쇠 버튼(타이머·락스크린 감시 토글) + 옵션 체크 제거 + J1 정리 (`6ab3a9d`, function 전담)
+
+#### A. 마이그레이션 판단 — [부분 동의 → Muse 권장안(기존 `AutoScreenUnlock` 영구 저장·무손실 승계) 채택]
+- **근거**: 옵션 화면에서 `CBox_AutoScreenUnlock`을 제거했으므로, 자물쇠 버튼이 단일 출처가 됩니다. 만약 직전 "세션 한정·재시작 시 ON 복귀"를 적용하면 기존에 `AutoScreenUnlock = false`로 저장해 둔 사용자가 업데이트/재시작만으로 갑자기 락스크린 감시·비밀번호 자동 입력이 켜지는 의도치 않은 동작 변경이 발생합니다.
+- **확정 동작**: 자물쇠 버튼 상태를 기존 `AppSettings.AutoScreenUnlock` 필드에 그대로 저장(`Util_Option.SaveUserOptions(_appSettings)`)하여 **마이그레이션 무손실**로 유지합니다(기존 저장값 승계, 신규 사용자 기본값 `false`). 직전 "세션 한정·재시작 시 ON 복귀"는 이 무손실 영구 저장 방식으로 대체합니다. `OptionForm`은 `AutoScreenUnlock`을 읽거나 덮어쓰지 않으므로 이중 제어가 원천 차단됩니다.
+
+#### B. 구현 내역 (`6ab3a9d`)
+1. **버튼 위치·순서 (`MainUI.Designer.cs`, `Utils/Util_Control.cs`)**:
+   - 하단 4개 버튼 순서를 **확장(`PicBox_Arrow`, X=228) → 자물쇠(`PicBox_Lock`, X=269) → 테마변경(`PicBox_Setting`, X=310) → 릴리즈(`PicBox_Question`, X=351)**로 배치했습니다(좌측 `lblPopupStatus`와 충분한 간격 확보).
+   - `Util_Control.MovePictureBoxIcons` 및 `ToggleFormLayout`에 `lockPicBox`를 연결해 창 확장/축소 양쪽에서 4개 버튼 순서를 일관 유지합니다.
+2. **도트 아이콘·시각 구분 (`Utils/DotIconAnimator.cs`, `MainUI.cs`)**:
+   - `DotIconShapes.LockClosed`(ON·테마 액센트 색) / `DotIconShapes.LockOpen`(OFF·회색) 13×13 도트 아이콘 추가 및 `_lockIconAnimator` 모핑 애니메이션(`Dispose` 포함) 연결.
+   - 툴팁: ON `"락스크린·타이머 감시 켜짐 — 클릭하면 일시정지"` / OFF `"감시 일시정지 중 (타이머 정지) — 클릭하면 재개"`.
+3. **ON/OFF 타이머·배지 제어 (`MainUI.cs`)**:
+   - 생성자에서 `_appSettings = Util_Option.LoadUserOptions()`를 `timer1` 기동보다 먼저 호출하고 `ApplyLockMonitorState(animateIcon: false, saveOption: false)`로 초기 상태 일치.
+   - **OFF**: `timer1.Stop()`, `TimerStatusChecker_Tick` 진입부·스킵 경로·`finally` 모두 `_appSettings.AutoScreenUnlock` 가드로 재시작 차단, `lblPopupStatus` OFF 갱신, `lblDriverStatus`/`lblInternetStatus`를 회색 `"Driver PAUSED"` / `"Net PAUSED"`로 표시해 낡은 배지 오인 방지.
+   - **ON 재개**: `_bgMonitor?.Reset()`(`_lastWindowCount = -1` 강제 재동기화) + `Util_Option.ResetUnlockCooldown()` + `lblPopupStatus` 즉시 갱신·펄스 + `timer1.Start()`. 접속·인증 인터락(`IsConnecting`/`IsAuthInProgress`)과 충돌 없음.
+4. **옵션 체크 제거 (`OptionForm.Designer.cs`, `OptionForm.cs`)**:
+   - `CBox_AutoScreenUnlock` 컨트롤·툴팁·로드·저장 전부 제거(단일 출처 = 메인 자물쇠 버튼).
+5. **J1 정리 (`Utils/Util.cs:1`)**:
+   - 미사용 `using ClosedXML.Excel;` 제거 완료.
+
+#### C. 검증 결과
+- **Windows MSBuild Release Rebuild CI**: Run `51430394059` 통과 (1분 12초, `0 Warnings, 0 Errors`).
+
+---
+
 ### Muse 검토 — 2026-12-23 `.cs` 분리 4순위 + 자물쇠 버튼 보완 기록 `a1b3057`~`21f811a` (function)
 
 - 검토 범위: 마지막 커밋 `21f811a` 포함. 직전 watermark `c033761` 이후 4커밋(자물쇠 위치 확정 기록 `2950d04`, 분리 4순위 `a1b3057`, 오토스크린언락 이동·버튼 순서 보완 기록 `666450a`, 분리 CI 검증·J1 답변 `21f811a`). 실화면 검증은 못 했고, 빌드는 Antigravity가 남긴 CI Run `51424042349`(0 Warnings, 0 Errors)를 근거로 봅니다.
