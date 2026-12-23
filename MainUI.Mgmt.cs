@@ -405,6 +405,7 @@ namespace GateHelper
         }
 
 
+        private static readonly Font _quickSearchInputFont = new Font("맑은 고딕", 13f, FontStyle.Regular, GraphicsUnit.Pixel);
         private Point _quickSearchMouseDownScreenPt;
         private bool _quickSearchMouseDownArmed;
 
@@ -413,6 +414,13 @@ namespace GateHelper
         // ==========================================================
         private void InitializeQuickSearchUI()
         {
+            TxtQuickSearch.Font = _quickSearchInputFont;
+            var initInnerBox = TxtQuickSearch.Controls.OfType<TextBox>().FirstOrDefault();
+            if (initInnerBox != null)
+            {
+                initInnerBox.Font = _quickSearchInputFont;
+            }
+
             UpdateQuickSearchHint();
             BtnQuickConnect.Text = "검색 대기";
             BtnQuickConnect.Enabled = false;
@@ -453,7 +461,7 @@ namespace GateHelper
             TxtQuickSearch.LocationChanged += TxtQuickSearch_LocationChanged;
 
             // F3 추가 요구 1 + #11: 입력칸 클릭 토글 (MaterialTextBox2 내부 TextBox에 직접 바인딩하여 중복 발화 방지)
-            var innerBox = TxtQuickSearch.Controls.OfType<TextBox>().FirstOrDefault();
+            var innerBox = initInnerBox ?? TxtQuickSearch.Controls.OfType<TextBox>().FirstOrDefault();
             Control clickTarget = (Control)innerBox ?? TxtQuickSearch;
             clickTarget.MouseDown -= TxtQuickSearch_InputMouseDown;
             clickTarget.MouseDown += TxtQuickSearch_InputMouseDown;

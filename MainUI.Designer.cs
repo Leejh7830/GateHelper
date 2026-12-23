@@ -1017,7 +1017,7 @@ namespace GateHelper
             // lblDriverStatus
             // 
             this.lblDriverStatus.AutoSize = true;
-            this.lblDriverStatus.Location = new System.Drawing.Point(24, 613);
+            this.lblDriverStatus.Location = new System.Drawing.Point(24, 633);
             this.lblDriverStatus.Name = "lblDriverStatus";
             this.lblDriverStatus.Size = new System.Drawing.Size(37, 12);
             this.lblDriverStatus.TabIndex = 29;
@@ -1026,7 +1026,7 @@ namespace GateHelper
             // lblInternetStatus
             // 
             this.lblInternetStatus.AutoSize = true;
-            this.lblInternetStatus.Location = new System.Drawing.Point(23, 583);
+            this.lblInternetStatus.Location = new System.Drawing.Point(24, 603);
             this.lblInternetStatus.Name = "lblInternetStatus";
             this.lblInternetStatus.Size = new System.Drawing.Size(46, 12);
             this.lblInternetStatus.TabIndex = 30;
@@ -1077,7 +1077,7 @@ namespace GateHelper
             // lblPopupStatus
             // 
             this.lblPopupStatus.AutoSize = true;
-            this.lblPopupStatus.Location = new System.Drawing.Point(24, 643);
+            this.lblPopupStatus.Location = new System.Drawing.Point(24, 663);
             this.lblPopupStatus.Name = "lblPopupStatus";
             this.lblPopupStatus.Size = new System.Drawing.Size(40, 12);
             this.lblPopupStatus.TabIndex = 45;
@@ -1155,7 +1155,7 @@ namespace GateHelper
             this.TxtQuickSearch.BackgroundImageLayout = System.Windows.Forms.ImageLayout.None;
             this.TxtQuickSearch.CharacterCasing = System.Windows.Forms.CharacterCasing.Normal;
             this.TxtQuickSearch.Depth = 0;
-            this.TxtQuickSearch.Font = new System.Drawing.Font("Microsoft Sans Serif", 16F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Pixel);
+            this.TxtQuickSearch.Font = new System.Drawing.Font("맑은 고딕", 13F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Pixel);
             this.TxtQuickSearch.HideSelection = true;
             this.TxtQuickSearch.ImeMode = System.Windows.Forms.ImeMode.NoControl;
             this.TxtQuickSearch.LeadingIcon = null;
