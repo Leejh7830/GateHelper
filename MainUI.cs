@@ -69,6 +69,7 @@ namespace GateHelper
         private ContextMenuStrip contextMenuStrip;
         private ContextMenuStrip _themeMenu;
         private DotMorphIconAnimator _arrowIconAnimator;
+        private DotMorphIconAnimator _lockIconAnimator;
         private DotMorphIconAnimator _themeIconAnimator;
         private DotMorphIconAnimator _questionIconAnimator;
         private ButtonDotSpinner _buttonDotSpinner;
@@ -212,10 +213,17 @@ namespace GateHelper
 
             InitializeThemeSelectorMenu();
             _arrowIconAnimator = new DotMorphIconAnimator(PicBox_Arrow, 240f);
+            _lockIconAnimator = new DotMorphIconAnimator(PicBox_Lock, 240f);
             _themeIconAnimator = new DotMorphIconAnimator(PicBox_Setting, 340f);
             _questionIconAnimator = new DotMorphIconAnimator(PicBox_Question, 240f);
             _buttonDotSpinner = new ButtonDotSpinner();
             _statusBadgePulser = new StatusBadgePulser();
+
+            // 💡 앱 세팅 초기화 시, 옵션 저장 파일이 있다면 불러옵니다. (자물쇠 버튼 초기 상태·타이머 기동 여부 결정)
+            _appSettings = Util_Option.LoadUserOptions();
+            ConnectionProfiler.Enabled = _appSettings.EnablePerfProfiling;
+            RdpBannerOverlayManager.ApplyStyle(_appSettings.RdpBannerColor, _appSettings.RdpBannerSize, _appSettings.RdpBannerOpacity);
+            RdpBannerOverlayManager.SetEnabled(_appSettings.ShowRdpServerBanner);
 
             // 저장된 사용자 테마 복원 (프로그램 재시작 시 유지)
             AppThemeMode savedTheme = ThemeManager.LoadThemePreference();
@@ -241,13 +249,7 @@ namespace GateHelper
             );
 
             timer1.Tick += TimerStatusChecker_Tick;
-            timer1.Start();
-
-            // 💡 앱 세팅 초기화 시, 옵션 저장 파일이 있다면 불러옵니다.
-            _appSettings = Util_Option.LoadUserOptions();
-            ConnectionProfiler.Enabled = _appSettings.EnablePerfProfiling;
-            RdpBannerOverlayManager.ApplyStyle(_appSettings.RdpBannerColor, _appSettings.RdpBannerSize, _appSettings.RdpBannerOpacity);
-            RdpBannerOverlayManager.SetEnabled(_appSettings.ShowRdpServerBanner);
+            ApplyLockMonitorState(animateIcon: false, saveOption: false);
 
             LogMessage("프로그램 초기화 완료", Level.Info);
         }
@@ -257,10 +259,16 @@ namespace GateHelper
         {
             timer1.Stop();
 
+            // 자물쇠 버튼이 OFF(감시 일시정지) 상태면 타이머 재시작 없이 즉시 종료
+            if (_appSettings == null || !_appSettings.AutoScreenUnlock)
+            {
+                return;
+            }
+
             // 서버 접속 중이거나, 자동 로그인 인증(OTP 등) 진행 중이면 이번 틱은 완전 스킵
             if (Util_Connect.IsConnecting || Util_Connect.IsAuthInProgress)
             {
-                timer1.Start();
+                if (_appSettings.AutoScreenUnlock) timer1.Start();
                 return;
             }
 
@@ -273,7 +281,7 @@ namespace GateHelper
                 }
                 else
                 {
-                    timer1.Start();
+                    if (_appSettings.AutoScreenUnlock) timer1.Start();
                     return;
                 }
             }
@@ -288,14 +296,14 @@ namespace GateHelper
                 bool popupFeatureOn = _appSettings.AutoScreenUnlock;
                 Util_Option.UpdatePopupStatus(lblPopupStatus, popupFeatureOn, Util_Option.GetLockHandledCount(), driverOn);
 
-                if (driverOn)
+                if (driverOn && popupFeatureOn)
                 {
                     // Util_BackgroundMonitor를 통해 탭 상태 동기화 및 화면 잠금 감지 수행
                     await _bgMonitor.ExecuteTickAsync(async () =>
                     {
-                        if (popupFeatureOn)
+                        if (_appSettings != null && _appSettings.AutoScreenUnlock)
                         {
-                            await HandleScreenLockAutomation(popupFeatureOn);
+                            await HandleScreenLockAutomation(true);
                         }
                     });
                 }
@@ -317,7 +325,10 @@ namespace GateHelper
             finally
             {
                 _isStatusTickRunning = false;
-                timer1.Start();
+                if (_appSettings != null && _appSettings.AutoScreenUnlock && !this.IsDisposed)
+                {
+                    timer1.Start();
+                }
             }
         }
 
@@ -1368,7 +1379,7 @@ return [0, cells.length];";
             }
         }
 
-        private void ApplyBottomIconsTheme(bool animateThemeIcon = false, bool updateThemeIcon = true, bool animateArrowIcon = false)
+        private void ApplyBottomIconsTheme(bool animateThemeIcon = false, bool updateThemeIcon = true, bool animateArrowIcon = false, bool animateLockIcon = false)
         {
             AppThemeMode mode = _themeManager?.CurrentMode ?? ThemeManager.ActiveMode;
             Color accent = ThemeManager.GetIconAccentColor(mode);
@@ -1378,6 +1389,16 @@ return [0, cells.length];";
                 DotIconShape arrowShape = changeArrow ? DotIconShapes.ArrowRight : DotIconShapes.ArrowLeft;
                 if (animateArrowIcon) _arrowIconAnimator.AnimateTo(arrowShape, accent);
                 else _arrowIconAnimator.SetImmediate(arrowShape, accent);
+            }
+            if (_lockIconAnimator != null)
+            {
+                bool isMonitorOn = _appSettings != null && _appSettings.AutoScreenUnlock;
+                DotIconShape lockShape = isMonitorOn ? DotIconShapes.LockClosed : DotIconShapes.LockOpen;
+                Color lockColor = isMonitorOn
+                    ? accent
+                    : (ThemeManager.IsDarkBased(mode) ? Color.FromArgb(120, 130, 145) : Color.FromArgb(148, 163, 184));
+                if (animateLockIcon) _lockIconAnimator.AnimateTo(lockShape, lockColor);
+                else _lockIconAnimator.SetImmediate(lockShape, lockColor);
             }
             if (updateThemeIcon && _themeIconAnimator != null)
             {
@@ -1389,6 +1410,73 @@ return [0, cells.length];";
             {
                 _questionIconAnimator.SetImmediate(DotIconShapes.Question, accent);
             }
+        }
+
+        private void ApplyLockMonitorState(bool animateIcon, bool saveOption)
+        {
+            if (_appSettings == null) return;
+            bool isOn = _appSettings.AutoScreenUnlock;
+
+            if (saveOption)
+            {
+                Util_Option.SaveUserOptions(_appSettings);
+            }
+
+            if (isOn)
+            {
+                Util_Option.ResetUnlockCooldown();
+                _bgMonitor?.Reset();
+                bool driverReady = _driver != null && string.Equals(_lastDriverStatus, "ON", StringComparison.OrdinalIgnoreCase);
+                Util_Option.UpdatePopupStatus(lblPopupStatus, true, Util_Option.GetLockHandledCount(), driverReady);
+                if (animateIcon) _statusBadgePulser?.Trigger(lblPopupStatus);
+                if (timer1 != null && !timer1.Enabled)
+                {
+                    timer1.Start();
+                }
+            }
+            else
+            {
+                timer1?.Stop();
+                Util_Option.UpdatePopupStatus(lblPopupStatus, false, Util_Option.GetLockHandledCount(), false);
+
+                // OFF 중에는 타이머가 정지되어 Driver/Network 배지가 낡은 값으로 오인되지 않도록 일시정지 상태로 구분 표시
+                Color pausedBadgeColor = Color.FromArgb(110, 118, 129);
+                if (lblDriverStatus != null)
+                {
+                    lblDriverStatus.Text = "Driver PAUSED";
+                    lblDriverStatus.BackColor = pausedBadgeColor;
+                    lblDriverStatus.ForeColor = Color.White;
+                }
+                if (lblInternetStatus != null)
+                {
+                    lblInternetStatus.Text = "Net PAUSED";
+                    lblInternetStatus.BackColor = pausedBadgeColor;
+                    lblInternetStatus.ForeColor = Color.White;
+                }
+            }
+
+            ApplyBottomIconsTheme(animateThemeIcon: false, updateThemeIcon: false, animateArrowIcon: false, animateLockIcon: animateIcon);
+            UpdateLockButtonTooltip();
+        }
+
+        private void UpdateLockButtonTooltip()
+        {
+            if (toolTip_Question1 == null || PicBox_Lock == null) return;
+            bool isOn = _appSettings != null && _appSettings.AutoScreenUnlock;
+            string tip = isOn
+                ? "락스크린·타이머 감시 켜짐 — 클릭하면 일시정지"
+                : "감시 일시정지 중 (타이머 정지) — 클릭하면 재개";
+            toolTip_Question1.SetToolTip(PicBox_Lock, tip);
+        }
+
+        private void PicBox_Lock_Click(object sender, EventArgs e)
+        {
+            if (_appSettings == null) return;
+            _appSettings.AutoScreenUnlock = !_appSettings.AutoScreenUnlock;
+            ApplyLockMonitorState(animateIcon: true, saveOption: true);
+            LogMessage(_appSettings.AutoScreenUnlock
+                ? "[감시 재개] 자물쇠 토글 ON — 5초 타이머 및 락스크린 자동 감시를 시작합니다."
+                : "[감시 일시정지] 자물쇠 토글 OFF — 5초 타이머 및 락스크린 감시를 정지합니다.", Level.Info);
         }
 
         private void ApplySelectedTheme(AppThemeMode mode)
@@ -1427,7 +1515,7 @@ return [0, cells.length];";
             Util_Control.ToggleFormLayout(
                 this, PicBox_Arrow, PicBox_Setting, PicBox_Question, BtnOption1, BtnLogValidator, TxtQuickSearch, BtnQuickConnect,
                 FormOriginalSize, FormExtendedSize, TabSelector1,
-                tabSelector1OriginalSize, GroupConnect1, groupConnect1OriginalSize, TabControl1.Size, ref changeArrow, BtnDashboard);
+                tabSelector1OriginalSize, GroupConnect1, groupConnect1OriginalSize, TabControl1.Size, ref changeArrow, BtnDashboard, PicBox_Lock);
             ApplyBottomIconsTheme(animateThemeIcon: false, updateThemeIcon: false, animateArrowIcon: true);
         }
 
@@ -1583,6 +1671,7 @@ return [0, cells.length];";
             toolTip_Question1.SetToolTip(BtnOpenConfig1, "설정 파일(settings.config) 열기");
             toolTip_Question1.SetToolTip(LblResetUI, "창 위치 및 레이아웃 기본값으로 원복");
             toolTip_Question1.SetToolTip(PicBox_Arrow, "창 크기 확장 / 축소");
+            UpdateLockButtonTooltip();
             toolTip_Question1.SetToolTip(PicBox_Setting, "테마 변경");
             toolTip_Question1.SetToolTip(PicBox_Question, "릴리즈 노트 열기");
             toolTip_Question1.SetToolTip(BtnDashboard, "대시보드 열기");
@@ -1664,6 +1753,7 @@ return [0, cells.length];";
             DashboardManager.OnAppClosing();
             _themeMenu?.Dispose();
             _arrowIconAnimator?.Dispose();
+            _lockIconAnimator?.Dispose();
             _themeIconAnimator?.Dispose();
             _questionIconAnimator?.Dispose();
             _buttonDotSpinner?.Dispose();

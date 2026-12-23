@@ -33,7 +33,6 @@ namespace GateHelper
             this.CBox_AutoLogin = new MaterialSkin.Controls.MaterialCheckbox();
             this.CBox_ServerClickConnect = new MaterialSkin.Controls.MaterialCheckbox();
             this.CBox_TestMode = new MaterialSkin.Controls.MaterialCheckbox();
-            this.CBox_AutoScreenUnlock = new MaterialSkin.Controls.MaterialCheckbox();
             this.materialButton1 = new MaterialSkin.Controls.MaterialButton();
             this.materialButton2 = new MaterialSkin.Controls.MaterialButton();
             this.textBox1 = new System.Windows.Forms.TextBox();
@@ -115,22 +114,6 @@ namespace GateHelper
             this.CBox_TestMode.TabIndex = 6;
             this.CBox_TestMode.Text = "Test Mode";
             this.CBox_TestMode.UseVisualStyleBackColor = true;
-            // 
-            // CBox_AutoScreenUnlock
-            // 
-            this.CBox_AutoScreenUnlock.AutoSize = true;
-            this.CBox_AutoScreenUnlock.Depth = 0;
-            this.CBox_AutoScreenUnlock.Location = new System.Drawing.Point(17, 132);
-            this.CBox_AutoScreenUnlock.Margin = new System.Windows.Forms.Padding(0);
-            this.CBox_AutoScreenUnlock.MouseLocation = new System.Drawing.Point(-1, -1);
-            this.CBox_AutoScreenUnlock.MouseState = MaterialSkin.MouseState.HOVER;
-            this.CBox_AutoScreenUnlock.Name = "CBox_AutoScreenUnlock";
-            this.CBox_AutoScreenUnlock.ReadOnly = false;
-            this.CBox_AutoScreenUnlock.Ripple = true;
-            this.CBox_AutoScreenUnlock.Size = new System.Drawing.Size(172, 37);
-            this.CBox_AutoScreenUnlock.TabIndex = 3;
-            this.CBox_AutoScreenUnlock.Text = "Auto Screen Unlock";
-            this.CBox_AutoScreenUnlock.UseVisualStyleBackColor = true;
             // 
             // materialButton1
             // 
@@ -399,7 +382,6 @@ namespace GateHelper
             this.Controls.Add(this.BtnGeminiApiKey);
             this.Controls.Add(this.CBox_RemoveDuplicate);
             this.Controls.Add(this.CBox_ServerClickConnect);
-            this.Controls.Add(this.CBox_AutoScreenUnlock);
             this.Controls.Add(this.CBox_TestMode);
             this.Controls.Add(this.CBox_AutoLogin);
             this.Controls.Add(this.materialButton2);
@@ -423,7 +405,6 @@ namespace GateHelper
         private MaterialSkin.Controls.MaterialCheckbox CBox_AutoLogin;
         private MaterialSkin.Controls.MaterialCheckbox CBox_ServerClickConnect;
         private MaterialSkin.Controls.MaterialCheckbox CBox_TestMode;
-        private MaterialSkin.Controls.MaterialCheckbox CBox_AutoScreenUnlock;
         private MaterialSkin.Controls.MaterialButton materialButton1;
         private MaterialSkin.Controls.MaterialButton materialButton2;
         private System.Windows.Forms.TextBox textBox1;

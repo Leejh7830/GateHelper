@@ -25,7 +25,7 @@ namespace GateHelper
             control.Location = new Point(x, y);
         }
 
-        public static void MovePictureBoxIcons(Form form, PictureBox pictureBoxA, PictureBox pictureBoxB, PictureBox pictureBoxC, Control pictureBoxOption, Control btnLogValidator, Control txtQuickSearch, Control btnQuickConnect, Size formOriginalSize, bool isExpanded, Control btnDashboard = null)
+        public static void MovePictureBoxIcons(Form form, PictureBox pictureBoxA, PictureBox pictureBoxB, PictureBox pictureBoxC, Control pictureBoxOption, Control btnLogValidator, Control txtQuickSearch, Control btnQuickConnect, Size formOriginalSize, bool isExpanded, Control btnDashboard = null, PictureBox pictureBoxLock = null)
         {
             int iconSpacing = 10;
             int xPos;
@@ -34,12 +34,19 @@ namespace GateHelper
             int formWidth = isExpanded ? form.ClientSize.Width : formOriginalSize.Width;
             int formHeight = isExpanded ? form.ClientSize.Height : formOriginalSize.Height;
 
+            // 우측부터 릴리즈(C) ← 테마(B) ← 자물쇠(Lock) ← 확장(A) 순 배치
             xPos = formWidth - pictureBoxC.Width - iconSpacing;
             yPos = formHeight - pictureBoxC.Height - 10;
             pictureBoxC.Location = new Point(xPos, yPos);
 
             xPos -= pictureBoxB.Width + iconSpacing;
             pictureBoxB.Location = new Point(xPos, yPos);
+
+            if (pictureBoxLock != null)
+            {
+                xPos -= pictureBoxLock.Width + iconSpacing;
+                pictureBoxLock.Location = new Point(xPos, yPos);
+            }
 
             xPos -= pictureBoxA.Width + iconSpacing;
             pictureBoxA.Location = new Point(xPos, yPos);
@@ -104,7 +111,8 @@ namespace GateHelper
             Size groupConnectOriginalSize,
             Size tabControlSize,
             ref bool changeArrow,
-            Control btnDashboard = null)
+            Control btnDashboard = null,
+            PictureBox lockPicBox = null)
         {
             if (changeArrow)
             {
@@ -116,7 +124,7 @@ namespace GateHelper
 
                 changeArrow = false;
 
-                MovePictureBoxIcons(form, arrowPicBox, settingPicBox, questionPicBox, BtnOption1, BtnLogValidator, TxtQuickSearch, BtnQuickConnect, formOriginalSize, true, btnDashboard);
+                MovePictureBoxIcons(form, arrowPicBox, settingPicBox, questionPicBox, BtnOption1, BtnLogValidator, TxtQuickSearch, BtnQuickConnect, formOriginalSize, true, btnDashboard, lockPicBox);
             }
             else
             {
@@ -127,7 +135,7 @@ namespace GateHelper
 
                 changeArrow = true;
 
-                MovePictureBoxIcons(form, arrowPicBox, settingPicBox, questionPicBox, BtnOption1, BtnLogValidator, TxtQuickSearch, BtnQuickConnect, formOriginalSize, false, btnDashboard);
+                MovePictureBoxIcons(form, arrowPicBox, settingPicBox, questionPicBox, BtnOption1, BtnLogValidator, TxtQuickSearch, BtnQuickConnect, formOriginalSize, false, btnDashboard, lockPicBox);
             }
         }
 

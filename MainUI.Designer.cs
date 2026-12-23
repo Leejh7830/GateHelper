@@ -104,6 +104,7 @@ namespace GateHelper
             this.BtnLogValidator = new MaterialSkin.Controls.MaterialButton();
             this.BtnDashboard = new MaterialSkin.Controls.MaterialButton();
             this.PicBox_Arrow = new System.Windows.Forms.PictureBox();
+            this.PicBox_Lock = new System.Windows.Forms.PictureBox();
             this.PicBox_Setting = new System.Windows.Forms.PictureBox();
             this.GroupConnect1.SuspendLayout();
             this.GroupPreset1.SuspendLayout();
@@ -119,6 +120,7 @@ namespace GateHelper
             this.GroupRef2.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.PicBox_Question)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.PicBox_Arrow)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.PicBox_Lock)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.PicBox_Setting)).BeginInit();
             this.SuspendLayout();
             // 
@@ -1224,13 +1226,24 @@ namespace GateHelper
             // PicBox_Arrow
             // 
             this.PicBox_Arrow.Image = global::GateHelper.Properties.Resources.arrow_right;
-            this.PicBox_Arrow.Location = new System.Drawing.Point(269, 653);
+            this.PicBox_Arrow.Location = new System.Drawing.Point(228, 653);
             this.PicBox_Arrow.Name = "PicBox_Arrow";
             this.PicBox_Arrow.Size = new System.Drawing.Size(35, 33);
             this.PicBox_Arrow.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage;
             this.PicBox_Arrow.TabIndex = 26;
             this.PicBox_Arrow.TabStop = false;
             this.PicBox_Arrow.Click += new System.EventHandler(this.PicBox_Arrow_Click);
+            // 
+            // PicBox_Lock
+            // 
+            this.PicBox_Lock.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.PicBox_Lock.Location = new System.Drawing.Point(269, 653);
+            this.PicBox_Lock.Name = "PicBox_Lock";
+            this.PicBox_Lock.Size = new System.Drawing.Size(35, 33);
+            this.PicBox_Lock.SizeMode = System.Windows.Forms.PictureBoxSizeMode.StretchImage;
+            this.PicBox_Lock.TabIndex = 27;
+            this.PicBox_Lock.TabStop = false;
+            this.PicBox_Lock.Click += new System.EventHandler(this.PicBox_Lock_Click);
             // 
             // PicBox_Setting
             // 
@@ -1261,6 +1274,7 @@ namespace GateHelper
             this.Controls.Add(this.lblInternetStatus);
             this.Controls.Add(this.lblDriverStatus);
             this.Controls.Add(this.PicBox_Arrow);
+            this.Controls.Add(this.PicBox_Lock);
             this.Controls.Add(this.PicBox_Setting);
             this.Controls.Add(this.BtnOpenLog1);
             this.Controls.Add(this.BtnReConfig1);
@@ -1294,6 +1308,7 @@ namespace GateHelper
             this.GroupRef2.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)(this.PicBox_Question)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.PicBox_Arrow)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.PicBox_Lock)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.PicBox_Setting)).EndInit();
             this.ResumeLayout(false);
             this.PerformLayout();
@@ -1325,6 +1340,7 @@ namespace GateHelper
         private MaterialSkin.Controls.MaterialButton BtnReConfig1;
         private MaterialSkin.Controls.MaterialButton BtnOpenLog1;
         private System.Windows.Forms.PictureBox PicBox_Setting;
+        private System.Windows.Forms.PictureBox PicBox_Lock;
         private System.Windows.Forms.PictureBox PicBox_Arrow;
         private System.Windows.Forms.TabPage tabPage3;
         private System.Windows.Forms.TabPage tabPage4;

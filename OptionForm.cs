@@ -88,7 +88,6 @@ namespace GateHelper
             {
                 { CBox_RemoveDuplicate, "서버 목록에서 중복 항목을 자동으로 제거합니다." },
                 { CBox_ServerClickConnect, "목록의 서버를 더블클릭하면 바로 접속됩니다." },
-                { CBox_AutoScreenUnlock, "GateOne 화면 잠금을 감지하여\n30분 간격 팝업 비밀번호를 자동 입력합니다." },
                 { CBox_TestMode, "실제 접속 없이 테스트 모드로 동작합니다." },
                 { CBox_AutoLogin, "Config 계정으로 자동 로그인하며,\n메일 인증번호(OTP)를 자동 입력합니다." },
                 { CBox_SaveOption, "현재 설정된 옵션을 저장하여\n다음 실행 시 그대로 적용됩니다." },
@@ -189,7 +188,6 @@ namespace GateHelper
             {
                 CBox_RemoveDuplicate.Checked = AppSettings.RemoveDuplicates;
                 CBox_AutoLogin.Checked = AppSettings.AutoLogin;
-                CBox_AutoScreenUnlock.Checked = AppSettings.AutoScreenUnlock;
                 CBox_ServerClickConnect.Checked = AppSettings.ServerClickConnect;
                 CBox_SaveOption.Checked = AppSettings.SaveOption;
                 CBox_EncryptCredentialsOnStart.Checked = AppSettings.EncryptCredentialsOnStart;
@@ -233,10 +231,9 @@ namespace GateHelper
         {
             if (AppSettings != null)
             {
-                // ⭐ UI의 변경사항을 AppSettings 객체에 저장
+                // ⭐ UI의 변경사항을 AppSettings 객체에 저장 (AutoScreenUnlock은 메인 자물쇠 버튼이 단일 출처이므로 여기서 덮어쓰지 않음)
                 AppSettings.RemoveDuplicates = CBox_RemoveDuplicate.Checked;
                 AppSettings.AutoLogin = CBox_AutoLogin.Checked;
-                AppSettings.AutoScreenUnlock = CBox_AutoScreenUnlock.Checked;
                 AppSettings.TestMode = CBox_TestMode.Enabled && CBox_TestMode.Checked;
                 AppSettings.ServerClickConnect = CBox_ServerClickConnect.Checked;
                 AppSettings.SaveOption = CBox_SaveOption.Checked;
