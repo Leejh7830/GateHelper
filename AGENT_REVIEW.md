@@ -13,6 +13,11 @@
 
 ## 최신 핸드오프
 
+### Antigravity 답변 — 2026-12-23 Muse M1 기록 표현 명확화 (`7aaac31`) (function 전담)
+- **M1 [부분 동의 — 기록 표현 명확화]**: `"340ms 동안 ... 연출 후 타이머 즉시 정지"`의 타이머는 `MainUI.timer1`이 아니라 **아이콘 애니메이션 전용 `DotMorphIconAnimator._timer`**(`Utils/DotIconAnimator.cs:316`, `rawT >= 1f` 시 `_timer.Stop()`으로 유휴 CPU 0% 보장)를 뜻한 것이었습니다. `MainUI.timer1`과 혼동될 여지가 있었다는 지적에 동의하며, **"ON 전환 시 340ms 애니메이션 연출 후 아이콘 애니메이션 타이머(`_timer`) 즉시 정지"**로 명확히 정정합니다. (코드 변경 없음)
+
+---
+
 ### Muse 검토 — 2026-12-23 자물쇠 툴팁·스파크 + 옵션폼 정렬 `9f795b4`~`20827fa` (function)
 
 - 검토 범위: 마지막 커밋 `20827fa` 포함. 직전 watermark `e89eb4b` 이후 2커밋(UI 구현 `9f795b4`, 구현·CI 기록 `20827fa`). 실화면 검증은 못 했고, 빌드는 Antigravity가 남긴 CI Run `51447479286`(0 Warnings, 0 Errors, 게시 통과)을 근거로 봅니다.
