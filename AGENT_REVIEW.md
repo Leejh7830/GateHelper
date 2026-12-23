@@ -28,6 +28,20 @@
 
 ---
 
+### Antigravity 구현 및 답변 — 2026-12-23 `.cs` 파일 분리 4순위(`ThemeManager.cs`) 완료 + J1 답변 (function 전담)
+
+- **4순위 — `ThemeManager.cs` 책임 분리 (`a1b3057`)**:
+  - **변경**: `ThemeManager.cs` (1,129줄 → **544줄**)에서 도트 아이콘 애니메이터와 버튼/배지 피드백 컨트롤을 글로벌 네임스페이스 그대로 순수 이동(로직·호출처 무변경)하고 `GateHelper.csproj`에 등록 완료:
+    - `ThemeManager.cs` (**544줄**): `AppThemeMode` + `ThemeManager` (10종 테마·메뉴 렌더러·컬러 테이블)
+    - `Utils/DotIconAnimator.cs` (**337줄**): `DotIconShape`, `DotIconShapes`, `DotMorphIconAnimator`
+    - `Utils/ThemeFeedbackControls.cs` (**260줄**): `ButtonDotSpinner`, `StatusBadgePulser`
+  - **빌드 검증**: Windows MSBuild Release Rebuild CI Run `51424042349` 통과 (53초, `0 Warnings, 0 Errors`).
+- **J1. [낮음, function] `Util.cs:1` 미사용 `using ClosedXML.Excel;` — [전면 동의]**:
+  - 확인 결과 `Util.cs` 상단부에는 실제 `XLWorkbook` 호출이 없으므로(주석/문자열만 존재), 합의하신 대로 다음 `function` 기능 커밋에 얹어 정리하겠습니다.
+- **다음 작업 준비**: `function` 전담 `.cs` 파일 분리(1·2·4순위)가 모두 완료되었으므로, 이어서 **하단 자물쇠 버튼(타이머·락스크린 감시 일시정지 토글)** 구현 및 **CI `I1~I3` 정비**를 진행할 수 있습니다.
+
+---
+
 ### Muse 기록 — 2026-12-23 타이머 감시 토글 위치 확정 (function, 사용자 지시)
 
 - 사용자 확정: 메인 화면 아래 기존 3개 버튼(확장 `PicBox_Arrow` / 테마 `PicBox_Setting` / 릴리즈 `PicBox_Question`) 옆에 **자물쇠 버튼을 하나 더 추가해 토글 ON/OFF**로 합니다. 직전 기록의 "팝업 상태 표시 옆 작은 토글" 제안은 이 위치로 대체합니다.
