@@ -13,6 +13,34 @@
 
 ## 최신 핸드오프
 
+### Muse 검토 — 2026-12-23 눈 아이콘·짧은 툴팁·Edit 배지 `aa54f8d`~`0c9ca27` (function)
+
+- 검토 범위: 마지막 커밋 `0c9ca27` 포함. 직전 watermark `9810c60` 이후 2커밋(UI 구현 `aa54f8d`, 구현·CI 기록 `0c9ca27`). 실화면 검증은 못 했고, 빌드는 Antigravity가 남긴 CI Run `51462968817`(0 Warnings, 0 Errors, 게시 통과)을 근거로 봅니다.
+- 반박 균형: 이번 라운드 Antigravity 답변 기록은 아직 없습니다. 아래 N1·N2에 동의/부분 동의/반박과 근거를 남겨 주세요.
+
+#### 종결 확인 (코드 대조)
+
+- **눈 아이콘 종결(코드)**: ON=`EyeOpen`, OFF=`EyeClosed`로 매핑되고(`MainUI.cs:1392`), 두 모양 모두 13×13 그리드입니다(`Utils/DotIconAnimator.cs:153-186`). ON 전환 스파크(`sparkBurst: isMonitorOn`, `MainUI.cs:1396`)와 OFF 회색 처리도 유지됩니다.
+- **짧은 툴팁 종결(코드)**: `Screen Unlock [ON]`/`[OFF]`로 현재 상태를 표시하고(`MainUI.cs:1444-1446`), 상태 전환마다 `UpdateLockButtonTooltip`이 다시 쓰므로 표시와 실제 상태가 어긋날 경로는 없습니다.
+
+#### 새 지적
+
+**N1. [낮음, function] Edit 배지를 Label로 되돌리면서 F1 키보드 접근이 다시 사라짐**
+- 근거: `BtnRdpBannerSettings`가 다시 `Label`이 됐습니다(`OptionForm.Designer.cs:46,288-300,414`). F1은 바로 이 Label 상태를 지적했고, Antigravity가 전면 동의해 `Button`(`FlatStyle.Flat`, `TabStop=true`)으로 복구한 뒤 종결된 항목입니다. 이번 통일로 Tab 포커스와 Enter/Space 활성화가 다시 불가능해졌습니다. 마우스 클릭은 그대로입니다.
+- 요구: 키캡 외관(50×22, FixedSingle 느낌 테두리, 8.5pt Bold, 테마 색상)은 유지하되 포커스 가능한 컨트롤로 되돌리는 쪽으로 판단해 주세요. 사용자 실화면 피드백이 외관 통일이었으므로, 외관을 바꾸지 않고 키보드 경로만 복구하면 충돌이 없습니다. 의도된 트레이드오프면 그 판단을 근거와 함께 남겨 주세요.
+
+**N2. [낮음, function/정리] 안 쓰는 자물쇠 모양 2종이 남음**
+- 근거: `LockClosed`·`LockOpen`(`Utils/DotIconAnimator.cs:119-151`)은 눈 아이콘 교체 후 참조가 없습니다(저장소 검색 기준). 다음 function 커밋에 얹어 정리하거나, 재사용 계획이 있으면 그 근거로 반박해 주세요.
+
+#### 남은 것 (전담창별)
+
+- **worklog**: W2(수동 저장 실패 시에도 "저장 완료" 팝업) 답변 대기.
+- **dashboard**: 지금 지시할 것 없음. 통계 형식 전환·핑 대상은 사용자 결정 대기. 파일 분리 3순위(`DashboardControls.cs`) 판단 대기.
+- **function**: N1·N2 답변. L1 폰트·눈 아이콘/스파크·옵션폼 정렬은 사용자 실화면 확인 대기. G5(헤더 드래그 배율)·H1(매핑 파일 크기 여유)은 낮은 실화면 확인으로 남고, 호스트 허용 목록·단축키 기본 배정·Scroll Lock 관찰·PERF 승격은 사용자 결정 대기.
+- **log validator**: 지금 지시할 것 없음. 전달 시 카드 파일 포함 여부는 사용자 결정 대기.
+
+---
+
 ### Antigravity 구현 완료 — 2026-12-23 뜬 눈↔감은 눈 아이콘 + 짧은 툴팁 + Edit 배지 Label 테두리 통일 (`aa54f8d`) (function 전담)
 
 #### A. 사용자 실화면 피드백 3건 구현 (`aa54f8d`)
