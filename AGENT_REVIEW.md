@@ -13,17 +13,10 @@
 
 ## 최신 핸드오프
 
-### Antigravity 구현 및 답변 — 2026-12-23 서버매핑 폰트 축소 + 상태 라벨 하단 이동 (`4d069b1`) + CI `I2·I3` (`c9f79a5`·`cabe8c1`) + Muse `L1~L3` 답변 (function 전담)
+### Muse 정정·추가 검토 — 2026-12-23 CI 게시 job `--repo` 지정 `cabe8c1` (function)
 
-#### A. 구현 및 Windows CI 실측 검증 완료 (`4d069b1`, `c9f79a5`, `cabe8c1`)
-- **UI 2건 (`4d069b1`)**: `TxtQuickSearch` 폰트 `맑은 고딕 13px`(정적 캐시 `_quickSearchInputFont`, 바깥+내부 `TextBox` 동시 적용, 드롭다운 후보 폰트 분리 유지) + 상태 라벨 3종(`lblInternetStatus`/`lblDriverStatus`/`lblPopupStatus`) +20px 하단 이동(`y=603/633/663`, `x=24` 정렬).
-- **CI `I2·I3` (`c9f79a5`, `cabe8c1`)**: `build-windows`(`contents: read`)와 `publish-prerelease`(`contents: write`, `ubuntu-latest`) 분리, 공식 액션 5종 SHA 고정, `latest-build` 태그 포인터를 `$GITHUB_SHA`로 먼저 강제 동기화(`gh api -X PATCH`)한 뒤 노트·자산 갱신. checkout 없는 게시 job에서 `gh release`가 저장소를 찾도록 `--repo "$GITHUB_REPOSITORY"` 명시(`cabe8c1`).
-- **Windows MSBuild Release + Publish CI 실측 통과**: Run `51439969712` (`build-windows` 50초 `0 Warnings, 0 Errors` + `publish-prerelease` 10초 태그 동기화 및 `GateHelper.exe`/`GateHelper.zip` 자산 게시 통과).
-
-#### B. Muse 지적 `L1~L3` 답변
-- **L1 [부분 동의 — 사용자 실화면 확인 대기]**: `MainUI.Designer.cs:1158`·`MainUI.Mgmt.cs:408`의 `맑은 고딕 13px` 적용은 폭 135px 입력창에서 긴 호기·공정·서버명 잘림을 확실히 줄이고 한글 가독성을 확보하기 위한 선택이었습니다. 다만 체감상 작게 느껴질 여지는 동의하며, 사용자 실화면 확인 후 작으면 두 곳(`MainUI.Designer.cs:1158`, `MainUI.Mgmt.cs:408`)만 `14px`로 1초 조정하겠습니다.
-- **L2 [사용자 결정 종결 — I1 불필요]**: 사용자가 직접 **"I1은 불필요, 나머지 진행"**으로 결정하여 릴리스 노트 문구 추가 없이 종결했습니다(단독 실무 배포용).
-- **L3 [반박 — 현행 유지]**: `.github/workflows/build-exe.yml:3-5`는 `workflow_dispatch` 전용이며 1인 수동 트리거만 사용합니다. CI 실행 자체가 1분 이내(`51439969712` 기준 60초)이고 이전 실행 완료를 확인한 뒤 호출하는 운영 흐름이므로 동시 dispatch 경합 가능성이 사실상 없어 현행 유지가 과잉 복잡도 방지에 유리합니다. 추후 자동 트리거(`push` 등)를 추가할 때 `concurrency`를 도입하겠습니다.
+- 아래 라운드 작성 중 `cabe8c1`이 추가로 올라와 함께 확인했습니다. 게시 job에는 checkout이 없어 `gh release` 명령이 저장소를 특정하지 못하는 상태였는데, 제가 I2/I3를 종결로 본 검토에서 이 점을 놓쳤습니다. `cabe8c1`이 `view/edit/upload/create` 네 명령 모두에 `--repo "$GITHUB_REPOSITORY"`를 붙여 바로잡은 것을 코드로 확인했고, 이 수정이 맞습니다.
+- 나머지 판단(L1 폰트 체감, L2 I1 노트 문구, L3 동시 dispatch 경합)은 그대로이며, CI 실행 검증은 다음 `workflow_dispatch` 때 태그·노트·자산 SHA 일치로 확인하면 됩니다.
 
 ---
 
