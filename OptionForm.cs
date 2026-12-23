@@ -372,19 +372,13 @@ namespace GateHelper
         {
             Color bg = IsDarkModeEnabled ? Color.FromArgb(44, 52, 66) : Color.FromArgb(236, 240, 246);
             Color fg = IsDarkModeEnabled ? Color.FromArgb(56, 189, 248) : Color.FromArgb(30, 58, 138);
-            Color btnFg = IsDarkModeEnabled ? Color.FromArgb(236, 242, 250) : Color.FromArgb(30, 58, 138);
-            Color btnBorder = IsDarkModeEnabled ? Color.FromArgb(56, 189, 248) : Color.FromArgb(148, 163, 184);
             if (LblRdpSwitcherKey != null) { LblRdpSwitcherKey.BackColor = bg; LblRdpSwitcherKey.ForeColor = fg; LblRdpSwitcherKey.BringToFront(); }
             if (LblBringMainKey != null) { LblBringMainKey.BackColor = bg; LblBringMainKey.ForeColor = fg; LblBringMainKey.BringToFront(); }
             if (BtnRdpBannerSettings != null)
             {
+                if (LblRdpSwitcherKey != null) BtnRdpBannerSettings.Font = LblRdpSwitcherKey.Font;
                 BtnRdpBannerSettings.BackColor = bg;
-                BtnRdpBannerSettings.ForeColor = btnFg;
-                BtnRdpBannerSettings.FlatAppearance.BorderSize = 1;
-                BtnRdpBannerSettings.FlatAppearance.BorderColor = btnBorder;
-                BtnRdpBannerSettings.FlatAppearance.MouseOverBackColor = IsDarkModeEnabled
-                    ? Color.FromArgb(58, 70, 88)
-                    : Color.FromArgb(219, 228, 242);
+                BtnRdpBannerSettings.ForeColor = fg;
                 BtnRdpBannerSettings.BringToFront();
             }
         }
