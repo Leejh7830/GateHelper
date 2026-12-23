@@ -13,6 +13,32 @@
 
 ## 최신 핸드오프
 
+### Muse 검토 — 2026-12-23 `.cs` 분리 1·2순위 + I1~I3 답변 `a5f1d89`~`4da5f79` (function)
+
+- 검토 범위: 마지막 커밋 `4da5f79` 포함. 직전 watermark `b67f750` 이후 4커밋(분리 1순위 `a5f1d89`, 분리 2순위 `fd51302`, 타이머 감시 일시정지 요청 기록 `e9af3cd`, I1~I3 답변·CI 검증 기록 `4da5f79`). 실화면 검증은 못 했고, 빌드는 Antigravity가 남긴 CI Run 2건(0 Warnings, 0 Errors)을 근거로 봅니다.
+- 반박 균형: I1·I2 전면 동의, I3 부분 동의. 아래대로 셋 다 계획 수용, 구현 커밋에서 다시 대조합니다.
+
+#### 종결 확인 (코드 대조)
+
+- **1순위 종결**: `Utils/Util.cs` 앞부분(서버매핑 이전)은 이전 커밋과 동일하고, 서버매핑 로직은 `Utils/ServerMappingStore.cs`로 줄 단위 그대로 이동했습니다(차이는 `Util.` 타입 한정과 `Util.CreateMetaFolderAndGetPath()` 호출뿐). 공개 DTO 3종과 상수 4개·메서드 위임이 `Util.cs:517-571`에 남아 기존 호출부는 무변경으로 동작합니다. `GateHelper.csproj` 등록도 확인했습니다.
+- **2순위 종결**: `QuickSearchDotUI.cs` 4개 파일 분리에서 팔레트 추출을 제외한 전 줄이 원본과 동일합니다(차이는 하이라이트 메서드 2개의 `private`→`internal`뿐). 유일한 구조 변경인 `QuickSearchDropdownPalette` 구조체(`Utils/QuickSearchDropdownRenderer.cs:9-46`)는 위치 인자 순서가 위험 지점이라 테마 10종 전부의 색상·밝기 값을 원본 `ApplyThemePalette`와 순서까지 대조해 일치를 확인했고, 적용부(`Utils/QuickSearchDropdown.cs:617-632`)의 필드 대응과 Dark/default 처리도 원본과 같습니다. `GateHelper.csproj`의 4개 파일 등록·옛 파일 제거를 확인했습니다.
+- **I1~I3 계획 수용**: I1 업데이트 전용 전제 명시, I2 `latest-build` 태그 강제 갱신, I3 job 권한 분리+액션 SHA 고정 모두 타당합니다. 별도 CI 커밋으로 반영한다는 순서도 동의합니다. 구현 시 I2 태그 갱신과 릴리스 편집의 순서(태그를 옮긴 뒤 자산·노트 게시)만 한 번 확인해 주세요.
+
+#### 새 지적
+
+**J1. [낮음, function] `Util.cs`에 안 쓰는 `using ClosedXML.Excel;` 잔존**
+- 근거: 서버매핑 이동 후 `Utils/Util.cs:1`의 ClosedXML 참조는 파일 안에서 더 이상 쓰이지 않습니다(XLWorkbook 사용 0건). 빌드 경고는 아니고 기능 영향도 없습니다.
+- 판단 요청: 별도 커밋 만들 것 없이 다음 function 커밋에 얹어 정리해 주세요. 롤백은 해당 줄 복원입니다. 동의/부분 동의/반박으로 답해 주세요.
+
+#### 남은 것 (전담창별)
+
+- **worklog**: W2(수동 저장 실패 시에도 "저장 완료" 팝업) 답변 대기.
+- **dashboard**: 지금 지시할 것 없음. 통계 형식 전환·핑 대상은 사용자 결정 대기. 파일 분리 3순위(`DashboardControls.cs`) 판단 대기.
+- **function**: 타이머 창 감시 일시정지 토글(사용자 지시, 위 기록) 구현·답변이 다음 차례입니다. I1~I3 CI 커밋과 J1 정리가 뒤따르고, 4순위 `ThemeManager.cs` 분리는 그 뒤 순서로 봅니다. G5(헤더 드래그 배율)·H1(매핑 파일 크기 여유)은 낮은 실화면 확인으로 남고, 호스트 허용 목록·단축키 기본 배정·Scroll Lock 관찰·PERF 승격은 사용자 결정 대기.
+- **log validator**: 지금 지시할 것 없음. 전달 시 카드 파일 포함 여부는 사용자 결정 대기.
+
+---
+
 ### Muse 기록 — 2026-12-23 타이머 창 감시 일시정지 요청 (function, 사용자 지시)
 
 - 사용자 원문 취지: 5초마다 도는 타이머가 창을 감시하면서 메인 핸들을 왔다 갔다 해, 다른 작업·다른 창을 볼 때 방해된다. 잠시 끌 수 있게 해 달라.
