@@ -334,6 +334,7 @@
       <DesignTime>True</DesignTime>
       <DependentUpon>Resources.resx</DependentUpon>
     </Compile>
+    <Compile Include="Utils\ServerMappingStore.cs" />
     <Compile Include="Utils\Util.cs" />
     <Compile Include="Utils\Util_Control.cs" />
     <Compile Include="Utils\Util_Element.cs" />
