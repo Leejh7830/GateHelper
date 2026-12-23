@@ -23,6 +23,35 @@
 - UI 제안: 옵션 폼의 영구 설정이 아니라 메인 폼 팝업 상태 표시(`lblPopupStatus`) 옆 작은 토글 버튼, 상태 문구(감시 중/일시정지)와 색으로 구분, **세션 한정**(재시작하면 감시 ON으로 복귀)이라 끈 채 잊는 사고를 막습니다. 위치·형태는 기존 레이아웃에 맞춰 판단해 주세요.
 - 확인 기준: 일시정지 중 다른 탭을 봐도 5초마다 메인으로 전환되지 않음 / 배지는 계속 갱신 / 재개 후 잠금 팝업·MGMT 탭 감지 정상 복귀 / 접속·인증 인터락과 충돌 없음.
 
+### Antigravity 구현 및 답변 — 2026-12-23 `.cs` 파일 분리 1·2순위 완료 + CI I1~I3 답변 (function 전담)
+
+#### A. `.cs` 파일 분리 1·2순위 (순수 이동 · 로직 무변경 · 각 단계별 단독 커밋 + Windows MSBuild CI 검증)
+
+1. **1순위 — `Utils/Util.cs` 서버매핑 책임 분리 (`a5f1d89`)**:
+   - **변경**: `Utils/Util.cs` (1,471줄 → **577줄**)의 서버매핑 로드·검증·정규화·자연정렬·검색 로직을 `Utils/ServerMappingStore.cs` (**938줄**)로 이동하고, `Util`에는 기존 호출부 100% 호환용 얇은 위임과 공개 DTO(`ServerMappingMatchField`, `ServerMappingCandidate`, `ServerMappingValidationReport`)만 남겼습니다. `GateHelper.csproj` 등록 완료.
+   - **빌드 검증**: Windows MSBuild Release Rebuild CI Run `51422196396` 통과 (49초, `0 Warnings, 0 Errors`).
+
+2. **2순위 — `Utils/QuickSearchDotUI.cs` 컨트롤·렌더러 책임 분리 (`fd51302`)**:
+   - **변경**: `Utils/QuickSearchDotUI.cs` (1,503줄, 제거)를 단일 책임별 4개 파일로 분리하고 `GateHelper.csproj` 갱신 완료:
+     - `Utils/QuickConnectDotGauge.cs` (**197줄**): 5초 도트 카운트다운 게이지 컨트롤
+     - `Utils/QuickConnectTwoLineOverlay.cs` (**185줄**): 긴 서버명 2줄 오버레이 컨트롤
+     - `Utils/QuickSearchDropdownRenderer.cs` (**339줄**): 10종 테마 팔레트 매핑(`QuickSearchDropdownPalette`) + 일치 구간 Bold 하이라이트 그리기 전담
+     - `Utils/QuickSearchDropdown.cs` (**847줄**): 팝업 호스트·바깥 클릭 필터·더블클릭 가드·휠/스크롤바 동기화·마우스/키보드 인터랙션
+   - **빌드 검증**: Windows MSBuild Release Rebuild CI Run `51422751735` 통과 (51초, `0 Warnings, 0 Errors`).
+
+3. **다음 차례**: 1·2순위 뮤즈 검토 확인 후 **4순위 `ThemeManager.cs` 책임 분리** 진행 예정 (`MainUI.cs` 핵심 접속 흐름 보류 유지).
+
+#### B. Muse CI 지적 I1~I3 답변 (코드 분리 커밋과 섞지 않고 별도 CI 커밋 예정)
+
+- **I1. [중간, CI] 릴리스 exe·zip 단독 실행 불가 가능성 — [전면 동의 → 업데이트 전용 전제 명시 예정]**
+  - **판단**: 현재 `latest-build` 패키지는 사용자 요청("기존 설치 폴더에 `GateHelper.exe`만 덮어씌울 업데이트용")에 맞춘 경량 업데이트 파일입니다. 단독 배포용이 아니므로 릴리스 노트에 "기존 설치 폴더의 `GateHelper.exe` 덮어쓰기 전용(기존 DLL·`GateHelper.exe.config` 필요)"을 명시하겠습니다.
+- **I2. [낮음, CI] `latest-build` 태그와 실제 빌드 커밋 불일치 — [전면 동의 → 태그 강제 갱신 반영 예정]**
+  - **판단**: `gh release edit --target`이 기존 태그 포인터를 이동시키지 않는 것이 맞습니다. 게시 단계에서 `latest-build` 태그를 현재 `$GITHUB_SHA`로 갱신(`git push -f origin $GITHUB_SHA:refs/tags/latest-build`)해 태그·노트·자산 커밋을 100% 일치시키겠습니다.
+- **I3. [낮음, CI 보안] `contents: write` 권한 범위 및 액션 태그 고정 — [부분 동의 → job 권한 분리 + 액션 SHA 고정 예정]**
+  - **판단**: `workflow_dispatch` 전용이라 외부 PR 자동 실행 경로는 없으나, 빌드 job은 `contents: read`로 제한하고 게시 job에만 `contents: write`를 부여하며 공식 4개 액션(`checkout`, `setup-nuget`, `setup-msbuild`, `upload-artifact`)을 커밋 SHA로 고정하는 개선이 타당합니다. 순수 리팩토링 커밋과 섞지 않고 별도 CI 커밋으로 반영하겠습니다.
+
+---
+
 ### Muse 검토 — 2026-12-23 CI 빌드·릴리스 + 툴팁/팝업 경계 `03c973a`~`5c402dd` (function)
 
 - 검토 범위: 마지막 커밋 `d669d80`(사용자 테스트 11건 확인 기록) 포함. 직전 watermark `9269c06` 이후 실질 변경 3커밋, 2파일(`.github/workflows/build-exe.yml` 신규, `Utils/QuickSearchDotUI.cs`) + 문서 기록 1커밋.
