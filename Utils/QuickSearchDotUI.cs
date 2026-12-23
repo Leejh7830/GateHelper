@@ -408,6 +408,7 @@ namespace GateHelper
         private QuickSearchPopupHost _popupHost;
         private Form _boundOwnerForm;
         private Control _anchorInput;
+        private Rectangle _popupScreenBounds = Rectangle.Empty;
         private bool _isPopupOpen;
         private PopupOutsideMessageFilter _outsideFilter;
         private PostPickDoubleClickGuard _postPickGuard;
@@ -442,8 +443,19 @@ namespace GateHelper
 
         public bool IsCursorOverPopup()
         {
-            if (!_isPopupOpen || _popupHost == null || _popupHost.IsDisposed) return false;
-            return _popupHost.Bounds.Contains(Control.MousePosition);
+            if (!_isPopupOpen || _popupHost == null || _popupHost.IsDisposed || _popupScreenBounds.IsEmpty) return false;
+            return _popupScreenBounds.Contains(Control.MousePosition);
+        }
+
+        private void ClearItemToolTip()
+        {
+            if (_itemToolTip == null || !this.IsHandleCreated) return;
+            try
+            {
+                _itemToolTip.Hide(this);
+                _itemToolTip.SetToolTip(this, string.Empty);
+            }
+            catch { }
         }
 
         private bool IsCursorOverAnchorInput()
@@ -826,8 +838,10 @@ namespace GateHelper
             if (screenX + width > workArea.Right - 4) screenX = Math.Max(workArea.Left + 4, workArea.Right - 4 - width);
 
             this._hoverIndex = -1;
-            _itemToolTip?.Hide(this);
-            _itemToolTip?.SetToolTip(this, string.Empty);
+            if (_isPopupOpen)
+            {
+                ClearItemToolTip();
+            }
 
             if (_popupHost != null && !_popupHost.IsDisposed)
             {
@@ -841,8 +855,6 @@ namespace GateHelper
                     var _ = this.Handle;
                 }
 
-                ApplyScrollBarTheme();
-
                 // Form.Visible=false 상태에서 SetWindowPos만 호출하면 WinForms Dock 레이아웃이 안 돌아
                 // 회색 빈 창이 되므로, 자식 ListBox 크기·표시를 명시적으로 동기화하고 즉시 리페인트합니다.
                 this.SetBounds(0, 0, width, desiredHeight);
@@ -851,12 +863,15 @@ namespace GateHelper
                 _isPopupOpen = shown;
                 if (shown)
                 {
+                    _popupScreenBounds = new Rectangle(screenX, screenY, width, desiredHeight);
+                    ApplyScrollBarTheme();
                     AttachOutsideFilter();
                     this.Invalidate();
                     this.Update();
                 }
                 else
                 {
+                    _popupScreenBounds = Rectangle.Empty;
                     DetachOutsideFilter();
                 }
             }
@@ -867,17 +882,9 @@ namespace GateHelper
             bool wasOpen = _isPopupOpen;
             _isPopupOpen = false;
             _lockedPopupWidth = 0;
+            _popupScreenBounds = Rectangle.Empty;
             DetachOutsideFilter();
-
-            if (_itemToolTip != null && this.IsHandleCreated)
-            {
-                try
-                {
-                    _itemToolTip.Hide(this);
-                    _itemToolTip.SetToolTip(this, string.Empty);
-                }
-                catch { }
-            }
+            ClearItemToolTip();
 
             if (_popupHost != null && !_popupHost.IsDisposed && _popupHost.IsHandleCreated)
             {
@@ -1170,8 +1177,7 @@ namespace GateHelper
                     var item = (Util.ServerMappingCandidate)this.Items[idx];
                     if (item.IsEmptyNotice)
                     {
-                        _itemToolTip?.Hide(this);
-                        _itemToolTip?.SetToolTip(this, string.Empty);
+                        ClearItemToolTip();
                         return;
                     }
 
@@ -1183,18 +1189,16 @@ namespace GateHelper
                         string leftTip = !string.IsNullOrEmpty(item.ProcessName)
                             ? (string.IsNullOrEmpty(item.DisplayKeyword) ? item.ProcessName : $"{item.ProcessName} ({item.DisplayKeyword})")
                             : item.DisplayKeyword;
-                        _itemToolTip?.SetToolTip(this, $"{leftTip} ➔ {item.TargetServer}");
+                        try { _itemToolTip?.SetToolTip(this, $"{leftTip} ➔ {item.TargetServer}"); } catch { }
                     }
                     else
                     {
-                        _itemToolTip?.Hide(this);
-                        _itemToolTip?.SetToolTip(this, string.Empty);
+                        ClearItemToolTip();
                     }
                 }
                 else
                 {
-                    _itemToolTip?.Hide(this);
-                    _itemToolTip?.SetToolTip(this, string.Empty);
+                    ClearItemToolTip();
                 }
             }
         }
