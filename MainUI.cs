@@ -1535,6 +1535,10 @@ return [0, cells.length];";
             // LblResetUI / lblVersion의 배경색을 MaterialSkin 타이틀 바(DarkPrimaryColor)와 항상 일치시키고
             // 서브 MaterialForm 오픈/테마 전환 시 MaterialSkinManager.UpdateBackgrounds()의 덮어쓰기를 자동 방어합니다.
             SyncTopBarVersionLabels();
+            lblVersion.MouseDown += (s, ev) =>
+            {
+                if (ev.Button == MouseButtons.Left) BeginWindowDrag();
+            };
             lblVersion.BackColorChanged += TopBarLabel_ColorGuard;
             lblVersion.ForeColorChanged += TopBarLabel_ColorGuard;
             LblResetUI.BackColorChanged += TopBarLabel_ColorGuard;
@@ -1694,6 +1698,32 @@ return [0, cells.length];";
             LogMessage("프로그램 종료", Level.Info);
 
             // Environment.Exit(0);
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool ReleaseCapture();
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        private const int WM_NCLBUTTONDOWN = 0x00A1;
+        private static readonly IntPtr HT_CAPTION = new IntPtr(0x0002);
+
+        private void BeginWindowDrag()
+        {
+            if (this.IsDisposed || !this.IsHandleCreated) return;
+            ReleaseCapture();
+            SendMessage(this.Handle, WM_NCLBUTTONDOWN, HT_CAPTION, IntPtr.Zero);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            // 상단 헤더(0~64px, 우측 최소화/닫기 버튼 영역 제외) 어디를 잡아도 창 드래그 이동 지원
+            if (e.Button == MouseButtons.Left && e.Y <= 64 && e.X < this.ClientSize.Width - 78)
+            {
+                BeginWindowDrag();
+            }
         }
 
         protected override void OnHandleCreated(EventArgs e)
