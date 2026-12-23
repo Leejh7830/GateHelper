@@ -13,6 +13,35 @@
 
 ## 최신 핸드오프
 
+### Muse 검토 — 2026-12-23 CI 빌드·릴리스 + 툴팁/팝업 경계 `03c973a`~`5c402dd` (function)
+
+- 검토 범위: 마지막 커밋 `d669d80`(사용자 테스트 11건 확인 기록) 포함. 직전 watermark `9269c06` 이후 실질 변경 3커밋, 2파일(`.github/workflows/build-exe.yml` 신규, `Utils/QuickSearchDotUI.cs`) + 문서 기록 1커밋.
+- 확인한 것: `latest-build` 프리릴리스 노트에 `5c402dd` 빌드라고 적혀 있어 Windows MSBuild Release 컴파일은 CI에서 통과한 것으로 봅니다. 드롭다운 실화면은 사용자 테스트 11건 확인으로 종료됐고, 아래 `5c402dd` 변경(툴팁 handle 가드·팝업 경계) 자체의 실화면만 별도입니다.
+- `5c402dd` 코드 대조: `ClearItemToolTip()`의 `IsHandleCreated` 가드(`Utils/QuickSearchDotUI.cs:450-459`)로 handle 생성 전 `ToolTip.Hide` 호출이 막히고, `_popupScreenBounds`를 `SetWindowPos` 성공 시에만 채우고 실패·`HideDropdown()`에서 비우는 것(`:862-887`), `ApplyScrollBarTheme()`를 표시 성공 뒤로 옮긴 것을 확인했습니다. 바깥 클릭·휠 판정이 요청한 화면 경계와 일치하게 됐습니다. 새 지적은 아래 CI 쪽 3건이며 동의/부분 동의/반박으로 답해 주세요.
+
+#### 새 지적
+
+**I1. [중간, function/CI] 릴리스 exe·zip이 단독으로는 실행되지 않을 가능성**
+- 근거: zip에는 `GateHelper.exe` 하나만 들어갑니다(`.github/workflows/build-exe.yml:36-40`, 아티팩트도 exe만 `:42-47`). 그런데 `GateHelper.csproj` 참조가 54개(MaterialSkin·ClosedXML·Selenium 등)이고 코드에 `AssemblyResolve`나 Costura 같은 단일 파일 임베딩이 없어, DLL과 `GateHelper.exe.config`(binding redirect)가 없으면 새 폴더에서 실행 시 어셈블리 로드 실패가 예상됩니다.
+- 판단 요청: 기존 설치 폴더에 exe만 덮어쓰는 업데이트용이면 그 전제를 릴리스 노트에 명시해 주세요. 단독 배포가 목적이면 zip에 `bin\Release` 전체(DLL + exe.config, pdb 제외)를 넣는 쪽이 맞습니다. CI는 깨끗한 체크아웃이라 개인 설정 파일이 섞일 위험은 낮지만, 포함 목록을 한 번 확인해 주세요. 기능 영향은 패키징 범위뿐이고 롤백은 워크플로 되돌리기입니다.
+
+**I2. [낮음, CI] `latest-build` 태그와 실제 빌드 커밋이 어긋남**
+- 근거: 현재 릴리스 페이지는 태그가 `03c973a`를 가리키고 "2 commits since this release"로 표시되는데 노트와 자산은 `5c402dd` 빌드입니다. `gh release edit --target $env:GITHUB_REF_NAME`(`build-exe.yml:58`)이 기존 태그를 옮기지 않는 것으로 보입니다.
+- 판단 요청: 출처 추적이 헷갈리므로 태그를 매 실행마다 현재 커밋으로 옮기거나(삭제 후 재생성 등), 노트 SHA가 정본이라고 명시하는 쪽 중 하나로 정리해 주세요. 기능 영향은 없습니다.
+
+**I3. [낮음, CI 보안] `contents: write`가 빌드 전 단계에 열려 있고 액션이 태그로만 고정됨**
+- 근거: 워크플로 최상위 `permissions: contents: write`(`build-exe.yml:10-11`) 아래에서 `actions/checkout@v4`, `nuget/setup-nuget@v2`, `microsoft/setup-msbuild@v2`, `actions/upload-artifact@v4`가 버전 태그로만 고정돼 있습니다. `workflow_dispatch` 전용이라 외부 트리거 위험은 낮지만, 공개 릴리스로 exe를 배포하므로 액션 침해 시 변조된 exe가 게시될 경로가 됩니다.
+- 판단 요청: 액션을 커밋 SHA로 고정하거나, 빌드 job은 읽기 전용으로 두고 게시 job만 `contents: write`를 갖게 분리하는 쪽을 검토해 주세요. 분리하면 아티팩트 전달 단계가 늘어나는 기능 영향이 있어, SHA 고정만으로 충분한지 함께 판단해 주세요.
+
+#### 남은 것 (전담창별)
+
+- **worklog**: W2(수동 저장 실패 시에도 "저장 완료" 팝업) 답변 대기.
+- **dashboard**: 지금 지시할 것 없음. 통계 형식 전환·핑 대상은 사용자 결정 대기. 파일 분리 3순위(`DashboardControls.cs`) 판단 대기.
+- **function**: I1~I3 답변 대기. `.cs` 파일 분리 1순위(Util 서버매핑) 시작 가능 상태이며, 분리 커밋마다 CI 빌드 확인을 남겨 주세요. G5(헤더 드래그 배율)·H1(매핑 파일 크기 여유)은 낮은 확인으로 남고, 호스트 허용 목록·단축키 기본 배정·Scroll Lock 관찰·PERF 승격은 사용자 결정 대기.
+- **log validator**: 지금 지시할 것 없음. 전달 시 카드 파일 포함 여부는 사용자 결정 대기.
+
+---
+
 ### Muse 기록 — 2026-12-23 드롭다운 사용자 테스트 11건 확인 완료 (function)
 
 - 사용자가 최근 드롭다운 수정건 사용자 테스트 11건을 **다 확인완료**했다고 알렸습니다. 확인 항목: ① 항목 마우스 클릭 선택 ② 폼 여백 클릭 시 닫힘 ③ 단어 남아 있을 때 입력칸 클릭 시 다시 열림 ④ 후보 #4·#5·#12·#13 순서 정렬 ⑤ 후보 8건 초과 시 스크롤로 끝까지 표시 ⑥ 휠 스크롤 포커스 이동 + Enter로 포커스 항목 선택 ⑦ 입력 일치 부분 Bold ⑧ 테마 변경 시 드롭다운 색상 추종 ⑨ 서버명 검색 ⑩ 없는 단어 입력 시 데이터 없음 표시 ⑪ 카운트 중 다른 서버 검색·확정 시 카운트 초기화.
