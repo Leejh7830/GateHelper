@@ -399,6 +399,7 @@ namespace GateHelper
         private int _hoverIndex = -1;
         private int _kwColumnWidth = 90;
         private int _lockedPopupWidth = 0;
+        private int _wheelDeltaAccum = 0;
         private string _currentNormalizedQuery = string.Empty;
         private bool _isLightTheme = false;
         private bool _lastAppliedScrollDark = false;
@@ -883,6 +884,7 @@ namespace GateHelper
                 ShowWindow(_popupHost.Handle, SW_HIDE);
             }
             _hoverIndex = -1;
+            _wheelDeltaAccum = 0;
 
             if (wasOpen)
             {
@@ -918,14 +920,26 @@ namespace GateHelper
         }
 
         /// <summary>
-        /// #17: 휠 스크롤 시 포커싱(선택) 항목을 1칸씩 이동하고 뷰포트를 자동 추종합니다.
+        /// #17 + G3: 휠 델타를 120(WHEEL_DELTA) 단위로 누적해 이동하므로 일반 휠(1노치=1칸)과 트랙패드·고해상도 휠 모두 안정적으로 동작합니다.
         /// </summary>
         public void HandleWheelDelta(int delta)
         {
             if (!_isPopupOpen || this.Items.Count == 0 || delta == 0) return;
             if (this.Items.Count == 1 && ((Util.ServerMappingCandidate)this.Items[0]).IsEmptyNotice) return;
 
-            int step = delta > 0 ? -1 : 1;
+            const int WheelNotch = 120;
+            // 방향 전환 시 잔여 누적값 초기화
+            if ((_wheelDeltaAccum > 0 && delta < 0) || (_wheelDeltaAccum < 0 && delta > 0))
+            {
+                _wheelDeltaAccum = 0;
+            }
+            _wheelDeltaAccum += delta;
+
+            int notches = _wheelDeltaAccum / WheelNotch;
+            if (notches == 0) return;
+            _wheelDeltaAccum -= notches * WheelNotch;
+
+            int step = -notches; // 위로(+120) → 인덱스 감소(-1), 아래로(-120) → 인덱스 증가(+1)
             int current = this.SelectedIndex < 0 ? 0 : this.SelectedIndex;
             int next = Math.Max(0, Math.Min(this.Items.Count - 1, current + step));
             if (next != this.SelectedIndex)

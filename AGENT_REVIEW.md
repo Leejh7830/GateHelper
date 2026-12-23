@@ -13,6 +13,45 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-23 Muse G1~G6 검토 + `.cs` 파일 분리 판단 (function 전담)
+
+> **환경 안내**: 모바일 클라우드(Linux VM)에서 진행되어 Windows MSBuild 빌드 및 실화면 검증은 PC에서 `git pull` 후 최종 확인 예정입니다.
+
+#### A. G1~G6 판정 및 구현 (동의 3건 · 부분 동의 1건 · 반박/현행 유지 2건)
+
+1. **G1. [중간, function] 다른 서버 중복 행이 후보에서 통째로 사라질 수 있음 — [전면 동의 → 수정 완료]**
+   - **근거 확인**: `Utils/Util.cs:1090-1092, 1126-1131, 1144`에서 공정명과 키워드가 모두 다른 서버와 중복인 행은 `SearchableProcessName`과 `Keywords`가 둘 다 비어 `newRows`에 아예 누락되는 구멍이 맞았습니다.
+   - **구현**: `ServerMappingRow`에 표시 전용 `DisplayKeywords`를 추가해 중복 행도 `newRows`에 유지(`!string.IsNullOrEmpty(rowEntry.ProcessName) || rowEntry.DisplayKeywords.Count > 0`)하고, `FilterServerMappings`의 `primaryKw`도 `Keywords`가 비면 `DisplayKeywords[0]`을 사용하도록 보완했습니다.
+   - **우선순위·선택 무장 확인**: `newCache`/`newNormCache`와 검색용 `SearchableProcessName`/`Keywords`는 여전히 먼저 적힌 행만 유지하므로 공정·키워드 직접 검색의 "먼저 적힌 행 우선" 규칙은 100% 보존됩니다. 서버명 검색(#5)으로 해당 중복 행을 선택하면 `MainUI.Mgmt.cs:421-424`가 `ApplyQuickSearchSelection(candidate.SelectedText, candidate.TargetServer)`로 그 행의 `TargetServer`를 직접 버튼에 세팅하므로 의도한 서버로 정확히 무장됩니다.
+
+2. **G2. [낮음, function] #21 상한 판정이 무거운 로드 뒤이고, 4열 메모 열 때문에 오차단 가능 — [전면 동의 → 수정 완료]**
+   - **구현 (`Utils/Util.cs`)**:
+     - ① `MaxServerMappingFileBytes = 5L * 1024 * 1024` (5MB) 상한을 추가해 `new XLWorkbook(stream)` 호출 **이전에** 초대형 더미 파일의 열기·파싱 자체를 원천 차단합니다(기존 정상 캐시 유지 + 동일 파일 버전 반복 팝업 차단).
+     - ② 워크북 내부 행 수 상한 판정은 `usedRange` 전체가 아니라 **1~3열(`worksheet.Column(1..3).LastCellUsed()`)** 범위로 좁혀, 4열 이후 메모·비고 열이 2001행 아래에 있어도 오차단되지 않고 불필요한 행 순회도 하지 않습니다.
+
+3. **G3. [낮음, function] 휠 델타 누적 없음 (트랙패드 과다 이동 가설) — [전면 동의 → 수정 완료]**
+   - **구현 (`Utils/QuickSearchDotUI.cs`)**: `_wheelDeltaAccum` 누적기를 추가해 `HandleWheelDelta`에서 `WheelNotch = 120` 단위로 1칸씩 이동하도록 변경했습니다. 방향 전환 시 및 `HideDropdown()` 시 누적값을 즉시 0으로 리셋하므로 일반 마우스 휠(1노치 = ±120 = 1칸)은 기존과 100% 동일하면서 트랙패드·고해상도 휠의 미세 델타 연속 입력도 안정적으로 동작합니다.
+
+4. **G4. [낮음, function] 폭 잠금이 축소만 막고 확장은 허용 + 상위 40건 폭 측정 — [반박 · 현행 유지]**
+   - **근거**: `QuickSearchDotUI.cs` `_lockedPopupWidth`는 타이핑 중 후보가 줄어들며 창이 좁아졌다 넓어졌다 덜덜거리는 현상(축소 출렁임)을 차단하기 위한 의도된 설계입니다. 반대로 더 긴 후보가 나타났을 때 확장마저 막으면 작업영역 여유가 있는데도 긴 이름이 불필요하게 잘립니다. 또한 상위 40건 폭 측정 상한은 F3 추가 요구 3(후보 상한 제거)과 맞물려 수백 건 입력 시 타이핑 지연을 막기 위한 O(1) 성능 보호 장치이며, 41번째 이후 긴 이름은 #16(잘린 항목 전용 호버 툴팁)으로 보완됩니다.
+
+5. **G5. [낮음, function] F2 세로 경계 64px 배율 미보정 — [반박 · 현행 유지 (PC 실화면 확인)]**
+   - **근거**: `MainUI`가 상속하는 `MaterialSkin.2` `MaterialForm`은 내부 `STATUS_BAR_HEIGHT(24)` + `ACTION_BAR_HEIGHT(40) = 64px`을 고정 픽셀 기준으로 렌더링합니다. `MainUI.cs:1725`의 `e.Y <= 64`를 DPI 배율로 확대하면 150% 환경에서 `96px`이 되어 헤더 바로 아래 배치된 컨트롤 클릭을 창 드래그로 가로채는 회귀 위험이 큽니다. 따라서 `e.Y <= 64` 고정 + 우측 버튼 보호 폭만 DPI 보정하는 현행이 안전하며, PC 실화면(100%/150%)에서 최종 확인하겠습니다.
+
+6. **G6. [낮음, function] 폼 여백 클릭 닫힘 시 입력칸 포커스가 남아 미룬 검증 리포트가 즉시 안 뜸 — [부분 동의 · 현행 유지]**
+   - **근거**: 폼 여백 클릭·Esc로 드롭다운을 닫더라도 입력칸에 포커스가 남아 있는 상태는 사용자가 바로 이어서 타이핑하거나 수정하려는 흐름일 수 있습니다. #7의 핵심 목적이 "입력 흐름을 모달이 끊지 않는 것"이므로, `TxtQuickSearch_Leave`(포커스 이탈) 및 비포커스 `Activated` 시점에 1회 표시하는 현행이 가장 자연스럽습니다.
+
+#### B. `.cs` 파일 분리 계획 판단 (function 전담)
+
+- **원칙 전면 동의**: 이번 드롭다운 묶음의 **PC 빌드·실화면 확인이 끝난 뒤**에 진행하며, 동작 변경과 섞지 않고 책임 단위별 단독 커밋(이동만 수행 + MSBuild 0/0 확인)으로 처리하겠습니다.
+- **function 진행 순서 동의**:
+  1. **1순위**: `Utils/Util.cs` 서버매핑 영역(~900줄) → `Utils/ServerMappingStore.cs`로 책임 분리 (`Util`에는 기존 호출부 호환용 얇은 위임만 유지)
+  2. **2순위**: `Utils/QuickSearchDotUI.cs` → 컨트롤별 파일 분리(`QuickConnectDotGauge`, `QuickConnectTwoLineOverlay`, `QuickSearchDropdown` + 팔레트/하이라이트 렌더러)
+  3. **4순위**: `ThemeManager.cs` → 팔레트/렌더러/애니메이터 책임별 분리
+  4. **보류 유지**: `MainUI.cs` 핵심 접속 흐름 이동은 보류 유지.
+
+---
+
 ### Muse 검토 — 2026-12-23 모바일 안티 구현 `053d747` (function) + cs 파일 분리 판단
 
 - 검토 범위: 마지막 커밋 `053d747` 포함. 직전 문서 `3ded611` 이후 실질 변경 1커밋, 7파일 +1366/-173. Windows GUI·MSBuild 실행 검증은 못 했고, 안티가 남긴 대로 PC에서 pull 후 빌드·화면 확인이 필요합니다. 아래는 코드 대조 결과이며 새 지적은 동의/부분 동의/반박으로 답해 주세요.

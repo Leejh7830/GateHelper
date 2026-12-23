@@ -543,6 +543,7 @@ v2.7.0 / 26.12.22 안정화 - UDP 기능 제거 / 서버매핑 공정 검색·�
             public string NormalizedSearchableProcessName { get; set; }
             public List<string> Keywords { get; set; } = new List<string>();
             public List<string> NormalizedKeywords { get; set; } = new List<string>();
+            public List<string> DisplayKeywords { get; set; } = new List<string>();
         }
 
         public sealed class ServerMappingValidationReport
@@ -555,7 +556,8 @@ v2.7.0 / 26.12.22 안정화 - UDP 기능 제거 / 서버매핑 공정 검색·�
             public bool HasWarnings => Warnings.Count > 0;
         }
 
-        // #21: 수천·수만 행 더미 파일 사전 차단 상한 (실제 규모 수십~수백 행 대비 여유 확보)
+        // #21 + G2: 수천·수만 행 더미 파일 사전 차단 상한 (실제 규모 수십~수백 행 대비 여유 확보)
+        public const long MaxServerMappingFileBytes = 5L * 1024 * 1024;
         public const int MaxServerMappingRows = 2000;
         public const int MaxKeywordsPerRow = 30;
         public const int MaxCellTextLength = 200;
@@ -831,6 +833,43 @@ v2.7.0 / 26.12.22 안정화 - UDP 기능 제거 / 서버매핑 공정 검색·�
             }
 
             var report = new ServerMappingValidationReport();
+
+            // G2: XLWorkbook 파싱 전에 파일 크기 상한을 먼저 검사해 초대형 더미 파일의 메모리·파싱 부하를 원천 차단
+            if (fileLen > MaxServerMappingFileBytes)
+            {
+                double sizeMb = fileLen / (1024.0 * 1024.0);
+                double limitMb = MaxServerMappingFileBytes / (1024.0 * 1024.0);
+                string capMsg = $"매핑 엑셀 파일 크기({sizeMb:F1}MB)가 허용 상한({limitMb:F0}MB)을 초과하여 열기 전에 차단했습니다. 기존 정상 캐시를 유지합니다.";
+                report.Errors.Add(capMsg);
+                LogMessage($"[매핑 상한 차단] {capMsg}", Level.Warning);
+
+                lock (_mappingCacheLock)
+                {
+                    _hasLoadedMappingOnce = true;
+                    _lastMappingFilePath = filePath;
+                    _lastMappingWriteUtc = writeUtc;
+                    _lastMappingFileLength = fileLen;
+                    LastMappingValidationReport = report;
+                    if (showUiPopup && deferUiPopup)
+                    {
+                        _pendingValidationReport = report;
+                        _pendingValidationFileVersion = fileVersion;
+                    }
+                    else if (showUiPopup)
+                    {
+                        _lastShownValidationFileVersion = fileVersion;
+                        _pendingValidationReport = null;
+                        _pendingValidationFileVersion = string.Empty;
+                    }
+                }
+
+                if (showUiPopup && !deferUiPopup)
+                {
+                    ShowMappingValidationUi(report);
+                }
+                return false;
+            }
+
             var newCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var newNormCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var newServerCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -851,13 +890,21 @@ v2.7.0 / 26.12.22 안정화 - UDP 기능 제거 / 서버매핑 공정 검색·�
                         var usedRange = worksheet.RangeUsed();
                         if (usedRange != null)
                         {
-                            // #21: 무거운 파싱·검증 진입 전에 사용 범위 행 수 상한을 먼저 판정
+                            // #21 + G2: 4열 이후 메모 열을 제외한 1~3열(매핑 열) 사용 범위만으로 행 수 상한 판정
                             int headerRowNum = usedRange.FirstRowUsed().WorksheetRow().RowNumber();
-                            int usedLastRowNum = usedRange.LastRowUsed().WorksheetRow().RowNumber();
-                            int estimatedDataRows = Math.Max(0, usedLastRowNum - headerRowNum);
+                            int mappingLastRowNum = headerRowNum;
+                            for (int col = 1; col <= 3; col++)
+                            {
+                                var lastColCell = worksheet.Column(col).LastCellUsed();
+                                if (lastColCell != null && lastColCell.Address.RowNumber > mappingLastRowNum)
+                                {
+                                    mappingLastRowNum = lastColCell.Address.RowNumber;
+                                }
+                            }
+                            int estimatedDataRows = Math.Max(0, mappingLastRowNum - headerRowNum);
                             if (estimatedDataRows > MaxServerMappingRows)
                             {
-                                string capMsg = $"매핑 엑셀 행 수({estimatedDataRows:N0}행)가 허용 상한({MaxServerMappingRows:N0}행)을 초과하여 로드를 차단했습니다. 기존 정상 캐시를 유지합니다.";
+                                string capMsg = $"매핑 엑셀 1~3열 행 수({estimatedDataRows:N0}행)가 허용 상한({MaxServerMappingRows:N0}행)을 초과하여 로드를 차단했습니다. 기존 정상 캐시를 유지합니다.";
                                 report.Errors.Add(capMsg);
                                 LogMessage($"[매핑 상한 차단] {capMsg}", Level.Warning);
 
@@ -930,7 +977,7 @@ v2.7.0 / 26.12.22 안정화 - UDP 기능 제거 / 서버매핑 공정 검색·�
                             }
 
                             // 2) 헤더 판별 (기본 2열 Keywords, 3열 Process — 2열이 Process여도 자동 인식)
-                            int lastRowNum = Math.Max(usedLastRowNum, maxMergedRow);
+                            int lastRowNum = Math.Max(mappingLastRowNum, maxMergedRow);
                             int kwCol = 2;
                             int procCol = 3;
                             string h2 = worksheet.Cell(headerRowNum, 2).GetValue<string>().Trim();
@@ -1111,6 +1158,9 @@ v2.7.0 / 26.12.22 안정화 - UDP 기능 제거 / 서버매핑 공정 검색·�
                                         continue;
                                     }
 
+                                    // G1: 다른 서버 중복으로 검색에서 제외되더라도 표시·서버명 검색용 원본 키워드는 보존
+                                    rowEntry.DisplayKeywords.Add(displayKeyword);
+
                                     string normKw = NormalizeSpacing(displayKeyword);
                                     if (!termFirstRow.TryGetValue(displayKeyword, out var existing))
                                     {
@@ -1141,7 +1191,8 @@ v2.7.0 / 26.12.22 안정화 - UDP 기능 제거 / 서버매핑 공정 검색·�
                                     CheckNormalizedSpacing(displayKeyword, rowNum, normalizedTermToRaw, report);
                                 }
 
-                                if (!string.IsNullOrEmpty(rowEntry.SearchableProcessName) || rowEntry.Keywords.Count > 0)
+                                // G1: 공정명·키워드가 모두 다른 서버와 중복이어도 표시·서버명 검색(#5)·행 수(#19)에서 누락되지 않도록 행 유지
+                                if (!string.IsNullOrEmpty(rowEntry.ProcessName) || rowEntry.DisplayKeywords.Count > 0)
                                 {
                                     newRows.Add(rowEntry);
                                 }
@@ -1338,7 +1389,9 @@ v2.7.0 / 26.12.22 안정화 - UDP 기능 제거 / 서버매핑 공정 검색·�
                 bool srvMatched = srvRank >= 0;
                 if (!procMatched && !kwMatched && !srvMatched) continue;
 
-                string primaryKw = row.Keywords.Count > 0 ? row.Keywords[0] : string.Empty;
+                string primaryKw = row.Keywords.Count > 0
+                    ? row.Keywords[0]
+                    : (row.DisplayKeywords.Count > 0 ? row.DisplayKeywords[0] : string.Empty);
                 int finalRank;
                 string selectedText;
                 string displayKw;
