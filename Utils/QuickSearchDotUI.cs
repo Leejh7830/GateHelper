@@ -144,7 +144,8 @@ namespace GateHelper
             if (_disposed || !_isActive || _bgBrush == null || _litBrush == null || _offBrush == null) return;
 
             var scheme = MaterialSkin.MaterialSkinManager.Instance.ColorScheme;
-            Color primary = scheme.PrimaryColor;
+            var mb = _button as MaterialSkin.Controls.MaterialButton;
+            Color primary = (mb != null && mb.UseAccentColor) ? scheme.AccentColor : scheme.PrimaryColor;
             Color textOnPrimary = scheme.TextColor;
 
             // 라이트/다크 모든 테마에서 Contained 버튼 본체(PrimaryColor)와 100% 일체화되도록 배경 직접 채움
@@ -206,6 +207,7 @@ namespace GateHelper
         private SolidBrush _bgBrush = new SolidBrush(Color.FromArgb(55, 71, 79));
         private string _line1 = string.Empty;
         private string _line2 = string.Empty;
+        private string _hiddenButtonText;
         private bool _disposed;
 
         public QuickConnectTwoLineOverlay(Control targetButton, int bottomReservedPx = 10)
@@ -260,6 +262,13 @@ namespace GateHelper
                 return;
             }
 
+            // 긴 원본 문자열이 MaterialButton 기본 1줄 렌더링으로 오버레이 좌우 바깥에 삐져나오는 현상 원천 차단
+            _hiddenButtonText = serverName;
+            if (!string.IsNullOrEmpty(_button.Text))
+            {
+                _button.Text = string.Empty;
+            }
+
             SplitIntoTwoLines(serverName, this.Width - 4, out _line1, out _line2);
             this.Visible = true;
             this.BringToFront();
@@ -272,6 +281,12 @@ namespace GateHelper
             _line1 = string.Empty;
             _line2 = string.Empty;
             if (this.Visible) this.Visible = false;
+
+            if (_hiddenButtonText != null && _button != null && !_button.IsDisposed && string.IsNullOrEmpty(_button.Text))
+            {
+                _button.Text = _hiddenButtonText;
+            }
+            _hiddenButtonText = null;
         }
 
         private void SplitIntoTwoLines(string text, int maxLineWidth, out string l1, out string l2)
@@ -320,7 +335,8 @@ namespace GateHelper
             if (_disposed || !this.Visible || _bgBrush == null || _lineFont == null) return;
 
             var scheme = MaterialSkin.MaterialSkinManager.Instance.ColorScheme;
-            Color primary = scheme.PrimaryColor;
+            var mb = _button as MaterialSkin.Controls.MaterialButton;
+            Color primary = (mb != null && mb.UseAccentColor) ? scheme.AccentColor : scheme.PrimaryColor;
             Color textOnPrimary = scheme.TextColor;
 
             _bgBrush.Color = primary;
@@ -363,10 +379,11 @@ namespace GateHelper
     public sealed class QuickSearchDropdown : ListBox
     {
         private Font _kwFont = new Font("맑은 고딕", 9f, FontStyle.Bold);
-        private Font _subFont = new Font("맑은 고딕", 8f, FontStyle.Regular);
-        private Font _srvFont = new Font("맑은 고딕", 8.5f, FontStyle.Regular);
-        private SolidBrush _bgBrush = new SolidBrush(Color.FromArgb(38, 42, 50));
-        private SolidBrush _selBgBrush = new SolidBrush(Color.FromArgb(56, 82, 112));
+        private Font _subFont = new Font("맑은 고딕", 8.5f, FontStyle.Regular);
+        private Font _srvFont = new Font("맑은 고딕", 8.5f, FontStyle.Bold);
+        private SolidBrush _bgBrush = new SolidBrush(Color.FromArgb(20, 25, 35));
+        private SolidBrush _selBgBrush = new SolidBrush(Color.FromArgb(35, 59, 94));
+        private Pen _rowDividerPen = new Pen(Color.FromArgb(42, 52, 70), 1f);
         private ToolTip _itemToolTip = new ToolTip { InitialDelay = 300, ReshowDelay = 100, ShowAlways = true };
         private int _hoverIndex = -1;
         private int _kwColumnWidth = 90;
@@ -380,6 +397,7 @@ namespace GateHelper
         private const uint SWP_NOACTIVATE = 0x0010;
         private const uint SWP_SHOWWINDOW = 0x0040;
         private const int SW_HIDE = 0;
+        private const int SW_SHOWNA = 8;
 
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
@@ -597,12 +615,27 @@ namespace GateHelper
             this._hoverIndex = -1;
             if (_popupHost != null && !_popupHost.IsDisposed)
             {
+                _popupHost.BackColor = this.BackColor;
                 if (!_popupHost.IsHandleCreated)
                 {
                     var _ = _popupHost.Handle;
                 }
+                if (!this.IsHandleCreated)
+                {
+                    var _ = this.Handle;
+                }
+
+                // Form.Visible=false 상태에서 SetWindowPos만 호출하면 WinForms Dock 레이아웃이 안 돌아
+                // 회색 빈 창이 되므로, 자식 ListBox 크기·표시를 명시적으로 동기화하고 즉시 리페인트합니다.
+                this.SetBounds(0, 0, width, desiredHeight);
+                ShowWindow(this.Handle, SW_SHOWNA);
                 bool shown = SetWindowPos(_popupHost.Handle, HWND_TOPMOST, screenX, screenY, width, desiredHeight, SWP_NOACTIVATE | SWP_SHOWWINDOW);
                 _isPopupOpen = shown;
+                if (shown)
+                {
+                    this.Invalidate();
+                    this.Update();
+                }
             }
         }
 
@@ -638,61 +671,11 @@ namespace GateHelper
 
         private void ApplyThemePalette()
         {
-            AppThemeMode mode = ThemeManager.ActiveMode;
-            switch (mode)
-            {
-                case AppThemeMode.Light:
-                    this.BackColor = Color.White;
-                    _bgBrush.Color = Color.White;
-                    _selBgBrush.Color = Color.FromArgb(224, 242, 254);
-                    break;
-                case AppThemeMode.RetroPaper:
-                    this.BackColor = ThemeManager.RetroSurface;
-                    _bgBrush.Color = ThemeManager.RetroSurface;
-                    _selBgBrush.Color = Color.FromArgb(224, 220, 208);
-                    break;
-                case AppThemeMode.Sage:
-                    this.BackColor = Color.FromArgb(247, 251, 249);
-                    _bgBrush.Color = Color.FromArgb(247, 251, 249);
-                    _selBgBrush.Color = Color.FromArgb(218, 234, 226);
-                    break;
-                case AppThemeMode.Nord:
-                    this.BackColor = Color.FromArgb(59, 66, 82);
-                    _bgBrush.Color = Color.FromArgb(59, 66, 82);
-                    _selBgBrush.Color = Color.FromArgb(76, 86, 106);
-                    break;
-                case AppThemeMode.Forest:
-                    this.BackColor = Color.FromArgb(24, 48, 37);
-                    _bgBrush.Color = Color.FromArgb(24, 48, 37);
-                    _selBgBrush.Color = Color.FromArgb(45, 106, 79);
-                    break;
-                case AppThemeMode.Amber:
-                    this.BackColor = Color.FromArgb(44, 36, 30);
-                    _bgBrush.Color = Color.FromArgb(44, 36, 30);
-                    _selBgBrush.Color = Color.FromArgb(87, 69, 55);
-                    break;
-                case AppThemeMode.Cyan:
-                    this.BackColor = Color.FromArgb(14, 24, 38);
-                    _bgBrush.Color = Color.FromArgb(14, 24, 38);
-                    _selBgBrush.Color = Color.FromArgb(24, 52, 78);
-                    break;
-                case AppThemeMode.Violet:
-                    this.BackColor = Color.FromArgb(22, 18, 42);
-                    _bgBrush.Color = Color.FromArgb(22, 18, 42);
-                    _selBgBrush.Color = Color.FromArgb(44, 34, 82);
-                    break;
-                case AppThemeMode.Emerald:
-                    this.BackColor = Color.FromArgb(12, 30, 27);
-                    _bgBrush.Color = Color.FromArgb(12, 30, 27);
-                    _selBgBrush.Color = Color.FromArgb(20, 62, 54);
-                    break;
-                case AppThemeMode.Dark:
-                default:
-                    this.BackColor = Color.FromArgb(38, 42, 50);
-                    _bgBrush.Color = Color.FromArgb(38, 42, 50);
-                    _selBgBrush.Color = Color.FromArgb(56, 72, 92);
-                    break;
-            }
+            // 전체 테마 공통 고정 고대비 딥 차콜 팔레트 (다크/라이트 모든 테마에서 최고 시인성 보장)
+            Color fixedBg = Color.FromArgb(20, 25, 35);
+            this.BackColor = fixedBg;
+            _bgBrush.Color = fixedBg;
+            _selBgBrush.Color = Color.FromArgb(35, 59, 94);
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -739,13 +722,10 @@ namespace GateHelper
 
             var item = (Util.ServerMappingCandidate)this.Items[e.Index];
 
-            bool isLight = ThemeManager.ActiveMode == AppThemeMode.Light ||
-                           ThemeManager.ActiveMode == AppThemeMode.RetroPaper ||
-                           ThemeManager.ActiveMode == AppThemeMode.Sage;
-
-            Color kwColor = isLight ? Color.FromArgb(2, 132, 199) : Color.FromArgb(56, 189, 248);
-            Color subColor = isLight ? Color.FromArgb(100, 116, 139) : Color.FromArgb(156, 163, 175);
-            Color srvColor = isLight ? Color.FromArgb(51, 65, 85) : Color.FromArgb(226, 232, 240);
+            // 전체 테마 고정 3색 고대비 조합 (공정명 웜 골드 / 호기명 밝은 민트 / 서버명 순백 Bold)
+            Color kwColor = Color.FromArgb(255, 209, 102);
+            Color subColor = Color.FromArgb(110, 231, 183);
+            Color srvColor = Color.White;
 
             int padX = 8;
             int kwW = Math.Min(_kwColumnWidth, Math.Max(48, e.Bounds.Width - padX * 2 - 44));
@@ -776,6 +756,11 @@ namespace GateHelper
             var srvRect = new Rectangle(splitX + 4, e.Bounds.Y, Math.Max(40, e.Bounds.Right - (splitX + 4) - padX), e.Bounds.Height);
             TextRenderer.DrawText(e.Graphics, "➔ " + (item.TargetServer ?? string.Empty), _srvFont, srvRect, srvColor,
                 TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+
+            if (e.Index < this.Items.Count - 1 && _rowDividerPen != null)
+            {
+                e.Graphics.DrawLine(_rowDividerPen, e.Bounds.Left + 6, e.Bounds.Bottom - 1, e.Bounds.Right - 6, e.Bounds.Bottom - 1);
+            }
         }
 
         protected override void Dispose(bool disposing)
@@ -804,6 +789,8 @@ namespace GateHelper
                 _bgBrush = null;
                 _selBgBrush?.Dispose();
                 _selBgBrush = null;
+                _rowDividerPen?.Dispose();
+                _rowDividerPen = null;
                 _itemToolTip?.Dispose();
                 _itemToolTip = null;
             }

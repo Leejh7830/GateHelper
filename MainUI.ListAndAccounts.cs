@@ -196,8 +196,15 @@ namespace GateHelper
         {
             var presetA = ServerCredentialManager.GetPreset(PresetManager.Preset.A, decryptPassword: false);
             var presetB = ServerCredentialManager.GetPreset(PresetManager.Preset.B, decryptPassword: false);
-            BtnPreset1.Text = string.IsNullOrWhiteSpace(presetA?.Name) ? "Preset1" : presetA.Name;
-            BtnPreset2.Text = string.IsNullOrWhiteSpace(presetB?.Name) ? "Preset2" : presetB.Name;
+            string textA = string.IsNullOrWhiteSpace(presetA?.Name) ? "Preset1" : presetA.Name.Trim();
+            string textB = string.IsNullOrWhiteSpace(presetB?.Name) ? "Preset2" : presetB.Name.Trim();
+            BtnPreset1.Text = textA;
+            BtnPreset2.Text = textB;
+            if (_presetTwoLineOverlays != null && _presetTwoLineOverlays.Length >= 2)
+            {
+                _presetTwoLineOverlays[0]?.SetServerText(textA);
+                _presetTwoLineOverlays[1]?.SetServerText(textB);
+            }
         }
 
         private void BtnPreset1_Click(object sender, EventArgs e)
@@ -207,6 +214,8 @@ namespace GateHelper
                 GateID = id;
                 GatePW = pw;
                 _currentPreset = PresetManager.Preset.A;
+                if (_presetTwoLineOverlays != null)
+                    foreach (var ov in _presetTwoLineOverlays) ov?.Invalidate();
             }
         }
 
@@ -217,6 +226,8 @@ namespace GateHelper
                 GateID = id;
                 GatePW = pw;
                 _currentPreset = PresetManager.Preset.B;
+                if (_presetTwoLineOverlays != null)
+                    foreach (var ov in _presetTwoLineOverlays) ov?.Invalidate();
             }
         }
 

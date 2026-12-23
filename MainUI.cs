@@ -95,6 +95,7 @@ namespace GateHelper
         private QuickConnectDotGauge _quickConnectGauge;
         private QuickConnectTwoLineOverlay _quickConnectTwoLineOverlay;
         private QuickConnectTwoLineOverlay[] _favTwoLineOverlays;
+        private QuickConnectTwoLineOverlay[] _presetTwoLineOverlays;
         private QuickSearchDropdown _quickSearchDropdown;
         private bool _suppressQuickSearchTextChanged = false;
         private string _lastMatchedQuickKeyword = string.Empty;
@@ -1551,7 +1552,13 @@ return [0, cells.length];";
                 new QuickConnectTwoLineOverlay(BtnFav2, bottomReservedPx: 3),
                 new QuickConnectTwoLineOverlay(BtnFav3, bottomReservedPx: 3)
             };
+            _presetTwoLineOverlays = new[]
+            {
+                new QuickConnectTwoLineOverlay(BtnPreset1, bottomReservedPx: 3),
+                new QuickConnectTwoLineOverlay(BtnPreset2, bottomReservedPx: 3)
+            };
             ApplyFavoriteButtonTexts();
+            RefreshPresetButtonTexts();
 
             // [Drag & Drop]
             _shortcutManager.BindPanel(flowLayoutPanel_DropZone);
@@ -1666,6 +1673,11 @@ return [0, cells.length];";
                 foreach (var ov in _favTwoLineOverlays) ov?.Dispose();
                 _favTwoLineOverlays = null;
             }
+            if (_presetTwoLineOverlays != null)
+            {
+                foreach (var ov in _presetTwoLineOverlays) ov?.Dispose();
+                _presetTwoLineOverlays = null;
+            }
             _quickSearchDropdown?.Dispose();
             _shortcutManager?.Dispose();
             GlobalHotkeyManager.UnregisterAll(this.Handle);
@@ -1759,6 +1771,10 @@ return [0, cells.length];";
             if (_favTwoLineOverlays != null)
             {
                 foreach (var ov in _favTwoLineOverlays) ov?.Invalidate();
+            }
+            if (_presetTwoLineOverlays != null)
+            {
+                foreach (var ov in _presetTwoLineOverlays) ov?.Invalidate();
             }
         }
 
