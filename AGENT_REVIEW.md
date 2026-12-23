@@ -13,6 +13,25 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 완료 — 2026-12-23 자물쇠 툴팁·잠금 스파크 버스트 + 옵션폼 상향 정렬·3종 그룹 통합 (`9f795b4`) (function 전담)
+
+#### A. 사용자 실화면 피드백 3건 구현 (`9f795b4`)
+1. **자물쇠 툴팁 간소화 (`MainUI.cs:1440-1448`)**:
+   - 기존 장문 툴팁을 **`Timer & Screen Lock 일시정지`**(ON 시) / **`Timer & Screen Lock 재개`**(OFF 시)로 간소화.
+2. **자물쇠 잠금 시 스파크 버스트 애니메이션 (`Utils/DotIconAnimator.cs:176-424`, `MainUI.cs:216,1396`)**:
+   - `DotMorphIconAnimator.AnimateTo(..., bool sparkBurst = false)` 추가(기본값 `false`로 화살표·테마·물음표 아이콘 기존 동작 100% 유지).
+   - 자물쇠 ON 전환(`LockOpen → LockClosed`) 시 `340ms` 동안 자물쇠 미세 착지 반동 + 테두리 골드 글린트 + 12개 방사형 스파크(골드/시안-화이트 교차) 폭발 연출 후 타이머 즉시 정지.
+   - **Zero-Resource**: 스파크 배열·`_sparkBrush`·`_sparkPen`·`_borderPath`(기존 프레임당 `new GraphicsPath()` 제거) 전부 생성자 1회 할당 + `Dispose()` 해제, 알파값 `[0, 255]` 클램프.
+3. **옵션폼 빈공간 상향 정렬 + 3종 그룹 통합 + 배너 Edit 버튼 텍스트 잘림 해결 (`OptionForm.Designer.cs`, `OptionForm.cs`)**:
+   - `CBox_AutoScreenUnlock` 제거로 생긴 29px 빈공간을 위로 당겨 압축(`CBox_AutoLogin` `y=161→132` 이하 일괄 상향, 폼 높이 `619→584`, `_descriptionLabel` `y=513→478`).
+   - 그룹 테두리(`OptionForm.cs:70`, `Rectangle(11, 314, w-22, 98)`)를 확장해 **배너 옵션(`CBox_ShowRdpServerBanner`+`BtnRdpBannerSettings`) + 단축키 2종(`CBox_EnableRdpSwitcherHotkey`+`LblRdpSwitcherKey`, `CBox_EnableBringMainHotkey`+`LblBringMainKey`) 총 3개**를 한 그룹 안에 정렬.
+   - **배너 `Edit` 버튼 하단 잘림 근본 원인 해결 (`OptionForm.cs:29,375-410`, `OptionForm.Designer.cs:284-287`)**: `MaterialSkinManager.AddFormToManage(this)`가 비-Material 컨트롤(`LblRdpSwitcherKey` 등) 폰트를 `Roboto 14px`로 덮어쓴 뒤 `BtnRdpBannerSettings.Font = LblRdpSwitcherKey.Font`로 복사되면서 22px 버튼에서 하단이 잘리던 문제를 확인. 정적 캐시 `KeyCapFont("맑은 고딕", 8.5f, Bold)` + `FontChanged` 복원 가드를 3개 우측 배지에 적용하고 `BtnRdpBannerSettings` 높이를 `24px`로 확보.
+
+#### B. Windows MSBuild Release + Publish CI 실측 검증
+- Run `51447479286` 통과: `build-windows` 44초 (`0 Warnings, 0 Errors`) + `publish-prerelease` 9초 (`latest-build` 태그 `9f795b4` 동기화 및 `GateHelper.exe`/`GateHelper.zip` 게시 완료).
+
+---
+
 ### Muse 검토 — 2026-12-23 L1~L3 답변 + 기록 복원 `66c2509`~`c2f6553` (function)
 
 - 검토 범위: 마지막 커밋 `c2f6553` 포함. 병행 기록 `c2f6553`이 Antigravity 답변 섹션(`66c2509`, 14줄)을 덮어써 아래에 그대로 복원했습니다. 코드 파일은 건드리지 않았습니다.
