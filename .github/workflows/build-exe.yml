@@ -72,13 +72,13 @@ jobs:
           SHORT_SHA="${GITHUB_SHA:0:7}"
           NOTES="Automated Windows MSBuild Release build from commit \`${SHORT_SHA}\`."
 
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             # I2: Move existing tag pointer to current commit before updating assets/notes
             gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" -f sha="${GITHUB_SHA}" -F force=true >/dev/null
-            gh release edit "$TAG" --notes "$NOTES" --prerelease
-            gh release upload "$TAG" dist/GateHelper.exe dist/GateHelper.zip --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes "$NOTES" --prerelease
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" dist/GateHelper.exe dist/GateHelper.zip --clobber
           else
-            gh release create "$TAG" dist/GateHelper.exe dist/GateHelper.zip \
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" dist/GateHelper.exe dist/GateHelper.zip \
               --target "$GITHUB_SHA" \
               --title "GateHelper Latest Build (EXE)" \
               --notes "$NOTES" \
