@@ -250,6 +250,7 @@ namespace GateHelper
 
             timer1.Tick += TimerStatusChecker_Tick;
             ApplyLockMonitorState(animateIcon: false, saveOption: false);
+            timer1.Start();
 
             LogMessage("프로그램 초기화 완료", Level.Info);
         }
@@ -259,16 +260,10 @@ namespace GateHelper
         {
             timer1.Stop();
 
-            // 자물쇠 버튼이 OFF(감시 일시정지) 상태면 타이머 재시작 없이 즉시 종료
-            if (_appSettings == null || !_appSettings.AutoScreenUnlock)
-            {
-                return;
-            }
-
             // 서버 접속 중이거나, 자동 로그인 인증(OTP 등) 진행 중이면 이번 틱은 완전 스킵
             if (Util_Connect.IsConnecting || Util_Connect.IsAuthInProgress)
             {
-                if (_appSettings.AutoScreenUnlock) timer1.Start();
+                timer1.Start();
                 return;
             }
 
@@ -281,7 +276,7 @@ namespace GateHelper
                 }
                 else
                 {
-                    if (_appSettings.AutoScreenUnlock) timer1.Start();
+                    timer1.Start();
                     return;
                 }
             }
@@ -291,11 +286,12 @@ namespace GateHelper
 
             try
             {
-                // UI Health Check (드라이버 경합 방지를 위해 직렬 await 후 driverOn 재사용)
+                // UI Health Check (포커스·창 핸들 전환 없음 — 자물쇠 OFF 중에도 Driver/Network 배지는 계속 갱신)
                 bool driverOn = await UpdateConnectionStatusAsync();
-                bool popupFeatureOn = _appSettings.AutoScreenUnlock;
+                bool popupFeatureOn = _appSettings != null && _appSettings.AutoScreenUnlock;
                 Util_Option.UpdatePopupStatus(lblPopupStatus, popupFeatureOn, Util_Option.GetLockHandledCount(), driverOn);
 
+                // B 절충안: 자물쇠 ON일 때만 핸들 전환이 발생할 수 있는 탭 감지 및 락스크린 자동 해제 실행
                 if (driverOn && popupFeatureOn)
                 {
                     // Util_BackgroundMonitor를 통해 탭 상태 동기화 및 화면 잠금 감지 수행
@@ -325,7 +321,7 @@ namespace GateHelper
             finally
             {
                 _isStatusTickRunning = false;
-                if (_appSettings != null && _appSettings.AutoScreenUnlock && !this.IsDisposed)
+                if (!this.IsDisposed)
                 {
                     timer1.Start();
                 }
@@ -1422,37 +1418,19 @@ return [0, cells.length];";
                 Util_Option.SaveUserOptions(_appSettings);
             }
 
+            bool driverReady = _driver != null && string.Equals(_lastDriverStatus, "ON", StringComparison.OrdinalIgnoreCase);
+
             if (isOn)
             {
                 Util_Option.ResetUnlockCooldown();
                 _bgMonitor?.Reset();
-                bool driverReady = _driver != null && string.Equals(_lastDriverStatus, "ON", StringComparison.OrdinalIgnoreCase);
                 Util_Option.UpdatePopupStatus(lblPopupStatus, true, Util_Option.GetLockHandledCount(), driverReady);
                 if (animateIcon) _statusBadgePulser?.Trigger(lblPopupStatus);
-                if (timer1 != null && !timer1.Enabled)
-                {
-                    timer1.Start();
-                }
             }
             else
             {
-                timer1?.Stop();
-                Util_Option.UpdatePopupStatus(lblPopupStatus, false, Util_Option.GetLockHandledCount(), false);
-
-                // OFF 중에는 타이머가 정지되어 Driver/Network 배지가 낡은 값으로 오인되지 않도록 일시정지 상태로 구분 표시
-                Color pausedBadgeColor = Color.FromArgb(110, 118, 129);
-                if (lblDriverStatus != null)
-                {
-                    lblDriverStatus.Text = "Driver PAUSED";
-                    lblDriverStatus.BackColor = pausedBadgeColor;
-                    lblDriverStatus.ForeColor = Color.White;
-                }
-                if (lblInternetStatus != null)
-                {
-                    lblInternetStatus.Text = "Net PAUSED";
-                    lblInternetStatus.BackColor = pausedBadgeColor;
-                    lblInternetStatus.ForeColor = Color.White;
-                }
+                // B 절충안: timer1(Driver/Network 배지 갱신)은 유지하고, 핸들 전환이 필요한 탭 감지·락스크린 자동 해제만 중지
+                Util_Option.UpdatePopupStatus(lblPopupStatus, false, Util_Option.GetLockHandledCount(), driverReady);
             }
 
             ApplyBottomIconsTheme(animateThemeIcon: false, updateThemeIcon: false, animateArrowIcon: false, animateLockIcon: animateIcon);
@@ -1464,8 +1442,8 @@ return [0, cells.length];";
             if (toolTip_Question1 == null || PicBox_Lock == null) return;
             bool isOn = _appSettings != null && _appSettings.AutoScreenUnlock;
             string tip = isOn
-                ? "락스크린·타이머 감시 켜짐 — 클릭하면 일시정지"
-                : "감시 일시정지 중 (타이머 정지) — 클릭하면 재개";
+                ? "락스크린·창 감시 켜짐 — 클릭하면 일시정지"
+                : "락스크린·창 감시 일시정지 중 (배지는 계속 갱신) — 클릭하면 재개";
             toolTip_Question1.SetToolTip(PicBox_Lock, tip);
         }
 
@@ -1475,8 +1453,8 @@ return [0, cells.length];";
             _appSettings.AutoScreenUnlock = !_appSettings.AutoScreenUnlock;
             ApplyLockMonitorState(animateIcon: true, saveOption: true);
             LogMessage(_appSettings.AutoScreenUnlock
-                ? "[감시 재개] 자물쇠 토글 ON — 5초 타이머 및 락스크린 자동 감시를 시작합니다."
-                : "[감시 일시정지] 자물쇠 토글 OFF — 5초 타이머 및 락스크린 감시를 정지합니다.", Level.Info);
+                ? "[감시 재개] 자물쇠 토글 ON — 락스크린 자동 해제 및 탭 감시를 재개합니다."
+                : "[감시 일시정지] 자물쇠 토글 OFF — 락스크린·탭 감시를 정지합니다 (Driver/Network 배지는 유지).", Level.Info);
         }
 
         private void ApplySelectedTheme(AppThemeMode mode)

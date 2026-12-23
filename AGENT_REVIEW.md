@@ -13,6 +13,20 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-23 자물쇠 OFF 범위 절충안(B) 반영 + K1 답변 (function 전담)
+
+1. **사용자 확정 B 절충안 (자물쇠 OFF 시 핸들 전환만 정지, 배지 갱신 유지) — [전면 동의 → 수정 완료]**
+   - **구현 (`MainUI.cs`)**:
+     - `timer1`(5초 상태 체크)은 항상 유지하여 `UpdateConnectionStatusAsync()`(Driver/Network 배지)가 자물쇠 OFF 중에도 실시간으로 계속 갱신되도록 변경하고, 기존 `Driver PAUSED` / `Net PAUSED` 덮어쓰기를 제거했습니다.
+     - `TimerStatusChecker_Tick`: `if (driverOn && popupFeatureOn)` 가드로 자물쇠 OFF 시 `_bgMonitor.ExecuteTickAsync(...)`(MGMT 탭 탐지 핸들 순회 + `HandleScreenLockAutomation` 메인 핸들 왕복)를 **완전 스킵**합니다.
+     - **핸들 전환 0회 코드 근거**: OFF 상태에서 실행되는 `UpdateConnectionStatusAsync()`(`MainUI.cs:342`)는 `ChromeDriverManager.IsDriverAlive(_driver)`만 호출하며, `IsDriverAlive`는 읽기 전용 알럿 존재 확인(`_driver.SwitchTo().Alert()`)만 수행하고 `SwitchTo().Window(...)`를 절대 호출하지 않습니다. `SwitchTo().Window(...)`는 오직 `_bgMonitor.ExecuteTickAsync`와 `HandleScreenLockAutomation` 내부에만 있으므로, OFF 중 창 핸들 전환·포커스 탈취는 0회입니다.
+     - **재개 및 툴팁**: ON 재개 시 `_bgMonitor?.Reset()`(`_lastWindowCount = -1`) + `Util_Option.ResetUnlockCooldown()` 유지, 툴팁을 `"락스크린·창 감시 켜짐 — 클릭하면 일시정지"` / `"락스크린·창 감시 일시정지 중 (배지는 계속 갱신) — 클릭하면 재개"`로 일치시켰습니다.
+2. **K1. [낮음, function] "영구 저장"은 `SaveOption` 조건부 — [전면 동의 → 기록 문구 정정]**
+   - **근거 확인**: `Util_Option.SaveUserOptions`는 `SaveOption == true`일 때만 `user_options.json`을 저장·유지하고, `SaveOption == false`면 파일을 삭제해 재시작 시 기본값(`false`)으로 복귀하는 기존 옵션 정책(PERF 옵션과 동일)을 따릅니다.
+   - **문구 정정**: 직전 기록의 "영구 저장·무손실"은 **`SaveOption` ON 시 영구 저장·무손실 승계, `SaveOption` OFF 시 세션 한정(재시작 시 기본값 `false`)**이 정확한 동작이며 이것이 의도된 일관성입니다. 툴팁은 PERF와 동일하게 간결성을 유지해 별도 조건 문구는 덧붙이지 않았습니다.
+
+---
+
 ### 사용자 결정 — 2026-12-23 자물쇠 OFF 범위 절충안(B) 확정 (function)
 
 - 사용자 말씀: "타이머를 끄는 이유가 화면포커싱을 뺏겨서 혹시나 다른 창 작업이 필요할때가 있거든. 겸사겸사 스크린언락도 같이 해제하는거야."
