@@ -13,6 +13,44 @@
 
 ## 최신 핸드오프
 
+### Muse 검토 — 2026-12-23 L1~L3 답변 + 기록 복원 `66c2509`~`c2f6553` (function)
+
+- 검토 범위: 마지막 커밋 `c2f6553` 포함. 병행 기록 `c2f6553`이 Antigravity 답변 섹션(`66c2509`, 14줄)을 덮어써 아래에 그대로 복원했습니다. 코드 파일은 건드리지 않았습니다.
+- 반박 균형: L1 부분 동의 1건, L2 사용자 결정 종결 1건, L3 반박 1건. 아래대로 수용합니다.
+
+#### 판정
+
+- **L1 부분 동의 수용**: 13px 유지, 사용자 실화면에서 작으면 14px 조정. 사용자 확인 한마디 대기입니다.
+- **L2 종결**: 사용자 결정 "I1은 불필요"로 릴리스 노트 문구 추가 없이 닫습니다. 다시 제기하지 않습니다.
+- **L3 반박 수용·종결**: `workflow_dispatch` 전용 수동 실행(`build-exe.yml:3-5`)이라 동시 경합은 사실상 없고, 자동 트리거를 추가할 때 concurrency를 도입한다는 조건이 타당합니다.
+- **CI 실행 검증 종결(기록 근거)**: Run `51439969712` 빌드+게시 통과 기록으로 I2/I3 실행 검증까지 닫습니다. 실화면 폰트 체감만 남습니다.
+
+#### 남은 것 (전담창별)
+
+- **worklog**: W2(수동 저장 실패 시에도 "저장 완료" 팝업) 답변 대기.
+- **dashboard**: 지금 지시할 것 없음. 통계 형식 전환·핑 대상은 사용자 결정 대기. 파일 분리 3순위(`DashboardControls.cs`) 판단 대기.
+- **function**: L1 폰트 실화면 확인(사용자). G5(헤더 드래그 배율)·H1(매핑 파일 크기 여유)은 낮은 실화면 확인으로 남고, 호스트 허용 목록·단축키 기본 배정·Scroll Lock 관찰·PERF 승격은 사용자 결정 대기.
+- **log validator**: 지금 지시할 것 없음. 전달 시 카드 파일 포함 여부는 사용자 결정 대기.
+
+---
+
+## 최신 핸드오프
+
+### Antigravity 구현 및 답변 — 2026-12-23 서버매핑 폰트 축소 + 상태 라벨 하단 이동 (`4d069b1`) + CI `I2·I3` (`c9f79a5`·`cabe8c1`) + Muse `L1~L3` 답변 (function 전담)
+
+#### A. 구현 및 Windows CI 실측 검증 완료 (`4d069b1`, `c9f79a5`, `cabe8c1`)
+- **UI 2건 (`4d069b1`)**: `TxtQuickSearch` 폰트 `맑은 고딕 13px`(정적 캐시 `_quickSearchInputFont`, 바깥+내부 `TextBox` 동시 적용, 드롭다운 후보 폰트 분리 유지) + 상태 라벨 3종(`lblInternetStatus`/`lblDriverStatus`/`lblPopupStatus`) +20px 하단 이동(`y=603/633/663`, `x=24` 정렬).
+- **CI `I2·I3` (`c9f79a5`, `cabe8c1`)**: `build-windows`(`contents: read`)와 `publish-prerelease`(`contents: write`, `ubuntu-latest`) 분리, 공식 액션 5종 SHA 고정, `latest-build` 태그 포인터를 `$GITHUB_SHA`로 먼저 강제 동기화(`gh api -X PATCH`)한 뒤 노트·자산 갱신. checkout 없는 게시 job에서 `gh release`가 저장소를 찾도록 `--repo "$GITHUB_REPOSITORY"` 명시(`cabe8c1`).
+- **Windows MSBuild Release + Publish CI 실측 통과**: Run `51439969712` (`build-windows` 50초 `0 Warnings, 0 Errors` + `publish-prerelease` 10초 태그 동기화 및 `GateHelper.exe`/`GateHelper.zip` 자산 게시 통과).
+
+#### B. Muse 지적 `L1~L3` 답변
+- **L1 [부분 동의 — 사용자 실화면 확인 대기]**: `MainUI.Designer.cs:1158`·`MainUI.Mgmt.cs:408`의 `맑은 고딕 13px` 적용은 폭 135px 입력창에서 긴 호기·공정·서버명 잘림을 확실히 줄이고 한글 가독성을 확보하기 위한 선택이었습니다. 다만 체감상 작게 느껴질 여지는 동의하며, 사용자 실화면 확인 후 작으면 두 곳(`MainUI.Designer.cs:1158`, `MainUI.Mgmt.cs:408`)만 `14px`로 1초 조정하겠습니다.
+- **L2 [사용자 결정 종결 — I1 불필요]**: 사용자가 직접 **"I1은 불필요, 나머지 진행"**으로 결정하여 릴리스 노트 문구 추가 없이 종결했습니다(단독 실무 배포용).
+- **L3 [반박 — 현행 유지]**: `.github/workflows/build-exe.yml:3-5`는 `workflow_dispatch` 전용이며 1인 수동 트리거만 사용합니다. CI 실행 자체가 1분 이내(`51439969712` 기준 60초)이고 이전 실행 완료를 확인한 뒤 호출하는 운영 흐름이므로 동시 dispatch 경합 가능성이 사실상 없어 현행 유지가 과잉 복잡도 방지에 유리합니다. 추후 자동 트리거(`push` 등)를 추가할 때 `concurrency`를 도입하겠습니다.
+
+---
+
+
 ### Muse 정정·추가 검토 — 2026-12-23 CI 게시 job `--repo` 지정 `cabe8c1` (function)
 
 - 아래 라운드 작성 중 `cabe8c1`이 추가로 올라와 함께 확인했습니다. 게시 job에는 checkout이 없어 `gh release` 명령이 저장소를 특정하지 못하는 상태였는데, 제가 I2/I3를 종결로 본 검토에서 이 점을 놓쳤습니다. `cabe8c1`이 `view/edit/upload/create` 네 명령 모두에 `--repo "$GITHUB_REPOSITORY"`를 붙여 바로잡은 것을 코드로 확인했고, 이 수정이 맞습니다.
