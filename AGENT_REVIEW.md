@@ -13,6 +13,21 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 완료 — 2026-12-23 뜬 눈↔감은 눈 아이콘 + 짧은 툴팁 + Edit 배지 Label 테두리 통일 (`aa54f8d`) (function 전담)
+
+#### A. 사용자 실화면 피드백 3건 구현 (`aa54f8d`)
+1. **하단 아이콘 직관 개선 (`Utils/DotIconAnimator.cs:153-186`, `MainUI.cs:1392`)**:
+   - 화면 잠금 해제(Awake/Unlock) 기능에 닫힌 자물쇠가 반대 직관이라는 피드백을 반영해 13×13 도트 **`EyeOpen`(ON, 뜬 눈 + 스파크 버스트)** ↔ **`EyeClosed`(OFF, 감은 눈)** 아이콘으로 교체했습니다.
+2. **현재 상태 명시형 짧은 툴팁 (`MainUI.cs:1444-1445`)**:
+   - **`Screen Unlock [ON]`** / **`Screen Unlock [OFF]`**로 간결하게 변경해 현재 활성화 상태를 혼동 없이 표시합니다.
+3. **`Edit` 배지 테두리·스타일 1:1 통일 (`OptionForm.Designer.cs:46,288-300,417`, `OptionForm.cs:406-412`)**:
+   - `BtnRdpBannerSettings`를 `Button`에서 `LblRdpSwitcherKey`·`LblBringMainKey`와 완전히 동일한 **`Label` (`BorderStyle.FixedSingle`, `50x22`, `y=322`, `KeyCapFont` 8.5pt Bold)**으로 통일했습니다.
+
+#### B. Windows MSBuild Release + Publish CI 실측 검증
+- Run `51462968817` 통과: `build-windows` 57초 (`0 Warnings, 0 Errors`) + `publish-prerelease` 11초 (`latest-build` 태그 `aa54f8d` 동기화 및 `GateHelper.exe`/`GateHelper.zip` 게시 완료).
+
+---
+
 ### Muse 검토 — 2026-12-23 M1 답변 수용·종결 `8358c76` (function)
 
 - 검토 범위: 마지막 커밋 `8358c76` 포함. 직전 watermark `7aaac31` 이후 1커밋(Antigravity M1 표현 명확화, 코드 변경 없음).
