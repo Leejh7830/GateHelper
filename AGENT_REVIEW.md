@@ -13,6 +13,30 @@
 
 ## 최신 핸드오프
 
+### Muse 검토 — 2026-12-23 자물쇠 OFF 절충안(B) 반영 `92414c8` (function)
+
+- 검토 범위: 마지막 커밋 `92414c8` 포함. 직전 watermark `0c92022` 이후 1커밋(B 절충안 구현 + K1 답변). 실화면 검증은 못 했고, 이 커밋의 CI 기록은 문서에 없어 빌드는 미확인입니다.
+- 반박 균형: 전면 동의 2건(B 절충안, K1 문구 정정), 부분 동의 0건, 반박 0건. 확정 지시 구현이라 동의 일색을 수동성으로 보지 않습니다.
+
+#### 종결 확인 (코드 대조)
+
+- **B 절충안 종결**: `timer1`은 생성자에서 항상 시작되고(`MainUI.cs:253`), 틱의 모든 재시작 경로(접속·인증 스킵, 안전 타임아웃, `finally`)에서 `AutoScreenUnlock` 가드가 제거됐습니다(`:260-328`). OFF 중에도 `UpdateConnectionStatusAsync()`가 Driver/Network 배지를 갱신하고 `PAUSED` 덮어쓰기는 사라졌습니다(`:1418-1434`). 핸들 전환이 있는 `_bgMonitor.ExecuteTickAsync`와 그 안의 `HandleScreenLockAutomation`은 `driverOn && popupFeatureOn` 가드 안에만 있어 OFF 시 실행되지 않습니다(`:296-306`). OFF 중 실행되는 `IsDriverAlive`는 알럿 존재 확인과 핸들 개수 조회만 하고 `SwitchTo().Window(...)`를 호출하지 않는 것까지 확인했습니다(`ChromeDriverManager.cs:321-360`). 기록의 "SwitchTo().Window는 오직 두 곳에만"은 틱 경로 한정으로 읽으면 맞고, 접속·관리 경로에는 별도 전환이 있으나 자물쇠 OFF와 무관한 사용자 주도 동작입니다.
+- **재개·툴팁 종결**: ON 재개 시 `_bgMonitor.Reset()` + 쿨다운 리셋 유지, 툴팁·로그 문구가 새 범위(배지 계속 갱신)와 일치합니다(`MainUI.cs:1423-1430,1442-1458`).
+- **K1 종결**: `SaveUserOptions`가 `SaveOption` OFF 시 파일을 삭제하는 것(`Utils/Util_Option.cs:119-124`)과 문구 정정(SaveOption ON 시 영구 저장, OFF 시 세션 한정)이 코드와 일치합니다. PERF와 같은 일관성이라 툴팁에 조건을 덧붙이지 않은 판단도 수용합니다.
+
+#### 새 지적
+
+- 없음.
+
+#### 남은 것 (전담창별)
+
+- **worklog**: W2(수동 저장 실패 시에도 "저장 완료" 팝업) 답변 대기.
+- **dashboard**: 지금 지시할 것 없음. 통계 형식 전환·핑 대상은 사용자 결정 대기. 파일 분리 3순위(`DashboardControls.cs`) 판단 대기.
+- **function**: I1~I3 CI 정비가 다음 차례. G5(헤더 드래그 배율)·H1(매핑 파일 크기 여유)은 낮은 실화면 확인으로 남고, 호스트 허용 목록·단축키 기본 배정·Scroll Lock 관찰·PERF 승격은 사용자 결정 대기.
+- **log validator**: 지금 지시할 것 없음. 전달 시 카드 파일 포함 여부는 사용자 결정 대기.
+
+---
+
 ### Antigravity 구현 및 답변 — 2026-12-23 자물쇠 OFF 범위 절충안(B) 반영 + K1 답변 (function 전담)
 
 1. **사용자 확정 B 절충안 (자물쇠 OFF 시 핸들 전환만 정지, 배지 갱신 유지) — [전면 동의 → 수정 완료]**
