@@ -26,6 +26,8 @@ namespace GateHelper
         private static readonly Pen LightBorderPen = new Pen(Color.FromArgb(120, 135, 155), 2f);
         private static readonly Pen DarkGroupPen = new Pen(Color.FromArgb(88, 102, 120), 1f);
         private static readonly Pen LightGroupPen = new Pen(Color.FromArgb(190, 198, 210), 1f);
+        private static readonly Font KeyCapFont = new Font("맑은 고딕", 8.5f, FontStyle.Bold);
+        private bool _keyCapFontGuardAttached;
 
         // [세션 한정 숨김 해금] 비활성화된 옵션 컨트롤을 10초 내 5회 클릭 시 현재 실행 세션 동안만 무음 활성화
         private static readonly HashSet<string> _sessionUnlockedControls = new HashSet<string>();
@@ -65,9 +67,9 @@ namespace GateHelper
             var pen = IsDarkModeEnabled ? DarkBorderPen : LightBorderPen;
             e.Graphics.DrawRectangle(pen, 1, 1, this.Width - 2, this.Height - 2);
 
-            // 전역 단축키 2개 옵션을 깔끔한 테두리 박스로 묶어 시각적 구분
+            // RDP 배너 + 전역 단축키 2개(총 3개) 옵션을 깔끔한 테두리 박스로 묶어 시각적 구분
             var groupPen = IsDarkModeEnabled ? DarkGroupPen : LightGroupPen;
-            var groupRect = new Rectangle(11, 378, this.ClientSize.Width - 22, 69);
+            var groupRect = new Rectangle(11, 314, this.ClientSize.Width - 22, 98);
             e.Graphics.DrawRectangle(groupPen, groupRect);
         }
 
@@ -111,7 +113,7 @@ namespace GateHelper
                 {
                     AutoSize = false,
                     Size = new Size(this.ClientSize.Width - 34, 44),
-                    Location = new Point(17, 513),
+                    Location = new Point(17, 478),
                     Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
                     Font = new Font("Roboto", 11F, FontStyle.Regular), // 폰트조절안됨
                     Text = string.Empty
@@ -369,11 +371,40 @@ namespace GateHelper
         {
             Color bg = IsDarkModeEnabled ? Color.FromArgb(44, 52, 66) : Color.FromArgb(236, 240, 246);
             Color fg = IsDarkModeEnabled ? Color.FromArgb(56, 189, 248) : Color.FromArgb(30, 58, 138);
-            if (LblRdpSwitcherKey != null) { LblRdpSwitcherKey.BackColor = bg; LblRdpSwitcherKey.ForeColor = fg; LblRdpSwitcherKey.BringToFront(); }
-            if (LblBringMainKey != null) { LblBringMainKey.BackColor = bg; LblBringMainKey.ForeColor = fg; LblBringMainKey.BringToFront(); }
+
+            if (!_keyCapFontGuardAttached)
+            {
+                _keyCapFontGuardAttached = true;
+                EventHandler guard = (s, e) =>
+                {
+                    var ctrl = s as Control;
+                    if (ctrl != null && !ReferenceEquals(ctrl.Font, KeyCapFont))
+                    {
+                        ctrl.Font = KeyCapFont;
+                    }
+                };
+                if (LblRdpSwitcherKey != null) LblRdpSwitcherKey.FontChanged += guard;
+                if (LblBringMainKey != null) LblBringMainKey.FontChanged += guard;
+                if (BtnRdpBannerSettings != null) BtnRdpBannerSettings.FontChanged += guard;
+            }
+
+            if (LblRdpSwitcherKey != null)
+            {
+                LblRdpSwitcherKey.Font = KeyCapFont;
+                LblRdpSwitcherKey.BackColor = bg;
+                LblRdpSwitcherKey.ForeColor = fg;
+                LblRdpSwitcherKey.BringToFront();
+            }
+            if (LblBringMainKey != null)
+            {
+                LblBringMainKey.Font = KeyCapFont;
+                LblBringMainKey.BackColor = bg;
+                LblBringMainKey.ForeColor = fg;
+                LblBringMainKey.BringToFront();
+            }
             if (BtnRdpBannerSettings != null)
             {
-                if (LblRdpSwitcherKey != null) BtnRdpBannerSettings.Font = LblRdpSwitcherKey.Font;
+                BtnRdpBannerSettings.Font = KeyCapFont;
                 BtnRdpBannerSettings.BackColor = bg;
                 BtnRdpBannerSettings.ForeColor = fg;
                 BtnRdpBannerSettings.FlatAppearance.BorderColor = IsDarkModeEnabled

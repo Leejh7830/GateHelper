@@ -173,12 +173,32 @@ public sealed class DotMorphIconAnimator : IDisposable
         public float Fx, Fy, Tx, Ty, Mx, My;
     }
 
+    private readonly struct SparkParticle
+    {
+        public readonly float Cos, Sin, Speed, Trail, Size;
+        public readonly bool WarmGold;
+
+        public SparkParticle(float angleRad, float speed, float trail, float size, bool warmGold)
+        {
+            Cos = (float)Math.Cos(angleRad);
+            Sin = (float)Math.Sin(angleRad);
+            Speed = speed;
+            Trail = trail;
+            Size = size;
+            WarmGold = warmGold;
+        }
+    }
+
     private readonly PictureBox _target;
     private readonly Timer _timer;
     private readonly Stopwatch _sw = new Stopwatch();
     private readonly Bitmap _frameBmp;
     private readonly SolidBrush _dotBrush = new SolidBrush(Color.White);
+    private readonly SolidBrush _sparkBrush = new SolidBrush(Color.White);
     private readonly Pen _borderPen = new Pen(Color.White, 1.4f);
+    private readonly Pen _sparkPen = new Pen(Color.White, 1.3f);
+    private readonly GraphicsPath _borderPath;
+    private readonly SparkParticle[] _sparks;
     private readonly float _durationMs;
 
     private MorphParticle[] _particles;
@@ -186,6 +206,7 @@ public sealed class DotMorphIconAnimator : IDisposable
     private Color _startColor;
     private Color _endColor;
     private bool _initialized = false;
+    private bool _sparkBurstActive = false;
 
     public DotMorphIconAnimator(PictureBox target, float durationMs = 300f)
     {
@@ -194,13 +215,45 @@ public sealed class DotMorphIconAnimator : IDisposable
         int w = Math.Max(16, target?.Width ?? 35);
         int h = Math.Max(16, target?.Height ?? 33);
         _frameBmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+        _borderPath = CreateRoundedBorderPath(w, h);
+        _sparks = CreateSparkParticles();
         _timer = new Timer { Interval = 16 };
         _timer.Tick += Timer_Tick;
+    }
+
+    private static GraphicsPath CreateRoundedBorderPath(int w, int h)
+    {
+        var path = new GraphicsPath();
+        float pad = 1.2f;
+        float r = 4f;
+        float d = r * 2f;
+        path.AddArc(pad, pad, d, d, 180, 90);
+        path.AddArc(w - pad - d - 1f, pad, d, d, 270, 90);
+        path.AddArc(w - pad - d - 1f, h - pad - d - 1f, d, d, 0, 90);
+        path.AddArc(pad, h - pad - d - 1f, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
+
+    private static SparkParticle[] CreateSparkParticles()
+    {
+        const int count = 12;
+        var list = new SparkParticle[count];
+        for (int i = 0; i < count; i++)
+        {
+            float angle = (float)(i * (Math.PI * 2.0 / count) + (i % 2 == 0 ? 0.14 : -0.11));
+            float speed = (i % 3 == 0) ? 13.5f : ((i % 2 == 0) ? 11.2f : 9.2f);
+            float trail = (i % 2 == 0) ? 4.2f : 3.0f;
+            float size = (i % 3 == 0) ? 2.4f : 1.8f;
+            list[i] = new SparkParticle(angle, speed, trail, size, warmGold: (i % 2 == 0));
+        }
+        return list;
     }
 
     public void SetImmediate(DotIconShape shape, Color color)
     {
         _timer.Stop();
+        _sparkBurstActive = false;
         _currentShape = shape;
         _endColor = color;
         _startColor = color;
@@ -208,7 +261,7 @@ public sealed class DotMorphIconAnimator : IDisposable
         RenderStatic(shape, color);
     }
 
-    public void AnimateTo(DotIconShape targetShape, Color targetColor)
+    public void AnimateTo(DotIconShape targetShape, Color targetColor, bool sparkBurst = false)
     {
         if (_target == null || _target.IsDisposed || targetShape.Points == null) return;
 
@@ -245,6 +298,7 @@ public sealed class DotMorphIconAnimator : IDisposable
         _startColor = _endColor;
         _endColor = targetColor;
         _currentShape = targetShape;
+        _sparkBurstActive = sparkBurst;
 
         _sw.Restart();
         _timer.Start();
@@ -255,6 +309,7 @@ public sealed class DotMorphIconAnimator : IDisposable
         if (_target == null || _target.IsDisposed)
         {
             _timer.Stop();
+            _sparkBurstActive = false;
             return;
         }
 
@@ -262,6 +317,7 @@ public sealed class DotMorphIconAnimator : IDisposable
         if (rawT >= 1f)
         {
             _timer.Stop();
+            _sparkBurstActive = false;
             RenderStatic(_currentShape, _endColor);
             return;
         }
@@ -272,7 +328,7 @@ public sealed class DotMorphIconAnimator : IDisposable
         float arc = (float)Math.Sin(rawT * Math.PI);
         Color col = LerpColor(_startColor, _endColor, et);
 
-        RenderMorphFrame(et, arc, col);
+        RenderMorphFrame(rawT, et, arc, col);
     }
 
     private static Color LerpColor(Color a, Color b, float t)
@@ -290,7 +346,7 @@ public sealed class DotMorphIconAnimator : IDisposable
         using (var g = Graphics.FromImage(_frameBmp))
         {
             g.Clear(Color.Transparent);
-            DrawRoundedBorder(g, _frameBmp.Width, _frameBmp.Height, color);
+            DrawRoundedBorder(g, color);
 
             _dotBrush.Color = color;
             float area = 22.5f;
@@ -312,28 +368,58 @@ public sealed class DotMorphIconAnimator : IDisposable
         _target.Invalidate();
     }
 
-    private void RenderMorphFrame(float et, float arc, Color color)
+    private void RenderMorphFrame(float rawT, float et, float arc, Color color)
     {
         using (var g = Graphics.FromImage(_frameBmp))
         {
             g.Clear(Color.Transparent);
-            DrawRoundedBorder(g, _frameBmp.Width, _frameBmp.Height, color);
+
+            Color borderCol = color;
+            float snapOffsetY = 0f;
+            if (_sparkBurstActive)
+            {
+                // 잠금 충격 순간 테두리 글린트 + 자물쇠 미세 착지 반동
+                if (rawT >= 0.25f && rawT <= 0.68f)
+                {
+                    float ft = (rawT - 0.25f) / 0.43f;
+                    float flash = (float)Math.Sin(ft * Math.PI);
+                    borderCol = LerpColor(color, Color.FromArgb(255, 255, 236, 153), flash * 0.85f);
+                }
+
+                if (rawT < 0.28f)
+                {
+                    snapOffsetY = -1.8f * (float)Math.Sin((rawT / 0.28f) * Math.PI * 0.5f);
+                }
+                else if (rawT < 0.60f)
+                {
+                    float st = (rawT - 0.28f) / 0.32f;
+                    snapOffsetY = 1.4f * (float)Math.Sin(st * Math.PI);
+                }
+            }
+
+            DrawRoundedBorder(g, borderCol);
 
             _dotBrush.Color = color;
             float area = 22.5f;
             float px = area / Math.Max(1, _currentShape.GridSize);
             int sz = Math.Max(1, (int)Math.Round(px * (1f - arc * 0.2f)));
             float ox = (_frameBmp.Width - area) / 2f;
-            float oy = (_frameBmp.Height - area) / 2f;
+            float oy = (_frameBmp.Height - area) / 2f + snapOffsetY;
 
+            float arcScale = _sparkBurstActive ? 0.22f : 0.42f;
             for (int i = 0; i < _particles.Length; i++)
             {
                 var p = _particles[i];
-                float nx = p.Fx + (p.Tx - p.Fx) * et + (p.Mx - 0.5f) * arc * 0.42f;
-                float ny = p.Fy + (p.Ty - p.Fy) * et + (p.My - 0.5f) * arc * 0.42f;
+                float nx = p.Fx + (p.Tx - p.Fx) * et + (p.Mx - 0.5f) * arc * arcScale;
+                float ny = p.Fy + (p.Ty - p.Fy) * et + (p.My - 0.5f) * arc * arcScale;
                 int x = (int)Math.Round(ox + nx * (area - px));
                 int y = (int)Math.Round(oy + ny * (area - px));
                 g.FillRectangle(_dotBrush, x, y, sz, sz);
+            }
+
+            if (_sparkBurstActive && rawT >= 0.24f)
+            {
+                DrawSparkBurst(g, (rawT - 0.24f) / 0.76f);
             }
         }
 
@@ -341,22 +427,48 @@ public sealed class DotMorphIconAnimator : IDisposable
         _target.Invalidate();
     }
 
-    private void DrawRoundedBorder(Graphics g, int w, int h, Color color)
+    private void DrawSparkBurst(Graphics g, float st)
+    {
+        if (st <= 0f || st >= 1f) return;
+
+        float easeOut = 1f - (1f - st) * (1f - st);
+        int headAlpha = Math.Max(0, Math.Min(255, (int)Math.Round(255f * (1f - st * st))));
+        int trailAlpha = Math.Max(0, Math.Min(255, (int)Math.Round(headAlpha * 0.72f)));
+        if (headAlpha <= 2) return;
+
+        float cx = _frameBmp.Width * 0.50f;
+        float cy = _frameBmp.Height * 0.44f;
+        float trailFade = Math.Max(0.2f, 1f - st * 0.75f);
+
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        for (int i = 0; i < _sparks.Length; i++)
+        {
+            var sp = _sparks[i];
+            float dist = 2.0f + easeOut * sp.Speed;
+            float x2 = cx + sp.Cos * dist;
+            float y2 = cy + sp.Sin * dist;
+            float x1 = cx + sp.Cos * Math.Max(0.5f, dist - sp.Trail * trailFade);
+            float y1 = cy + sp.Sin * Math.Max(0.5f, dist - sp.Trail * trailFade);
+
+            Color baseCol = sp.WarmGold
+                ? Color.FromArgb(255, 255, 214, 79)
+                : LerpColor(_endColor, Color.White, 0.55f);
+
+            _sparkPen.Color = Color.FromArgb(trailAlpha, baseCol.R, baseCol.G, baseCol.B);
+            g.DrawLine(_sparkPen, x1, y1, x2, y2);
+
+            _sparkBrush.Color = Color.FromArgb(headAlpha, baseCol.R, baseCol.G, baseCol.B);
+            float half = sp.Size * 0.5f;
+            g.FillRectangle(_sparkBrush, x2 - half, y2 - half, sp.Size, sp.Size);
+        }
+        g.SmoothingMode = SmoothingMode.None;
+    }
+
+    private void DrawRoundedBorder(Graphics g, Color color)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         _borderPen.Color = color;
-        float pad = 1.2f;
-        float r = 4f;
-        float d = r * 2f;
-        using (var path = new GraphicsPath())
-        {
-            path.AddArc(pad, pad, d, d, 180, 90);
-            path.AddArc(w - pad - d - 1f, pad, d, d, 270, 90);
-            path.AddArc(w - pad - d - 1f, h - pad - d - 1f, d, d, 0, 90);
-            path.AddArc(pad, h - pad - d - 1f, d, d, 90, 90);
-            path.CloseFigure();
-            g.DrawPath(_borderPen, path);
-        }
+        g.DrawPath(_borderPen, _borderPath);
         g.SmoothingMode = SmoothingMode.None;
     }
 
@@ -365,7 +477,10 @@ public sealed class DotMorphIconAnimator : IDisposable
         _timer?.Stop();
         _timer?.Dispose();
         _dotBrush?.Dispose();
+        _sparkBrush?.Dispose();
         _borderPen?.Dispose();
+        _sparkPen?.Dispose();
+        _borderPath?.Dispose();
         _frameBmp?.Dispose();
     }
 }

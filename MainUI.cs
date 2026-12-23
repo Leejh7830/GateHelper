@@ -213,7 +213,7 @@ namespace GateHelper
 
             InitializeThemeSelectorMenu();
             _arrowIconAnimator = new DotMorphIconAnimator(PicBox_Arrow, 240f);
-            _lockIconAnimator = new DotMorphIconAnimator(PicBox_Lock, 240f);
+            _lockIconAnimator = new DotMorphIconAnimator(PicBox_Lock, 340f);
             _themeIconAnimator = new DotMorphIconAnimator(PicBox_Setting, 340f);
             _questionIconAnimator = new DotMorphIconAnimator(PicBox_Question, 240f);
             _buttonDotSpinner = new ButtonDotSpinner();
@@ -1393,7 +1393,7 @@ return [0, cells.length];";
                 Color lockColor = isMonitorOn
                     ? accent
                     : (ThemeManager.IsDarkBased(mode) ? Color.FromArgb(120, 130, 145) : Color.FromArgb(148, 163, 184));
-                if (animateLockIcon) _lockIconAnimator.AnimateTo(lockShape, lockColor);
+                if (animateLockIcon) _lockIconAnimator.AnimateTo(lockShape, lockColor, sparkBurst: isMonitorOn);
                 else _lockIconAnimator.SetImmediate(lockShape, lockColor);
             }
             if (updateThemeIcon && _themeIconAnimator != null)
@@ -1442,8 +1442,8 @@ return [0, cells.length];";
             if (toolTip_Question1 == null || PicBox_Lock == null) return;
             bool isOn = _appSettings != null && _appSettings.AutoScreenUnlock;
             string tip = isOn
-                ? "락스크린·창 감시 켜짐 — 클릭하면 일시정지"
-                : "락스크린·창 감시 일시정지 중 (배지는 계속 갱신) — 클릭하면 재개";
+                ? "Timer & Screen Lock 일시정지"
+                : "Timer & Screen Lock 재개";
             toolTip_Question1.SetToolTip(PicBox_Lock, tip);
         }
 
