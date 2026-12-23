@@ -43,7 +43,7 @@ namespace GateHelper
             this.CBox_AutoPreloadAiTrend = new MaterialSkin.Controls.MaterialCheckbox();
             this.CBox_EnablePerfProfiling = new MaterialSkin.Controls.MaterialCheckbox();
             this.CBox_ShowRdpServerBanner = new MaterialSkin.Controls.MaterialCheckbox();
-            this.BtnRdpBannerSettings = new System.Windows.Forms.Button();
+            this.BtnRdpBannerSettings = new System.Windows.Forms.Label();
             this.CBox_EnableRdpSwitcherHotkey = new MaterialSkin.Controls.MaterialCheckbox();
             this.LblRdpSwitcherKey = new System.Windows.Forms.Label();
             this.CBox_EnableBringMainHotkey = new MaterialSkin.Controls.MaterialCheckbox();
@@ -288,19 +288,15 @@ namespace GateHelper
             // BtnRdpBannerSettings
             // 
             this.BtnRdpBannerSettings.AutoSize = false;
+            this.BtnRdpBannerSettings.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
             this.BtnRdpBannerSettings.Cursor = System.Windows.Forms.Cursors.Hand;
-            this.BtnRdpBannerSettings.FlatAppearance.BorderSize = 1;
-            this.BtnRdpBannerSettings.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.BtnRdpBannerSettings.Font = new System.Drawing.Font("맑은 고딕", 8.5F, System.Drawing.FontStyle.Bold);
-            this.BtnRdpBannerSettings.Location = new System.Drawing.Point(272, 321);
+            this.BtnRdpBannerSettings.Location = new System.Drawing.Point(272, 322);
             this.BtnRdpBannerSettings.Name = "BtnRdpBannerSettings";
-            this.BtnRdpBannerSettings.Padding = new System.Windows.Forms.Padding(0);
-            this.BtnRdpBannerSettings.Size = new System.Drawing.Size(50, 24);
+            this.BtnRdpBannerSettings.Size = new System.Drawing.Size(50, 22);
             this.BtnRdpBannerSettings.TabIndex = 110;
-            this.BtnRdpBannerSettings.TabStop = true;
             this.BtnRdpBannerSettings.Text = "Edit";
             this.BtnRdpBannerSettings.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-            this.BtnRdpBannerSettings.UseVisualStyleBackColor = false;
             this.BtnRdpBannerSettings.Click += new System.EventHandler(this.BtnRdpBannerSettings_Click);
             // 
             // CBox_EnableRdpSwitcherHotkey
@@ -415,7 +411,7 @@ namespace GateHelper
         private MaterialSkin.Controls.MaterialCheckbox CBox_AutoPreloadAiTrend;
         private MaterialSkin.Controls.MaterialCheckbox CBox_EnablePerfProfiling;
         private MaterialSkin.Controls.MaterialCheckbox CBox_ShowRdpServerBanner;
-        private System.Windows.Forms.Button BtnRdpBannerSettings;
+        private System.Windows.Forms.Label BtnRdpBannerSettings;
         private MaterialSkin.Controls.MaterialCheckbox CBox_EnableRdpSwitcherHotkey;
         private System.Windows.Forms.Label LblRdpSwitcherKey;
         private MaterialSkin.Controls.MaterialCheckbox CBox_EnableBringMainHotkey;

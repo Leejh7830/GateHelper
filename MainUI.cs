@@ -1389,7 +1389,7 @@ return [0, cells.length];";
             if (_lockIconAnimator != null)
             {
                 bool isMonitorOn = _appSettings != null && _appSettings.AutoScreenUnlock;
-                DotIconShape lockShape = isMonitorOn ? DotIconShapes.LockClosed : DotIconShapes.LockOpen;
+                DotIconShape lockShape = isMonitorOn ? DotIconShapes.EyeOpen : DotIconShapes.EyeClosed;
                 Color lockColor = isMonitorOn
                     ? accent
                     : (ThemeManager.IsDarkBased(mode) ? Color.FromArgb(120, 130, 145) : Color.FromArgb(148, 163, 184));
@@ -1442,8 +1442,8 @@ return [0, cells.length];";
             if (toolTip_Question1 == null || PicBox_Lock == null) return;
             bool isOn = _appSettings != null && _appSettings.AutoScreenUnlock;
             string tip = isOn
-                ? "Timer & Screen Lock 일시정지"
-                : "Timer & Screen Lock 재개";
+                ? "Screen Unlock [ON]"
+                : "Screen Unlock [OFF]";
             toolTip_Question1.SetToolTip(PicBox_Lock, tip);
         }
 
