@@ -1,4 +1,4 @@
-﻿using ClosedXML.Excel;
+using ClosedXML.Excel;
 using GateHelper.Dashboard;
 using GateHelper.LogValidator;
 using GateHelper.Mgmt;
@@ -1719,8 +1719,10 @@ return [0, cells.length];";
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
-            // 상단 헤더(0~64px, 우측 최소화/닫기 버튼 영역 제외) 어디를 잡아도 창 드래그 이동 지원
-            if (e.Button == MouseButtons.Left && e.Y <= 64 && e.X < this.ClientSize.Width - 78)
+            // F2: 상단 헤더(0~64px) 드래그 지원 — 고배율 DPI(125%/150%)에서도 우측 최소화/닫기 버튼 가장자리를 침범하지 않도록 우측 보호 폭을 DPI 스케일 보정
+            float dpiScale = Math.Max(1f, this.DeviceDpi / 96f);
+            int rightButtonGuard = (int)Math.Ceiling(78f * dpiScale);
+            if (e.Button == MouseButtons.Left && e.Y <= 64 && e.X < this.ClientSize.Width - rightButtonGuard)
             {
                 BeginWindowDrag();
             }

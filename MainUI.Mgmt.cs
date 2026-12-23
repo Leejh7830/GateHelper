@@ -1,4 +1,4 @@
-﻿using ClosedXML.Excel;
+using ClosedXML.Excel;
 using GateHelper.Dashboard;
 using GateHelper.LogValidator;
 using GateHelper.Mgmt;
@@ -405,6 +405,9 @@ namespace GateHelper
         }
 
 
+        private Point _quickSearchMouseDownScreenPt;
+        private bool _quickSearchMouseDownArmed;
+
         // ==========================================================
         // [Server Mapping] 실시간 필터 드롭다운 + Hint + 5초 도트 게이지 초기화
         // ==========================================================
@@ -422,9 +425,16 @@ namespace GateHelper
             {
                 ApplyQuickSearchSelection(candidate.SelectedText, candidate.TargetServer);
             };
-            _quickSearchDropdown.Leave += (s, ev) =>
+            _quickSearchDropdown.DropdownClosed += () =>
             {
                 if (!TxtQuickSearch.ContainsFocus)
+                {
+                    Util.FlushPendingMappingValidationReport();
+                }
+            };
+            _quickSearchDropdown.Leave += (s, ev) =>
+            {
+                if (!TxtQuickSearch.ContainsFocus && !_quickSearchDropdown.IsCursorOverPopup())
                 {
                     _quickSearchDropdown.HideDropdown();
                 }
@@ -442,6 +452,14 @@ namespace GateHelper
             TxtQuickSearch.LocationChanged -= TxtQuickSearch_LocationChanged;
             TxtQuickSearch.LocationChanged += TxtQuickSearch_LocationChanged;
 
+            // F3 추가 요구 1 + #11: 입력칸 클릭 토글 (MaterialTextBox2 내부 TextBox에 직접 바인딩하여 중복 발화 방지)
+            var innerBox = TxtQuickSearch.Controls.OfType<TextBox>().FirstOrDefault();
+            Control clickTarget = (Control)innerBox ?? TxtQuickSearch;
+            clickTarget.MouseDown -= TxtQuickSearch_InputMouseDown;
+            clickTarget.MouseDown += TxtQuickSearch_InputMouseDown;
+            clickTarget.MouseUp -= TxtQuickSearch_InputMouseUp;
+            clickTarget.MouseUp += TxtQuickSearch_InputMouseUp;
+
             this.Activated -= MainUI_Activated_RefreshMapping;
             this.Activated += MainUI_Activated_RefreshMapping;
 
@@ -450,7 +468,87 @@ namespace GateHelper
 
             if (toolTip_Question1 != null)
             {
-                toolTip_Question1.SetToolTip(TxtQuickSearch, "키워드 입력 시 실시간 필터링 · Enter 선택 후 한 번 더 Enter 시 즉시 접속");
+                toolTip_Question1.SetToolTip(TxtQuickSearch, "키워드 입력 시 실시간 필터링 · 클릭으로 드롭다운 토글 · Enter 선택 후 한 번 더 Enter 시 즉시 접속");
+            }
+        }
+
+        private void TxtQuickSearch_InputMouseDown(object sender, MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                _quickSearchMouseDownScreenPt = Control.MousePosition;
+                _quickSearchMouseDownArmed = true;
+            }
+            else
+            {
+                _quickSearchMouseDownArmed = false;
+            }
+        }
+
+        private void TxtQuickSearch_InputMouseUp(object sender, MouseEventArgs e)
+        {
+            if (!_quickSearchMouseDownArmed || e.Button != MouseButtons.Left || _isQuickSearching)
+            {
+                _quickSearchMouseDownArmed = false;
+                return;
+            }
+            _quickSearchMouseDownArmed = false;
+
+            // 드래그 텍스트 선택·더블클릭 단어 선택 등 커서 편집 동작은 방해하지 않음
+            Point curPt = Control.MousePosition;
+            if (Math.Abs(curPt.X - _quickSearchMouseDownScreenPt.X) > 4 ||
+                Math.Abs(curPt.Y - _quickSearchMouseDownScreenPt.Y) > 4)
+            {
+                return;
+            }
+
+            var innerBox = TxtQuickSearch.Controls.OfType<TextBox>().FirstOrDefault();
+            int selLen = innerBox != null ? innerBox.SelectionLength : TxtQuickSearch.SelectionLength;
+            if (selLen > 0)
+            {
+                return;
+            }
+
+            if (_quickSearchDropdown == null) return;
+
+            if (_quickSearchDropdown.Visible)
+            {
+                _quickSearchDropdown.HideDropdown();
+                return;
+            }
+
+            string q = TxtQuickSearch.Text.Trim();
+            if (string.IsNullOrEmpty(q)) return;
+
+            RefreshMappingCacheIfChanged(deferUiPopup: true);
+            ShowQuickSearchResults(q);
+        }
+
+        private void ShowQuickSearchResults(string query)
+        {
+            if (_quickSearchDropdown == null) return;
+
+            var matches = Util.FilterServerMappings(query, 0);
+            if (matches.Count > 0)
+            {
+                _quickSearchDropdown.ShowMatches(TxtQuickSearch, BtnQuickConnect, matches, query);
+            }
+            else if (Util.ServerMappingCount == 0)
+            {
+                // #3: 매핑 파일 자체에 유효 행이 0건인 경우와 오타 구분 표시
+                _quickSearchDropdown.ShowEmptyNotice(
+                    TxtQuickSearch,
+                    BtnQuickConnect,
+                    "매핑 데이터 없음",
+                    "ServerMappingMaster.xlsx에 등록된 항목이 없습니다");
+            }
+            else
+            {
+                _quickSearchDropdown.ShowEmptyNotice(
+                    TxtQuickSearch,
+                    BtnQuickConnect,
+                    "검색 결과 없음",
+                    "일치하는 공정·호기·서버가 없습니다");
             }
         }
 
@@ -465,9 +563,9 @@ namespace GateHelper
             }
         }
 
-        private void RefreshMappingCacheIfChanged()
+        private void RefreshMappingCacheIfChanged(bool deferUiPopup = false)
         {
-            if (Util.LoadServerMappingCache())
+            if (Util.LoadServerMappingCache(forceReload: false, showUiPopup: true, deferUiPopup: deferUiPopup))
             {
                 UpdateQuickSearchHint();
             }
@@ -475,7 +573,12 @@ namespace GateHelper
 
         private void MainUI_Activated_RefreshMapping(object sender, EventArgs e)
         {
-            RefreshMappingCacheIfChanged();
+            bool typing = TxtQuickSearch != null && TxtQuickSearch.ContainsFocus;
+            RefreshMappingCacheIfChanged(deferUiPopup: typing);
+            if (!typing)
+            {
+                Util.FlushPendingMappingValidationReport();
+            }
         }
 
         private void MainUI_Deactivate_HideDropdown(object sender, EventArgs e)
@@ -490,16 +593,19 @@ namespace GateHelper
 
         private void TxtQuickSearch_Enter(object sender, EventArgs e)
         {
-            RefreshMappingCacheIfChanged();
+            // #7: 입력칸 진입·타이핑 중에는 검증 모달을 미룸
+            RefreshMappingCacheIfChanged(deferUiPopup: true);
         }
 
         private void TxtQuickSearch_Leave(object sender, EventArgs e)
         {
-            // 드롭다운을 마우스로 클릭하는 순간에는 닫지 않음
-            if (_quickSearchDropdown != null && _quickSearchDropdown.Focused)
+            // F3 본편: WS_EX_NOACTIVATE 팝업은 Focused가 되지 않으므로 커서 위치 기준으로 클릭 순간 조기 닫힘 방지
+            if (_quickSearchDropdown != null && _quickSearchDropdown.IsCursorOverPopup())
                 return;
 
             _quickSearchDropdown?.HideDropdown();
+            // #7: 입력이 끝난 시점에 미뤄둔 매핑 검증 리포트를 1회 표시
+            Util.FlushPendingMappingValidationReport();
         }
 
         private void TxtQuickSearch_TextChanged(object sender, EventArgs e)
@@ -527,21 +633,9 @@ namespace GateHelper
                 return;
             }
 
-            // 변경 감지 캐싱: 엑셀 수정 시각/크기가 안 바뀌었으면 0ms 스킵
-            if (Util.LoadServerMappingCache())
-            {
-                UpdateQuickSearchHint();
-            }
-
-            var matches = Util.FilterServerMappings(text, 8);
-            if (matches.Count > 0)
-            {
-                _quickSearchDropdown?.ShowMatches(TxtQuickSearch, BtnQuickConnect, matches);
-            }
-            else
-            {
-                _quickSearchDropdown?.HideDropdown();
-            }
+            // 변경 감지 캐싱: 엑셀 수정 시각/크기가 안 바뀌었으면 0ms 스킵 (#7: 입력 중 모달 미루기)
+            RefreshMappingCacheIfChanged(deferUiPopup: true);
+            ShowQuickSearchResults(text);
         }
 
         private void ApplyQuickSearchSelection(string keyword, string targetServer)
@@ -566,7 +660,7 @@ namespace GateHelper
             _quickConnectTwoLineOverlay?.SetServerText(targetServer);
             LogMessage($"[매핑 검색] '{keyword}' ➔ '{targetServer}' 발견", Level.Info);
 
-            // 5초 도트 카운트다운 게이지 가동 (좌→우 감소)
+            // 5초 도트 카운트다운 게이지 가동 (좌→우 감소, #11: 재확정 시 카운트 초기화·재시작)
             _quickConnectGauge?.Start(5000, () =>
             {
                 if (this.IsDisposed) return;
@@ -620,12 +714,8 @@ namespace GateHelper
                         string q = TxtQuickSearch.Text.Trim();
                         if (!string.IsNullOrEmpty(q))
                         {
-                            RefreshMappingCacheIfChanged();
-                            var matches = Util.FilterServerMappings(q, 8);
-                            if (matches.Count > 0)
-                            {
-                                _quickSearchDropdown.ShowMatches(TxtQuickSearch, BtnQuickConnect, matches);
-                            }
+                            RefreshMappingCacheIfChanged(deferUiPopup: true);
+                            ShowQuickSearchResults(q);
                         }
                     }
                     e.SuppressKeyPress = true;
@@ -659,7 +749,7 @@ namespace GateHelper
 
                 if (_isQuickSearching) return;
 
-                // 1) 드롭다운이 열려 있으면 현재 하이라이트된 후보 확정
+                // 1) 드롭다운이 열려 있으면 현재 하이라이트된 후보 확정 (안내 행은 TryGetSelected=false)
                 if (_quickSearchDropdown != null && _quickSearchDropdown.TryGetSelected(out var picked))
                 {
                     ApplyQuickSearchSelection(picked.SelectedText, picked.TargetServer);
@@ -677,14 +767,14 @@ namespace GateHelper
                     return;
                 }
 
-                // 3) 직접 입력 후 Enter 검색 (변경 감지 캐싱 활용)
+                // 3) 직접 입력 후 Enter 검색 (변경 감지 캐싱 활용, #7: 입력 흐름 보호를 위해 팝업은 보류 큐 사용)
                 try
                 {
                     _isQuickSearching = true;
                     TxtQuickSearch.Enabled = false;
                     BtnQuickConnect.Text = "검색 중...";
 
-                    bool reloaded = await Task.Run(() => Util.LoadServerMappingCache());
+                    bool reloaded = await Task.Run(() => Util.LoadServerMappingCache(forceReload: false, showUiPopup: true, deferUiPopup: true));
                     if (reloaded)
                     {
                         UpdateQuickSearchHint();

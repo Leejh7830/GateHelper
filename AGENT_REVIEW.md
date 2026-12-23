@@ -13,6 +13,90 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-23 function 전담 묶음 (F1·F2·F3 + 추가 요구 1~3 + 진행 확정 15건)
+
+> **대화창 주제 고정 안내**: `function` 전담 항목만 처리했습니다 (`worklog` W2 및 보류 8번 IME, 종결 1·6·10·12·13·18번은 건드리지 않음).
+> **환경 안내**: 이번 구현은 모바일 클라우드(Linux VM)에서 진행되어 핵심 알고리즘(C# 7.3 `NormalizeSpacing`·`NaturalCompare`·`FindNormalizedMatchSpan`)은 `dotnet` 하네스로 검증했으나, **Windows `.NET Framework 4.8` MSBuild Release Rebuild 및 실제 WinForms 화면 동작 검증은 PC에서 `git pull` 후 최종 확인**이 필요합니다.
+
+#### A. 가벼운 기능 수정 지적 (F1·F2)
+
+1. **F1. [낮음] RDP 배너 Edit가 Label이 되어 키보드 접근이 사라짐 — [전면 동의 → 수정 완료]**
+   - **근거 확인**: `OptionForm.Designer.cs:47, 307-317, 433`에서 `BtnRdpBannerSettings`가 `Label`로 선언되어 Tab 포커스 및 Enter/Space 활성화가 불가했습니다.
+   - **구현**: `OptionForm.Designer.cs`에서 `Button`(`FlatStyle.Flat`, `FlatAppearance.BorderSize = 1`, `TabStop = true`, `UseVisualStyleBackColor = false`, `Padding = 0`)으로 복구하고, `OptionForm.cs:377-390` `ApplyHotkeyKeyCapStyle`에서 다크/라이트 테마별 테두리·호버 색상을 동기화해 키캡 외관(`50x22`, `8.5pt Bold`)을 유지하면서 키보드 접근성을 복구했습니다.
+
+2. **F2. [낮음] 헤더 드래그 영역 고정 수치(64px·우측 78px)의 배율·버튼 경계 — [부분 동의 → 우측 버튼 보호 폭 DPI 보정]**
+   - **근거 및 판단**: `MainUI.cs:1719-1728` `OnMouseDown`의 `e.Y <= 64` 상한은 아래쪽 폼 컨트롤 영역 침범을 막는 안전 경계이므로 유지하는 것이 맞습니다. 다만 우측 최소화/닫기 버튼 제외 폭(`78px`)은 고배율(125%/150%)에서 버튼 폭이 넓어질 때 가장자리를 침범할 수 있으므로, `float dpiScale = Math.Max(1f, this.DeviceDpi / 96f); int rightButtonGuard = (int)Math.Ceiling(78f * dpiScale);`로 보정했습니다. (100%/150% 실화면 확인 필요.)
+
+#### B. F3 현장 버그 + 보충 + 추가 요구 1~3
+
+3. **F3 본편. 드롭다운 항목 클릭 선택 유실 (`WS_EX_NOACTIVATE` + `Leave` 가드 불일치) — [전면 동의 → 수정 완료]**
+   - **근거 확인**: `QuickSearchDotUI.cs` 팝업 호스트/ListBox 모두 `WS_EX_NOACTIVATE` + `MA_NOACTIVATE` 구조라 클릭 시 `Focused`가 되지 않아 `MainUI.Mgmt.cs:499`의 `_quickSearchDropdown.Focused` 가드가 무력화되고 `OnMouseClick`(MouseUp) 도달 전 닫힐 수 있는 구조였습니다.
+   - **구현**:
+     - `Utils/QuickSearchDotUI.cs` `QuickSearchDropdown.OnMouseDown`: 왼쪽 버튼(`MouseButtons.Left`) 클릭 시점에 즉시 선택 확정(`ItemPicked?.Invoke(picked)`).
+     - `MainUI.Mgmt.cs` `TxtQuickSearch_Leave`: `_quickSearchDropdown.Focused`를 `_quickSearchDropdown.IsCursorOverPopup()`으로 교체해 팝업 클릭 순간의 조기 닫힘을 차단.
+
+4. **F3 보충. 드롭다운 밖 폼 여백 클릭해도 닫히지 않음 — [전면 동의 → 수정 완료]**
+   - **구현**: `Utils/QuickSearchDotUI.cs` `PopupOutsideMessageFilter : IMessageFilter`를 신설해 **팝업이 열릴 때만 등록·닫힐 때(및 `Dispose`) 즉시 해제**(유휴 오버헤드 0%)합니다. `WM_LBUTTONDOWN`/`WM_RBUTTONDOWN`/`WM_MBUTTONDOWN`/`WM_NCLBUTTONDOWN`/`WM_NCRBUTTONDOWN` 발생 시 커서가 팝업 영역 및 입력칸 영역 밖이면 `HideDropdown()`을 호출하고 `return false`로 반환해 기존 클릭·헤더 드래그 동작을 먹지 않습니다.
+
+5. **F3 추가 요구 1. 텍스트가 있는 입력칸 클릭 시 드롭다운 재오픈 (클릭 토글) — [전면 동의 → 양방향 토글 구현]**
+   - **구현**: `MainUI.Mgmt.cs` `InitializeQuickSearchUI`에서 `MaterialTextBox2` 내부 `TextBox`(`TxtQuickSearch.Controls.OfType<TextBox>().FirstOrDefault() ?? TxtQuickSearch`)에 `MouseDown`/`MouseUp`을 바인딩해 중복 발화를 방지했습니다.
+   - **커서 편집 충돌 방지**: `MouseDown`~`MouseUp` 좌표 이동이 4px 초과(드래그 선택)이거나 `SelectionLength > 0`(더블클릭 단어 선택·드래그)이면 토글을 건너뛰고 기본 커서 편집을 100% 보존합니다. 단순 좌클릭일 때만 열려 있으면 닫고, 닫혀 있고 텍스트가 있으면 후보(또는 #3 빈 안내)를 다시 표시합니다.
+
+6. **F3 추가 요구 2. 드롭다운 후보 자연 정렬 (입력한 쪽 필드 기준) — [전면 동의 → 구현 완료]**
+   - **구현**: `Utils/Util.cs` `NaturalCompare` 추가(숫자 구간 수치 비교 + 앞자리 0 자릿수 안정 타이브레이크 + 대소문자 무시). `FilterServerMappings`에서 `ServerMappingMatchField`(Process/Keyword/Server)를 기록하고 **① 매칭 등급(정확→접두→부분) → ② 결정 필드 값 자연 정렬 → ③ 공정명 자연 정렬 → ④ 호기명 자연 정렬 → ⑤ 서버명 자연 정렬 → ⑥ 엑셀 원본 행 번호** 순으로 정렬합니다.
+   - **세부 판단 근거**: 공정명과 키워드가 동률 등급일 때는 기존 `procRank <= bestKwRank` 공정명 우선 규칙을 유지하고, 같은 등급 내 결정 필드가 다른 후보끼리는 결정 필드 값 자체를 `NaturalCompare`로 비교하되 동점 시 나머지 필드로 안정화했습니다.
+
+7. **F3 추가 요구 3. 후보 상한 8건 제거 (전체 스크롤) — [전면 동의 → 구현 완료]**
+   - **구현**: `Utils/Util.cs` `FilterServerMappings(query, maxResults = 0)`에서 `maxResults <= 0`일 때 상한 없이 전체 후보를 반환하고, `MainUI.Mgmt.cs` 호출부 모두 `0`으로 전환했습니다.
+   - **성능 판단**: 표시 높이는 4건 + 스크롤 유지. `QuickSearchDotUI.cs` `ShowMatches`의 폭 측정 루프는 전체를 매번 돌지 않고 **상위 최대 40건**(`Math.Min(matches.Count, 40)`)만 측정해 후보가 수백 건이어도 타이핑 지연 없이 O(1) 성능을 유지합니다.
+
+#### C. 1차 진행 확정 10건 (2·4·5·9·15·16·17·19·20·22)
+
+8. **2. 우클릭·가운데 클릭 선택 차단 — [전면 동의 → 수정 완료]**
+   - `Utils/QuickSearchDotUI.cs` `OnMouseDown`에서 `e.Button != MouseButtons.Left`이면 즉시 반환하여 선택·닫힘·무장을 모두 무시합니다.
+9. **4. 공백 표기 차이 흡수 검색 — [전면 동의 → 수정 완료]**
+   - `Utils/Util.cs` `NormalizeSpacing`을 `char.IsWhiteSpace` 기반(연속 공백·탭·전각 공백 U+3000 축약 + 소문자화)으로 확장하고, 로드 시 `ServerMappingRow`에 정규화 문자열을 1회 미리 캐싱해 `FilterServerMappings`와 `SearchServerByKeyword`(`_serverMappingNormalizedCache`) 양쪽에 일관 적용했습니다(표시·선택 텍스트는 원본 유지).
+10. **5. 서버명으로도 검색 가능 — [전면 동의 → 구현 완료]**
+    - `Utils/Util.cs` `FilterServerMappings`에 `NormalizedTargetServer` 매칭을 추가하고 `SearchServerByKeyword`에도 `_serverMappingServerCache` 폴백을 추가했습니다.
+    - **같은 서버 다중 행 표시 판단**: 서버 단위로 축약하지 않고 **행 단위 유지**를 선택했습니다. 같은 서버에 속한 여러 공정/호기를 한눈에 보고 원하는 행을 고를 수 있으며, 자연 정렬(서버명→공정명→호기명)로 정돈됩니다.
+11. **9. 더블클릭 두 번째 클릭 아래 컨트롤 관통 방지 — [전면 동의 → 단기 가드 구현]**
+    - `Utils/QuickSearchDotUI.cs` `PostPickDoubleClickGuard : IMessageFilter`: 항목 클릭 선택 직후 350ms 이내·동일 클릭 좌표 반경 8px 안에 들어오는 2번째 `WM_LBUTTONDOWN`/`WM_LBUTTONDBLCLK`만 1회 흡수하고 즉시 필터를 해제합니다. 정상적인 다른 위치 클릭이나 바깥 클릭·입력칸 클릭 토글을 방해하지 않습니다.
+12. **15. 드롭다운 폭 흔들림 + 긴 이름 잘림 완화 — [전면 동의 → 수정 완료]**
+    - `Utils/QuickSearchDotUI.cs` `ShowMatches`: 열려 있는 동안 `_lockedPopupWidth`를 유지해 타이핑 중 폭 축소로 인한 좌우 출렁임을 막고(닫혔다 새로 열 때만 초기화), 최상위 팝업 특성을 활용해 폼 너비 제한을 풀어 `Math.Min(workArea.Width - 16, 720)`까지 확장하도록 개선했습니다.
+13. **16. 호버 툴팁 잘린 항목에만 표시 + 닫힐 때 잔상 제거 — [전면 동의 → 수정 완료]**
+    - `Utils/QuickSearchDotUI.cs` `IsItemTextTruncated`로 공정명/호기명/서버명이 실제 컬럼 폭을 초과해 말줄임된 경우에만 `_itemToolTip.SetToolTip`을 띄우고, 미잘림 항목 및 `HideDropdown()` 시 `_itemToolTip.Hide(this)` + 빈 문자열로 잔상을 즉시 제거합니다.
+14. **17. 휠 스크롤 포커싱 이동 + Enter 시 포커스 항목 선택 — [전면 동의 → 구현 완료]**
+    - `Utils/QuickSearchDotUI.cs`: `PopupOutsideMessageFilter`에서 팝업 위 `WM_MOUSEWHEEL`을 가로채(입력칸에 포커스가 있어도 동작) `HandleWheelDelta`로 선택 항목을 1칸씩 경계 클램핑 이동시키고, `WndProc`의 `WM_VSCROLL` 후 `SyncSelectionIntoViewport()`로 스크롤바 드래그 시에도 선택 항목이 보이는 구간 안에 머물도록 동기화했습니다.
+15. **19. 힌트 건수 = 호기 또는 공정이 있는 행 수 — [전면 동의 → 수정 완료]**
+    - `Utils/Util.cs` `ServerMappingCount`를 `_serverMappingCache.Count`(용어 총합)에서 `_serverMappingRows.Count`(유효 행 수)로 변경했습니다.
+16. **20. 동점 후보 순서 안정화 + 중복 행 공정명 빈 표시 해소 — [전면 동의 → 수정 완료]**
+    - `Utils/Util.cs`: `ServerMappingRow`에서 표시용 `ProcessName`과 검색용 `SearchableProcessName`을 분리해, 다른 서버 중복 행에서도 `ProcessName`을 비우지 않고 원본을 표시하면서 기존 "먼저 적힌 행 우선" 검색 동작은 100% 보존했습니다. 정렬 비교자 마지막에 엑셀 `RowNumber`를 추가해 동점 순서를 완전히 고정했습니다.
+17. **22. 드롭다운 테마별 색상 + 스크롤바 테마 연동 — [전면 동의 → 구현 완료]**
+    - `Utils/QuickSearchDotUI.cs` `ApplyThemePalette`: `ThemeManager.ActiveMode` 10종 전체(`Light`/`RetroPaper`/`Sage` 밝은 배경 + `Dark`/`Nord`/`Forest`/`Amber`/`Cyan`/`Violet`/`Emerald` 다크 배경) 팔레트를 적용했습니다.
+    - **스크롤바 테마**: `uxtheme.dll` `SetWindowTheme(Handle, wantDark ? "DarkMode_Explorer" : "Explorer", null)`을 예외 안전 래핑으로 적용해 Windows 10/11에서 네이티브 스크롤바도 다크/라이트 테마에 맞춥니다(미지원 OS에서는 안전 무시).
+
+#### D. 2차 진행 확정 5건 (3·7·11·14·21)
+
+18. **3. 후보 0건일 때 데이터 없음 표시 (오타 vs 파일 빔 구분) — [전면 동의 → 구현 완료]**
+    - `Utils/QuickSearchDotUI.cs` `ShowEmptyNotice` + `MainUI.Mgmt.cs` `ShowQuickSearchResults`:
+      - `Util.ServerMappingCount == 0` → `"매핑 데이터 없음"` / `"ServerMappingMaster.xlsx에 등록된 항목이 없습니다"`
+      - `Util.ServerMappingCount > 0 && matches.Count == 0` → `"검색 결과 없음"` / `"일치하는 공정·호기·서버가 없습니다"`
+    - 안내 행(`IsEmptyNotice = true`)은 `TryGetSelected`, `OnMouseDown`, `MoveSelection`, `HandleWheelDelta`, `OnMouseMove`에서 모두 선택·무장 불가 처리해 13번 종결(Esc 후 Enter 시 "결과 없음")과 충돌하지 않습니다.
+19. **7. 입력 중 검증 리포트 모달 미루기 — [전면 동의 → 구현 완료]**
+    - `Utils/Util.cs`: `LoadServerMappingCache(..., deferUiPopup)` + `FlushPendingMappingValidationReport()` 추가.
+    - `MainUI.Mgmt.cs`: 입력칸 진입(`Enter`), 타이핑(`TextChanged`), `Down` 재오픈, 클릭 토글, 포커스 중 `Activated`에서는 `deferUiPopup: true`로 로드만 수행하고, `TxtQuickSearch_Leave`(또는 비포커스 상태의 드롭다운 닫힘/`Activated`) 시점에 같은 파일 버전에 대해 **1회만** 표시합니다(기존 반복 팝업 차단 유지). 경고 토스트도 입력 흐름 보호 일관성을 위해 동일 기준으로 미뤘다가 입력 종료 시 표시합니다.
+20. **11. 5초 카운트 중 드롭다운 활성화 + 재확정 시 카운트 초기화·재시작 — [부분 동의 → 클릭·↓ 활성화 및 카운트 재시작 구현]**
+    - **구현**: 5초 카운트 중에도 입력칸 클릭 토글 및 `↓` 키로 드롭다운이 즉시 열리며, 다른 후보(또는 같은 후보)를 클릭·Enter로 확정하면 `ApplyQuickSearchSelection`이 `_quickConnectGauge.Start(5000, ...)`로 새 서버에 대해 5초 카운트를 처음부터 재시작합니다. 카운트 중 열었다가 확정하지 않고 5초가 만료되면 버튼만 "검색 대기"로 복귀하고 입력칸 텍스트와 드롭다운은 어긋나지 않습니다.
+    - **부분 동의 근거 (카운트 중 닫힌 상태의 Enter)**: `MainUI.Mgmt.cs:673-678`의 "매칭 완료 상태에서 Enter 한 번 더 누르면 즉시 접속"(12번 종결)과 직접 충돌하므로, 드롭다운이 닫힌 상태의 Enter는 기존 즉시 접속 경로를 유지했습니다.
+21. **14. 입력과 일치하는 부분 Bold 강조 (실시간 부하 제어) — [전면 동의 → 구현 완료]**
+    - `Utils/QuickSearchDotUI.cs`: 6종 캐시 폰트(`_kwRegFont`/`_kwBoldFont`, `_subRegFont`/`_subBoldFont`, `_srvRegFont`/`_srvBoldFont`, `Dispose` 해제)로 비일치=Regular / 일치=Bold를 명확히 구분합니다.
+    - `FindNormalizedMatchSpan`으로 공백 정규화(#4)와 일치하는 원본 구간을 찾고, **보이는 4건의 `OnDrawItem` 안에서만** 계산·렌더링해 키 입력당 부하를 최소화했으며, `DrawHighlightedLeftText`/`DrawHighlightedRightServerText`에서 말줄임(`EndEllipsis`) 폭 초과 시 깨짐을 방어했습니다.
+22. **21. 더미 데이터 수천·수만 행 미리 차단 (상한 + 안내 + 기존 캐시 보존) — [전면 동의 → 구현 완료]**
+    - `Utils/Util.cs`: `MaxServerMappingRows = 2000`(실제 수십~수백 행 대비 약 10~20배 여유), `MaxKeywordsPerRow = 30`, `MaxCellTextLength = 200` 상한 도입.
+    - `LoadServerMappingCacheFromFile`에서 무거운 행 순회·검증 진입 전에 `usedRange` 행 수(`usedLastRowNum - headerRowNum`)로 먼저 판정해 상한 초과 시 즉시 차단하고, 오류 안내(현재 행 수·상한 명시, #7 보류 큐 연동)를 남기며 **기존 정상 캐시는 그대로 보존**합니다(동일 더미 파일 버전 반복 팝업 차단 포함).
+
+---
+
 ### Muse 사용자 결정 기록 — 2026-12-23 서버매핑 드롭다운 점검 후속 2차 (function 전담)
 
 - 기준: 마지막 커밋 `c8992a5` 코드 대조. 실행 화면 검증은 못 했습니다. 아래 번호는 Muse 점검 보고의 원래 번호 그대로이며, 직전 기록의 "설명·결정 대기" 중 1·3·7·11·14·21에 대한 사용자 결정입니다. F3 묶음 및 직전 진행 확정 10건과 같은 function 묶음으로 처리해 주세요. 각 항목에 동의 / 부분 동의 / 반박과 파일·줄 근거를 남겨 주세요. 틀린 가설은 고치지 마세요.

@@ -379,6 +379,12 @@ namespace GateHelper
                 if (LblRdpSwitcherKey != null) BtnRdpBannerSettings.Font = LblRdpSwitcherKey.Font;
                 BtnRdpBannerSettings.BackColor = bg;
                 BtnRdpBannerSettings.ForeColor = fg;
+                BtnRdpBannerSettings.FlatAppearance.BorderColor = IsDarkModeEnabled
+                    ? Color.FromArgb(72, 86, 108)
+                    : Color.FromArgb(148, 163, 184);
+                BtnRdpBannerSettings.FlatAppearance.MouseOverBackColor = IsDarkModeEnabled
+                    ? Color.FromArgb(56, 68, 86)
+                    : Color.FromArgb(220, 228, 240);
                 BtnRdpBannerSettings.BringToFront();
             }
         }
