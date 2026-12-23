@@ -288,6 +288,8 @@
     </Compile>
     <Compile Include="ShortcutManager.cs" />
     <Compile Include="ThemeManager.cs" />
+    <Compile Include="Utils\DotIconAnimator.cs" />
+    <Compile Include="Utils\ThemeFeedbackControls.cs" />
     <Compile Include="Utils\ConnectionProfiler.cs" />
     <Compile Include="Utils\RdpBannerOverlay.cs" />
     <Compile Include="Utils\GlobalHotkeyManager.cs" />
