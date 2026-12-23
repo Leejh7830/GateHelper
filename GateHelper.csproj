@@ -307,9 +307,16 @@
     <Compile Include="Utils\ProportionalTabSelector.cs">
       <SubType>Component</SubType>
     </Compile>
-    <Compile Include="Utils\QuickSearchDotUI.cs">
+    <Compile Include="Utils\QuickConnectDotGauge.cs">
       <SubType>Component</SubType>
     </Compile>
+    <Compile Include="Utils\QuickConnectTwoLineOverlay.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="Utils\QuickSearchDropdown.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="Utils\QuickSearchDropdownRenderer.cs" />
     <Compile Include="Utils\ServerListDotRenderers.cs" />
     <Compile Include="Utils\ToastNotification.cs">
       <SubType>Form</SubType>
