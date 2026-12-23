@@ -1,0 +1,68 @@
+name: Build GateHelper EXE (Windows Release)
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_prerelease:
+        description: "Attach GateHelper.exe to rolling pre-release (latest-build)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup NuGet
+        uses: nuget/setup-nuget@v2
+
+      - name: Restore NuGet packages
+        run: nuget restore GateHelper.sln -PackagesDirectory packages
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build Release (MSBuild)
+        run: msbuild GateHelper.csproj /p:Configuration=Release /t:Rebuild /v:minimal
+
+      - name: Verify GateHelper.exe exists
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "bin\Release\GateHelper.exe")) {
+            Write-Error "bin\Release\GateHelper.exe not found!"
+            exit 1
+          }
+          Get-Item "bin\Release\GateHelper.exe" | Format-List Name, Length, LastWriteTime
+
+      - name: Upload GateHelper.exe Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GateHelper-exe
+          path: bin\Release\GateHelper.exe
+          retention-days: 14
+
+      - name: Publish rolling pre-release with GateHelper.exe
+        if: ${{ inputs.publish_prerelease != false }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = "latest-build"
+          $shortSha = $env:GITHUB_SHA.Substring(0, 7)
+          $notes = "Automated Windows MSBuild Release build from commit ``$shortSha``."
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release edit $tag --target $env:GITHUB_REF_NAME --notes $notes --prerelease
+            gh release upload $tag "bin\Release\GateHelper.exe" --clobber
+          } else {
+            gh release create $tag "bin\Release\GateHelper.exe" `
+              --target $env:GITHUB_REF_NAME `
+              --title "GateHelper Latest Build (EXE)" `
+              --notes $notes `
+              --prerelease
+          }
