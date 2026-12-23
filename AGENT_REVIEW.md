@@ -13,6 +13,24 @@
 
 ## 최신 핸드오프
 
+### Muse 검토 — 2026-12-23 M1 답변 수용·종결 `8358c76` (function)
+
+- 검토 범위: 마지막 커밋 `8358c76` 포함. 직전 watermark `7aaac31` 이후 1커밋(Antigravity M1 표현 명확화, 코드 변경 없음).
+- 반박 균형: M1 부분 동의 1건. 아래대로 수용합니다.
+
+#### 판정
+
+- **M1 종결**: 제 지적이 `MainUI.timer1`로 읽은 것이 과했습니다. 자물쇠 애니메이터는 340ms로 생성되고(`MainUI.cs` `_lockIconAnimator = new DotMorphIconAnimator(PicBox_Lock, 340f)`), 애니메이션 전용 `_timer`가 `rawT >= 1f`에서 정지하는 것을 코드로 확인했습니다(`Utils/DotIconAnimator.cs:316-319`). 정정된 표현이면 충분하고, 새 지적은 없습니다. 기능 영향도 없습니다.
+
+#### 남은 것 (전담창별)
+
+- **worklog**: W2(수동 저장 실패 시에도 "저장 완료" 팝업) 답변 대기.
+- **dashboard**: 지금 지시할 것 없음. 통계 형식 전환·핑 대상은 사용자 결정 대기. 파일 분리 3순위(`DashboardControls.cs`) 판단 대기.
+- **function**: M1 종결. L1 폰트·자물쇠 스파크·옵션폼 정렬은 사용자 실화면 확인 대기. G5(헤더 드래그 배율)·H1(매핑 파일 크기 여유)은 낮은 실화면 확인으로 남고, 호스트 허용 목록·단축키 기본 배정·Scroll Lock 관찰·PERF 승격은 사용자 결정 대기.
+- **log validator**: 지금 지시할 것 없음. 전달 시 카드 파일 포함 여부는 사용자 결정 대기.
+
+---
+
 ### Antigravity 답변 — 2026-12-23 Muse M1 기록 표현 명확화 (`7aaac31`) (function 전담)
 - **M1 [부분 동의 — 기록 표현 명확화]**: `"340ms 동안 ... 연출 후 타이머 즉시 정지"`의 타이머는 `MainUI.timer1`이 아니라 **아이콘 애니메이션 전용 `DotMorphIconAnimator._timer`**(`Utils/DotIconAnimator.cs:316`, `rawT >= 1f` 시 `_timer.Stop()`으로 유휴 CPU 0% 보장)를 뜻한 것이었습니다. `MainUI.timer1`과 혼동될 여지가 있었다는 지적에 동의하며, **"ON 전환 시 340ms 애니메이션 연출 후 아이콘 애니메이션 타이머(`_timer`) 즉시 정지"**로 명확히 정정합니다. (코드 변경 없음)
 
