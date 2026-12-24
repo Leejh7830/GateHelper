@@ -27,11 +27,15 @@ namespace GateHelper
         public string RdpBannerSize { get; set; }
         public int RdpBannerOpacity { get; set; }
 
-        // 전역 단축키 옵션 (최초 기본 OFF, 기본 키 ScrollLock / Pause)
+        // 통합 전역 단축키 옵션 (최초 기본 OFF, 기본 키 ScrollLock — RDP 목록 표시 + GateHelper 메인 활성화 통합)
         public bool EnableRdpSwitcherHotkey { get; set; }
         public string RdpSwitcherHotkey { get; set; }
+
+        // [R2 하위 호환] 구버전 user_options.json 역직렬화 마이그레이션 전용 (저장 시 출력 생략)
         public bool EnableBringMainHotkey { get; set; }
         public string BringMainHotkey { get; set; }
+        public bool ShouldSerializeEnableBringMainHotkey() => false;
+        public bool ShouldSerializeBringMainHotkey() => false;
 
         public AppSettings() // 옵션 변수들
         {
@@ -52,7 +56,7 @@ namespace GateHelper
             EnableRdpSwitcherHotkey = false;
             RdpSwitcherHotkey = "ScrollLock";
             EnableBringMainHotkey = false;
-            BringMainHotkey = "Pause";
+            BringMainHotkey = "";
         }
     }
 }

@@ -1,4 +1,4 @@
-﻿using OpenQA.Selenium;
+using OpenQA.Selenium;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -160,6 +160,8 @@ namespace GateHelper
                     
                     if (settings != null && settings.SaveOption)
                     {
+                        bool migrated = false;
+
                         // [SEC1] DPAPI 복호화 및 구버전 평문 API Key 자동 마이그레이션
                         if (!string.IsNullOrWhiteSpace(settings.GeminiApiKey))
                         {
@@ -170,8 +172,26 @@ namespace GateHelper
                             else
                             {
                                 // 구버전 평문 키 감지 → DPAPI로 자동 재저장
-                                SaveUserOptions(settings);
+                                migrated = true;
                             }
+                        }
+
+                        // [R2 마이그레이션] 구버전 2종 단축키(RdpSwitcher / BringMain) → 단일 통합 단축키로 승계
+                        if (settings.EnableBringMainHotkey || !string.IsNullOrWhiteSpace(settings.BringMainHotkey))
+                        {
+                            if (settings.EnableBringMainHotkey && !settings.EnableRdpSwitcherHotkey)
+                            {
+                                settings.EnableRdpSwitcherHotkey = true;
+                                settings.RdpSwitcherHotkey = GlobalHotkeyManager.NormalizeHotkeyText(settings.BringMainHotkey, "ScrollLock");
+                            }
+                            settings.EnableBringMainHotkey = false;
+                            settings.BringMainHotkey = "";
+                            migrated = true;
+                        }
+
+                        if (migrated)
+                        {
+                            SaveUserOptions(settings);
                         }
 
                         LogMessage("사용자 옵션을 파일에서 불러왔습니다.", Level.Info);

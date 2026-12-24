@@ -1838,24 +1838,8 @@ return [0, cells.length];";
                     RdpSwitcherPopupForm.ToggleOrShow(this);
                     return;
                 }
-                if (id == GlobalHotkeyManager.HOTKEY_ID_BRING_MAIN)
-                {
-                    BringMainWindowToFront();
-                    return;
-                }
             }
             base.WndProc(ref m);
-        }
-
-        private void BringMainWindowToFront()
-        {
-            if (this.IsDisposed) return;
-            if (this.WindowState == FormWindowState.Minimized)
-            {
-                this.WindowState = FormWindowState.Normal;
-            }
-            GlobalHotkeyManager.ForceBringWindowToFront(this.Handle, keepTopMost: this.TopMost);
-            this.Activate();
         }
 
         private void TopBarLabel_ColorGuard(object sender, EventArgs e)

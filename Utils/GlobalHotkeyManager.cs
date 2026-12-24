@@ -15,7 +15,6 @@ namespace GateHelper
     {
         public const int WM_HOTKEY = 0x0312;
         public const int HOTKEY_ID_RDP_SWITCHER = 0x4701;
-        public const int HOTKEY_ID_BRING_MAIN = 0x4702;
 
         private const uint MOD_ALT = 0x0001;
         private const uint MOD_CONTROL = 0x0002;
@@ -133,21 +132,8 @@ namespace GateHelper
                 {
                     if (!RegisterHotKey(ownerHwnd, HOTKEY_ID_RDP_SWITCHER, mods | MOD_NOREPEAT, vk))
                     {
-                        failedKeys.Add($"RDP 목록 팝업({keyText})");
-                        LogManager.LogMessage($"[단축키] RDP 목록 팝업 단축키({keyText}) 등록 실패 (다른 앱과 충돌 가능).", LogManager.Level.Warning);
-                    }
-                }
-            }
-
-            if (settings.EnableBringMainHotkey)
-            {
-                string keyText = NormalizeHotkeyText(settings.BringMainHotkey, "Pause");
-                if (TryParseHotkey(keyText, out uint mods, out uint vk))
-                {
-                    if (!RegisterHotKey(ownerHwnd, HOTKEY_ID_BRING_MAIN, mods | MOD_NOREPEAT, vk))
-                    {
-                        failedKeys.Add($"Main 앞으로 이동({keyText})");
-                        LogManager.LogMessage($"[단축키] Main 앞으로 이동 단축키({keyText}) 등록 실패 (다른 앱과 충돌 가능).", LogManager.Level.Warning);
+                        failedKeys.Add($"RDP 전환·메인 활성화({keyText})");
+                        LogManager.LogMessage($"[단축키] RDP 전환·메인 활성화 통합 단축키({keyText}) 등록 실패 (다른 앱과 충돌 가능).", LogManager.Level.Warning);
                     }
                 }
             }
@@ -165,7 +151,6 @@ namespace GateHelper
         {
             if (ownerHwnd == IntPtr.Zero) return;
             try { UnregisterHotKey(ownerHwnd, HOTKEY_ID_RDP_SWITCHER); } catch { }
-            try { UnregisterHotKey(ownerHwnd, HOTKEY_ID_BRING_MAIN); } catch { }
         }
 
         public static bool TryParseHotkey(string text, out uint modifiers, out uint vk)
@@ -446,16 +431,30 @@ namespace GateHelper
                 return;
             }
 
+            // 1. GateHelper 메인 창을 먼저 최상단으로 복원·활성화 (팝업보다 먼저 올려야 팝업 Deactivate 오발 방지)
+            if (owner != null && !owner.IsDisposed)
+            {
+                if (owner.WindowState == FormWindowState.Minimized)
+                {
+                    owner.WindowState = FormWindowState.Normal;
+                }
+                GlobalHotkeyManager.ForceBringWindowToFront(owner.Handle, keepTopMost: owner.TopMost);
+            }
+
+            // 2. 실행 중인 RDP 창 목록 조회 (없으면 메인 창 활성화 상태 유지 + 안내 토스트)
             var windows = RdpBannerOverlayManager.GetOpenRdpWindows();
             if (windows.Count == 0)
             {
+                if (owner != null && !owner.IsDisposed) owner.Activate();
                 ToastNotification.Show("실행 중인 RDP 창이 없습니다.", "알림", ToastIcon.Info, 1800);
                 return;
             }
 
+            // 3. 최상단 RDP 전환 팝업 표시 및 포커스 확보 (통합 키 재입력 시 1번 분기에서 토글 닫힘)
             _activeInstance = new RdpSwitcherPopupForm(windows, owner);
             _activeInstance.FormClosed += (s, e) => { _activeInstance = null; };
             _activeInstance.Show();
+            GlobalHotkeyManager.ForceBringWindowToFront(_activeInstance.Handle, keepTopMost: true);
             _activeInstance.Activate();
         }
 
