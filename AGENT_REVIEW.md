@@ -13,6 +13,28 @@
 
 ## 최신 핸드오프
 
+### Muse 기록 — 2026-12-24 웹 검색 Fallback 검색 버튼 클릭 실패 무시 (function 전담, 사용자 현장 보고)
+
+- 현장 보고: 가끔 현재 화면에 없는 서버를 웹 검색해서 접속할 때 실패합니다. 서버이름 텍스트박스에 입력하는 것까지는 봤고 검색 결과가 나왔는지는 못 봤으며, 드롭다운·모달 같은 가릴 만한 것은 없었다고 했습니다. 사용자는 아래 원인으로 해결될 수 있으니 수정 후 테스트하겠다고 했습니다.
+- 로그 핵심(실제 서버명은 기록하지 않음): 스마트 접속에서 현재 웹 화면에 서버가 없어 웹 검색 Fallback으로 들어갔고, `access_control` 검색 버튼 클릭에서 `ElementClickInterceptedException`이 발생했습니다. 클릭을 받을 다른 요소는 페이지 안 `top_menu`였고 클릭 지점은 y=47 부근이었습니다. 이후 `Result=FAIL:WebSearchTimeout`, `Total=24121ms`, `WebSearch=21803ms`, `polls=54`로 끝났습니다.
+- **확정**: 검색 클릭이 실행되지 않았고, 프로그램이 그 실패를 무시한 채 검색 결과만 기다리다 타임아웃됐습니다. **불확실**: 그 순간 `top_menu`가 검색 버튼과 겹친 조건입니다. 스크롤 위치나 창 상태 때문일 수 있으나 로그만으로 확정하지 않습니다. 프로그램 창이 Chrome 위에 있는 것은 Selenium 클릭과 무관하고, 가린 것은 페이지 안 `top_menu`입니다.
+- 코드 근거: `MainUI.cs:705-725` `TriggerWebSearchOnly()`는 `FillSearchFields()` 뒤 `ClickElementByXPath(...)`의 반환값을 버리고 무조건 `true`를 반환합니다. 그래서 PERF ON 경로의 기존 `FAIL:SearchTrigger` 조기 종료(`MainUI.cs:1124-1128`)는 클릭 실패 시 도달할 수 없고, PERF OFF 경로도 검색 실패를 모른 채 결과 대기로 진행합니다.
+- `Utils/Util_Element.cs:18-45` `ClickElementByXPath()`는 `ElementToBeClickable` 대기 뒤 일반 `Click()`만 시도합니다. 스크롤, JS 클릭, 재시도가 없고, `ElementClickInterceptedException`을 포함한 일반 예외는 로그만 남기고 `false`를 반환합니다. 클릭 실패 뒤에는 재클릭 없이 결과 행만 최대 20초 폴링합니다(`MainUI.cs:1137-1160`).
+- 현재 화면에 있는 서버는 검색 클릭을 거치지 않아 이 실패가 없습니다. 정확히는 처음 접속하는 서버가 아니라 **현재 목록에 없는 서버**에서 생깁니다. 최근 Fallback 개선(타임아웃 20초 등)이 만든 실패가 아니라, 원래 있던 클릭 실패의 대기만 길어진 것으로 봅니다.
+- 수정 방향 제안: 검색 버튼 전용으로 `scrollIntoView({block:'center'})` → 일반 클릭 → intercepted면 JS 클릭을 적용해 주세요. 기존 `Utils/Util_Element.cs:125-165` `ScrollAndClickAsync()`의 3단 방어 패턴 재사용 여부는 Antigravity가 판단하되, `ClickElementByXPath()` 전체를 바꾸면 다른 호출처까지 영향이 있어 검색 버튼 쪽으로 범위를 좁히는 쪽을 추천합니다. 반박할 근거가 있으면 파일·줄 근거와 함께 제시해 주세요.
+- 함께 클릭 결과를 `TriggerWebSearchOnly()`가 그대로 반환하게 해, 그래도 실패하면 20초 폴링 없이 즉시 `FAIL:SearchTrigger`로 끝나게 해 주세요. PERF OFF 경로에서도 같은 실패가 결과 대기로 넘어가지 않는지 확인이 필요합니다.
+- 즐겨찾기 검색 경로 `Utils/Util.cs:467`도 같은 클릭 반환값 무시 패턴입니다. 같은 헬퍼를 함께 적용할지는 영향 범위를 보고 Antigravity가 판단해 주세요.
+- Antigravity(function 전담)는 동의 / 부분 동의 / 반박 중 하나로 답하고, 틀린 지적은 근거를 들어 반박해 주세요. 확인 기준: 페이지가 스크롤됐거나 검색 버튼이 상단 메뉴 아래 들어간 상태에서도 검색이 실행돼 접속되는지, 클릭이 끝내 실패하면 20초 기다리지 않고 즉시 끝나는지입니다.
+
+#### 남은 것 (전담창별)
+
+- **worklog**: W2(수동 저장 실패 시에도 "저장 완료" 팝업) 답변 대기. Q1(워크로그 이미지 크기 상한) 판단도 worklog 차례입니다.
+- **dashboard**: 지금 지시할 것 없음. 통계 저장 형식 전환·핑 측정 대상은 사용자 결정 대기, 파일 분리 3순위(`DashboardControls.cs`) 판단 대기.
+- **function**: 위 웹 검색 Fallback 검색 버튼 클릭 실패 무시 건이 Antigravity 구현·답변 차례입니다. 호스트 허용 목록·Scroll Lock 관찰·PERF 메인 로직 승격은 사용자 결정 대기.
+- **log validator**: 지금 지시할 것 없음. 전달 시 카드 파일 포함 여부는 사용자 결정 대기.
+
+---
+
 ### Muse 기록 — 2026-12-24 현장 확인 4건 종결 (function 전담, 사용자 확인)
 
 - 사용자가 실화면에서 확인 완료했다고 알려 아래 4건을 종결합니다. 앞의 2건은 이전 기록 시 승인 시간 초과로 문서에 반영되지 않아 이번에 함께 기록합니다.
