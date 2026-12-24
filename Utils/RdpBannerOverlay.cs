@@ -33,6 +33,7 @@ namespace GateHelper
         private static readonly object _sync = new object();
         private static readonly Dictionary<IntPtr, string> _hwndToServer = new Dictionary<IntPtr, string>();
         private static readonly HashSet<IntPtr> _knownBeforeConnect = new HashSet<IntPtr>();
+        private static readonly List<IntPtr> _observedRdpOrder = new List<IntPtr>();
 
         private static string _pendingServerName;
         private static DateTime _pendingExpiresUtc = DateTime.MinValue;
@@ -59,7 +60,8 @@ namespace GateHelper
         public static bool Enabled => _enabled;
 
         /// <summary>
-        /// 현재 실행 중인 모든 mstsc.exe(RDP) 창 목록과 매핑된 서버명을 반환합니다.
+        /// 현재 실행 중인 모든 mstsc.exe(RDP) 창 목록과 매핑된 서버명을
+        /// 최초 관측(열린) 순서대로 고정하여 반환합니다. (포커스/Z-order 변경에 영향 없음)
         /// </summary>
         public static List<RdpWindowEntry> GetOpenRdpWindows()
         {
@@ -67,18 +69,45 @@ namespace GateHelper
             IntPtr fg = GetForegroundWindow();
             IntPtr activeRdp = fg != IntPtr.Zero ? ResolveRdpRootWindow(fg) : IntPtr.Zero;
 
-            var result = new List<RdpWindowEntry>();
+            var openMap = new Dictionary<IntPtr, RdpWindowEntry>();
+            var openEnumOrder = new List<IntPtr>();
             EnumWindows((hWnd, lParam) =>
             {
                 if (IsWindow(hWnd) && IsWindowVisible(hWnd) &&
                     string.Equals(GetWindowClassName(hWnd), RdpClassName, StringComparison.OrdinalIgnoreCase))
                 {
-                    string label = ResolveServerLabel(hWnd);
-                    if (string.IsNullOrWhiteSpace(label)) label = "Remote Desktop";
-                    result.Add(new RdpWindowEntry(hWnd, label, hWnd == activeRdp));
+                    if (!openMap.ContainsKey(hWnd))
+                    {
+                        string label = ResolveServerLabel(hWnd);
+                        if (string.IsNullOrWhiteSpace(label)) label = "Remote Desktop";
+                        openMap[hWnd] = new RdpWindowEntry(hWnd, label, hWnd == activeRdp);
+                        openEnumOrder.Add(hWnd);
+                    }
                 }
                 return true;
             }, IntPtr.Zero);
+
+            var result = new List<RdpWindowEntry>(openMap.Count);
+            lock (_sync)
+            {
+                // 닫힌 창은 순서 기록에서 즉시 제거 (오래된 HWND 잔류·재활용 충돌 방지)
+                _observedRdpOrder.RemoveAll(h => !openMap.ContainsKey(h));
+
+                // 새로 관측된 창은 맨 뒤에 추가 (다시 열린 창도 맨 뒤에 배치)
+                for (int i = 0; i < openEnumOrder.Count; i++)
+                {
+                    IntPtr h = openEnumOrder[i];
+                    if (!_observedRdpOrder.Contains(h))
+                    {
+                        _observedRdpOrder.Add(h);
+                    }
+                }
+
+                for (int i = 0; i < _observedRdpOrder.Count; i++)
+                {
+                    result.Add(openMap[_observedRdpOrder[i]]);
+                }
+            }
 
             return result;
         }
@@ -185,6 +214,8 @@ namespace GateHelper
             {
                 _knownBeforeConnect.Clear();
                 foreach (var h in existing) _knownBeforeConnect.Add(h);
+                _observedRdpOrder.RemoveAll(h => !_knownBeforeConnect.Contains(h));
+                foreach (var h in existing) RecordObservedRdpWindowLocked(h);
                 _pendingServerName = serverName.Trim();
                 _pendingExpiresUtc = DateTime.UtcNow.AddSeconds(25);
             }
@@ -215,6 +246,7 @@ namespace GateHelper
             {
                 _hwndToServer.Clear();
                 _knownBeforeConnect.Clear();
+                _observedRdpOrder.Clear();
                 _pendingServerName = null;
             }
             _lastShownHwnd = IntPtr.Zero;
@@ -335,6 +367,10 @@ namespace GateHelper
                 }
 
                 SetPollInterval(ActivePollMs);
+                lock (_sync)
+                {
+                    RecordObservedRdpWindowLocked(rdpHwnd);
+                }
 
                 if (!GetWindowRect(rdpHwnd, out RECT rect))
                 {
@@ -398,6 +434,19 @@ namespace GateHelper
             }
         }
 
+        private static void RecordObservedRdpWindowLocked(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            if (_observedRdpOrder.Count > 24)
+            {
+                _observedRdpOrder.RemoveAll(h => !IsWindow(h));
+            }
+            if (!_observedRdpOrder.Contains(hwnd))
+            {
+                _observedRdpOrder.Add(hwnd);
+            }
+        }
+
         private static void TryBindPendingRdpWindow()
         {
             string pending;
@@ -430,6 +479,7 @@ namespace GateHelper
                     if (!_knownBeforeConnect.Contains(h))
                     {
                         _hwndToServer[h] = _pendingServerName;
+                        RecordObservedRdpWindowLocked(h);
                         _pendingServerName = null;
                         _knownBeforeConnect.Clear();
                         break;

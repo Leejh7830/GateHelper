@@ -421,6 +421,8 @@ namespace GateHelper
 
         private static readonly Pen OuterGlowPen = new Pen(Color.FromArgb(95, 56, 189, 248), 3f);
         private static readonly Pen InnerNeonPen = new Pen(Color.FromArgb(56, 189, 248), 1.5f);
+        private static readonly Pen MainSeparatorPen = new Pen(Color.FromArgb(62, 82, 108), 1f);
+        private readonly int _separatorY;
 
         public static void ToggleOrShow(Form owner)
         {
@@ -471,12 +473,13 @@ namespace GateHelper
             int rowHeight = 36;
             int headerHeight = 34;
             int mainRowHeight = 36;
-            int mainRowGap = 8;
+            int mainRowGap = 16;
             int bottomPad = 10;
             int width = 340;
             int maxVisible = Math.Min(windows.Count, 12);
             int listHeight = maxVisible * (rowHeight + 4);
             int totalHeight = headerHeight + mainRowHeight + mainRowGap + listHeight + bottomPad;
+            _separatorY = headerHeight + mainRowHeight + (mainRowGap / 2);
 
             this.ClientSize = new Size(width, totalHeight);
 
@@ -589,6 +592,7 @@ namespace GateHelper
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
+            e.Graphics.DrawLine(MainSeparatorPen, 12, _separatorY, this.Width - 12, _separatorY);
             e.Graphics.DrawRectangle(OuterGlowPen, 1, 1, this.Width - 3, this.Height - 3);
             e.Graphics.DrawRectangle(InnerNeonPen, 0, 0, this.Width - 1, this.Height - 1);
         }
