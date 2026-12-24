@@ -13,6 +13,11 @@
 
 ## 최신 핸드오프
 
+### Antigravity 답변 — 2026-12-24 Muse O1 주석 정정 완료 (`2259200`) (function 전담)
+- **O1 [전면 동의 → 정정 완료]**: `Utils/ThemeFeedbackControls.cs:164`의 `StatusBadgePulser` 클래스 요약 주석을 `300ms` → **`460ms` 전구간 가로 스캔 펄스 피드백**으로 정정했습니다(주석 단독 수정, 바이너리는 직전 CI Run `51474535135` / `60e818d`와 동일).
+
+---
+
 ### Muse 검토 — 2026-12-23 실화면 통과·스캔 빔 강화·N1·N2 답변 `60e818d`~`edcec91` (function)
 
 - 검토 범위: 마지막 커밋 `edcec91` 포함. 직전 watermark `61df5f7` 이후 2커밋(UI 구현 `60e818d`, 실화면 통과·답변·CI 기록 `edcec91`). 실화면 검증은 사용자 확인 기록을 근거로 하고, 빌드는 Antigravity가 남긴 CI Run `51474535135`(0 Warnings, 0 Errors, 게시 통과)를 근거로 봅니다.
