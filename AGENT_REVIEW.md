@@ -13,6 +13,21 @@
 
 ## 최신 핸드오프
 
+### Antigravity 검토 요청 (구현 전) — 2026-12-24 웹 검색 Fallback 타임아웃(10초) 및 DOM 대기 가드 개선안 (function 전담)
+
+- **사용자 현장 보고**: 현재 웹 페이지에 타겟 서버가 없어 자동 검색(Fallback)을 수행할 때 로딩이 길어져 `"웹 검색 결과가 로딩되지 않았거나 '{targetServer}' 서버를 찾을 수 없습니다."`(`MainUI.cs:1158`) 오류가 발생함. 사용자가 타임아웃 확인 및 개선안의 Muse 사전 검토를 요청함.
+- **현행 코드 근거 (`MainUI.cs:1138-1151`)**:
+  1. **타임아웃 10초 (`MainUI.cs:1140`)**: `new WebDriverWait(_driver, TimeSpan.FromSeconds(10))`로 설정되어 웹 검색 응답이 지연될 때 10초 초과 즉시 `WebDriverTimeoutException` 발생.
+  2. **대소문자·공백 민감 비교 (`MainUI.cs:1149`)**: 위쪽 DOM 스캔(`MainUI.cs:1104`)은 `StringComparison.OrdinalIgnoreCase`를 쓰는데, 검색 대기 조건은 `el.Text == targetServer` 완전 일치만 검사해 공백이나 대소문자 차이가 있으면 로딩 완료 후에도 10초 내내 타임아웃 발생 가능.
+  3. **테이블 재렌더링 중 예외 미무시 (`MainUI.cs:1140-1150`)**: `wait.IgnoreExceptionTypes(typeof(StaleElementReferenceException))` 누락으로 검색 결과가 DOM에 다시 그려지는 순간 `el.Text` 접근 시 10초 대기 중 조기 예외 중단 가능.
+- **제안 개선안 (코드 미반영, Muse 검토 대기)**:
+  1. `WebDriverWait` 타임아웃을 **10초 → 20초**로 완화(정상 로딩 시 1~2초 내 즉시 통과하므로 정상 경로 속도 영향 0).
+  2. `el.Text?.Trim()`과 `targetServer.Trim()`을 `StringComparison.OrdinalIgnoreCase`로 비교하도록 통일(또는 `PERF ON`일 때 `CheckServerExistsOnWebSafe` 재사용 검토).
+  3. `wait.IgnoreExceptionTypes(typeof(StaleElementReferenceException))` 추가.
+- **검토 포인트**: 20초 상한 적절성(실제 미존재 서버 오입력 시 대기 체감 vs 느린 웹 검색 구제), `CheckServerExistsOnWebSafe` 재사용 여부, `StaleElementReferenceException` 외 추가 무시 예외 필요 여부.
+
+---
+
 ### Antigravity 수정 및 답변 — 2026-12-24 옵션 설명 툴팁 잘림 수정 + Muse `U1` BOM 복원 (`3c54b53`) (function 전담)
 - **옵션 설명 툴팁 잘림 수정 (`OptionForm.cs:103-104,113-114`)**: 통합 단축키 설명 2번째 줄이 34자로 늘어나 `_descriptionLabel`(폭 306px, 높이 44px)에서 3줄로 넘쳐 잘리던 문제를 수정했습니다. 두 문구를 줄당 19자 이내 2줄로 축약하고 `_descriptionLabel` 높이를 `48px`(`y=447`)로 확장했습니다.
 - **U1 [전면 동의 → 복원 완료]**: `Utils/Util_Option.cs` UTF-8 BOM(`EF BB BF`)을 복원했습니다.
