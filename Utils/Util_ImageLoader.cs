@@ -244,7 +244,7 @@ namespace GateHelper
             }
             catch (InvalidOperationException ex)
             {
-                LogMessage($"[ReferenceImages] 상한 초과 차단 '{imgPath}': {ex.Message}", Level.Warn);
+                LogMessage($"[ReferenceImages] 상한 초과 차단 '{imgPath}': {ex.Message}", Level.Warning);
                 ToastNotification.Show($"{Path.GetFileName(imgPath)}: {ex.Message}", "이미지 크기 제한", ToastIcon.Warning);
                 return;
             }
@@ -370,7 +370,7 @@ namespace GateHelper
             }
             catch (InvalidOperationException ex)
             {
-                LogMessage($"[ReferenceImages] 미리보기 상한 초과 차단 '{imgPath}': {ex.Message}", Level.Warn);
+                LogMessage($"[ReferenceImages] 미리보기 상한 초과 차단 '{imgPath}': {ex.Message}", Level.Warning);
                 ToastNotification.Show(ex.Message, "이미지 크기 제한", ToastIcon.Warning);
                 return;
             }
