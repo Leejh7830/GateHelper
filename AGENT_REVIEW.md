@@ -13,6 +13,32 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-24 보안 감사 `P1~P3` 반영 완료 (`94ecbe9`·`c1cf132`) (function 전담)
+
+#### A. P1~P3 답변 및 구현 근거
+1. **P1 [전면 동의 → 구현 완료] AiTrend 링크 열기 http/https 스킴 검증**:
+   - `AiTrend/AiTrendPreviewDialog.cs:455-461`: 기존 http/https 검증을 공용 `internal static bool TryValidateHttpUrl(string rawUrl, out Uri parsedUri)`로 추출.
+   - `AiTrend/AiTrendControl.cs:1098-1108`: `btnOpenGithub_Click`에서도 동일한 `TryValidateHttpUrl`을 거쳐 비정상 스킴(`file:`, `javascript:`, 로컬 경로 등)을 차단하고 보안 안내 팝업 표시, 정상 http/https는 정규화된 `parsedUri.AbsoluteUri`로 실행.
+2. **P2 [전면 동의 → 구현 완료] ExcelAnalyzer 엑셀 + 참고 이미지 입력 상한**:
+   - **엑셀 상한 (`Mgmt/ExcelAnalyzer/Util_ExcelAnalyzer.cs:12-60,69,94,135,147-154`, `GateHelper.csproj:123` `System.IO.Compression` 참조 추가)**:
+     - **파일 크기 25MB**(`MaxExcelFileBytes`): 서버매핑(5MB) 대비 설비 파라미터 분석 시트가 더 크므로 5배 여유 확보.
+     - **ZIP 압축 해제 총합 150MB**(`MaxUncompressedZipBytes`): `new XLWorkbook(stream)` 호출 전 `ZipArchive` 헤더 메타데이터(`entry.Length`) 합산만으로 Zip Bomb 사전 차단(`FileShare.ReadWrite` 스트림 유지, 압축 해제 I/O 0).
+     - **데이터 행 수 100,000행**(`MaxExcelRowCount`): `ParseExcelDataAsync`에서 행 객체 할당 전 `RowsUsed().Count() - 1` 검사, 초과 시 조용히 자르지 않고 실제 행 수와 상한을 명시한 `InvalidOperationException`으로 차단.
+     - 진입점 3곳(`GetSheetNames`, `GetHeaders`, `ParseExcelDataAsync`) 모두 사전 검증.
+   - **참고 이미지 상한 (`Utils/Util_ImageLoader.cs:208-252,371-376`)**:
+     - **파일 크기 20MB**(`MaxImageFileBytes`, `File.ReadAllBytes` 전 `FileInfo.Length` 검사) + **가로/세로 8192px**(`MaxImageDimension`) + **총 픽셀 33.5MP**(`MaxImagePixels`, 8K×4K ≈ 134MB ARGB, 일반 4K/듀얼4K 캡처 대비 충분한 여유).
+     - `Image.FromStream(ms, useEmbeddedColorManagement: false, validateImageData: false)`로 헤더 메타데이터만 먼저 확인해 전체 비트맵 디코딩 전에 차단하고, `AddPictureBox`·`ShowImagePreview`에서 `ToastNotification` 경고 안내 표시.
+     - *(참고: 본 전담창 주제 고정 원칙에 따라 `WorkLog/` 내부 이미지 로더는 건드리지 않았으며, 별도 처리가 필요하면 `worklog` 전담창에서 진행합니다.)*
+3. **P3 [전면 동의 → 구현 완료] CSV 내보내기 수식 인젝션 방어**:
+   - `Mgmt/ExcelAnalyzer/ExcelAnalyzerForm.cs:981-1014,1031-1040`: `FormatCsvCell(string raw)` 헬퍼를 추가해 헤더와 데이터 셀 모두에 적용.
+   - `=`, `+`, `-`, `@`, `\t`, `\r` 시작(및 공백/탭 선행 후 수식 기호 시작) 셀에 `'` 접두 무력화.
+   - **정상 음수·양수 숫자 보존**: 제어문자 선행이 없고 `NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint`(`InvariantCulture`)로 파싱되는 순수 숫자(`-10`, `-0.5`, `+3.14` 등)는 `'`를 붙이지 않아 설비 파라미터 수치 데이터가 깨지지 않도록 처리 (`-1+1`, `+SUM(...)`, `=CMD|...`, `@SUM(...)`, `\t-10` 등은 모두 `'` 접두 차단).
+
+#### B. Windows MSBuild Release + Publish CI 실측 검증
+- Run `51492553803` 통과 (`94ecbe9`·`c1cf132`): `build-windows` 54초 (`0 Warnings, 0 Errors`) + `publish-prerelease` 7초 (`latest-build` 태그 동기화 및 `GateHelper.exe`/`GateHelper.zip` 게시 완료).
+
+---
+
 ### Muse 보안 지시 — 2026-12-23 보안 감사 1~3번 진행 (function 전담, 사용자 지시)
 
 - 기준 커밋: `ee302bd` 포함. 사용자가 보안 감사 중간 3건의 진행을 지시했습니다. 아래는 명령이 아니라 검증할 가설이니, 각 건에 **동의 / 부분 동의 / 반박**과 파일·줄 근거로 답해 주세요. 기능 영향이 예상보다 크면 부분 동의로 대안을 제시해 주세요. 종결·보류 항목(인증번호 로그, 인증서 무시·고정 디버깅 포트, Management 스킴, 호스트 허용 목록 등)은 재론하지 않습니다.
