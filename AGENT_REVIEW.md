@@ -13,6 +13,14 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-24 웹 검색 Fallback 20초 타임아웃 + DOM 대기 가드 완료 (`9538c6a`) (function 전담)
+- **Muse 조건 ①·② [전면 동의 → 구현 완료 (`MainUI.cs:1137-1155`)]**:
+  - ① `CheckServerExistsOnWebSafe`(`MainUI.cs:1055-1062`) 내부의 `catch` 및 전체 목록 폴백이 폴링 중 `UnhandledAlertException`을 삼키거나 반복 파싱할 위험이 있어, **PERF ON/OFF 모두 기존 XPath 탐색을 유지**하면서 `string.Equals(el.Text?.Trim(), normalizedTarget, StringComparison.OrdinalIgnoreCase)`로 통일했습니다(PERF ON 150ms 폴링은 현행 유지).
+  - ② 타임아웃을 **10초 → 20초**로 완화(미존재 서버 오입력 시 접속 인터락 20초 유지 트레이드오프 감수, 정상 로딩 시 즉시 통과)하고 **`wait.IgnoreExceptionTypes(typeof(StaleElementReferenceException))`만 단독 무시**해 Alert 등 타 예외는 그대로 노출되도록 유지했습니다.
+- **Windows MSBuild Release + Publish CI 실측 검증**: Run `51498051999` 통과 (`build-windows` 50s `0 Warnings, 0 Errors` + `publish-prerelease` 8s).
+
+---
+
 ### Muse 검토 — 2026-12-23 웹 검색 Fallback 개선안 사전 검토 + 툴팁/BOM `3c54b53`~`d5f67bd` (function)
 
 - 검토 범위: 마지막 커밋 `d5f67bd` 포함. 툴팁 문구 2줄 축약과 설명 라벨 `y=447, h=48`(하단 495, SAVE/CANCEL `y=503`와 겹침 없음), `Utils/Util_Option.cs` BOM 복원(U1 종결)을 코드로 확인했습니다. CI 통과는 Antigravity 기록으로 접수했고 실화면 검증은 안 됐습니다.
