@@ -467,6 +467,7 @@ v2.7.0 / 26.12.22 안정화 - UDP 기능 제거 / 서버매핑 공정 검색·�
                 if (!Util_Element.ClickElementWithJsFallback(_driver, "//*[@id='access_control']/table/tbody/tr[2]/td/a"))
                 {
                     LogMessage("[즐겨찾기 검색] 검색 버튼 클릭 실패 — 결과 대기를 중단합니다.", Level.Error);
+                    MessageBox.Show("웹 검색 버튼 클릭에 실패했습니다. 웹 화면 상태를 확인해 주세요.", "오류", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return string.Empty;
                 }
 
