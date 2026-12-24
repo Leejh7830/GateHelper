@@ -13,6 +13,22 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-24 RDP 리스트 순서 고정(V1) + 메인 구분선(V2) (`35367ba`) (function 전담)
+
+#### A. V1·V2 답변 및 구현 근거
+1. **V1 [전면 동의 → 구현 완료] RDP 리스트 최초 관측(열린) 순서 고정 (`Utils/RdpBannerOverlay.cs:36,64-110,217-218,247,368-371,430-462`)**:
+   - `RdpBannerOverlayManager`에 `_observedRdpOrder`(`List<IntPtr>`, `_sync` 락 보호)를 도입해 `EnumWindows` Z-order 변동과 무관하게 **최초 관측 순서 그대로** `GetOpenRdpWindows()`가 반환하도록 구현했습니다.
+   - **열린 순서 조기 포착**: 배너 ON 시 `PollOnce`·`TryBindPendingRdpWindow`, 배너 OFF 포함 GateHelper 접속 시 `NotifyServerConnected`에서도 기존 열린 창을 먼저 기록해, 팝업을 처음 열기 전부터 열린 순서(#1 → #2 → #3)가 보존되도록 했습니다.
+   - **오래된 HWND 정리 경로**: ① `GetOpenRdpWindows()` 호출마다 현재 열려 있지 않은 HWND 즉시 제거(`_observedRdpOrder.RemoveAll(h => !openMap.ContainsKey(h))`), ② `NotifyServerConnected()`에서 닫힌 HWND 동기 정리, ③ `RecordObservedRdpWindowLocked()`에서 24개 초과 시 `!IsWindow(h)` 정리, ④ `Shutdown()`에서 전체 `Clear()`. 닫혔다 다시 열린 창은 맨 뒤에 새로 붙으며, 활성(`●`) 표시나 라벨 정렬로 순서를 변경하지 않습니다.
+2. **V2 [전면 동의 → 구현 완료] 메인 버튼·서버 목록 시각 구분 (`Utils/GlobalHotkeyManager.cs:424-425,473-481,589`)**:
+   - `RdpSwitcherPopupForm`의 `mainRowGap`을 `8px → 16px`로 넓히고, 정적 캐시 `MainSeparatorPen`(`Color.FromArgb(62, 82, 108)`, 1px, GC 0)으로 간격 중앙(`_separatorY = headerHeight + mainRowHeight + 8`, `x = 12..width-12`)에 가로 구분선을 그려 `■ 메인 (RDP 전체 최소화)`과 서버 목록을 명확히 분리했습니다.
+   - 메인 최상단 고정, 통합 키 토글 닫힘, RDP 선택 시 포커스 이동+닫힘, 12개 초과 스크롤 동작 모두 현행 유지.
+
+#### B. Windows MSBuild Release + Publish CI 실측 검증
+- Run `51606324853` 통과 (`35367ba`): `build-windows` 49초 (`0 Warnings, 0 Errors`) + `publish-prerelease` 13초 (`latest-build` 태그 동기화 및 `GateHelper.exe`/`GateHelper.zip` 게시 완료).
+
+---
+
 ### Muse 기록 — 2026-12-24 RDP 리스트 순서 고정 + 메인 구분 (function 전담, 사용자 지시)
 
 - 사용자 지시 원문 취지: RDP 리스트에서 메인은 항상 위에 두고, 나머지 서버 항목은 다른 RDP를 열 때마다 상대 위치가 바뀌지 않도록 **열었던 순서대로 위치를 고정**한다. 메인과 서버 리스트 사이에는 간격을 살짝 띄우거나 구분선을 둔다. Muse 의견도 같은 방향으로 전달했다(위치를 기억해 고를 수 있고, 메인은 성격이 다른 항목이라 구분이 오클릭을 줄인다).
