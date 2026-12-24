@@ -100,8 +100,8 @@ namespace GateHelper
                 { CBox_EnablePerfProfiling, "서버 접속 속도 향상을 위한 테스트기능입니다.\n(문제 발생 시 해제하면 기존 방식으로 동작)" },
                 { CBox_ShowRdpServerBanner, "활성화된 원격 데스크톱(RDP) 창 상단에\n클릭 통과 반투명 서버명 배너를 표시합니다." },
                 { BtnRdpBannerSettings, "RDP 서버명 배너의 색상·크기·투명도를\n실시간 미리보기로 설정합니다." },
-                { CBox_EnableRdpSwitcherHotkey, "통합 단축키 1회로 GateHelper 활성화와\n실행 중인 RDP 목록 팝업을 함께 띄웁니다. (재입력 시 닫힘)" },
-                { LblRdpSwitcherKey, "클릭하면 RDP 전환·메인 활성화 통합 단축키를 변경합니다." }
+                { CBox_EnableRdpSwitcherHotkey, "단축키로 메인 활성화와 RDP 목록을\n함께 띄웁니다. (재입력 시 닫힘)" },
+                { LblRdpSwitcherKey, "클릭하면 RDP 전환·메인 활성화\n통합 단축키를 변경합니다." }
             };
 
             // 설명 라벨을 동적으로 생성하여 버튼과 SAVE/CANCEL 버튼 사이에 배치
@@ -110,8 +110,8 @@ namespace GateHelper
                 _descriptionLabel = new MaterialLabel
                 {
                     AutoSize = false,
-                    Size = new Size(this.ClientSize.Width - 34, 44),
-                    Location = new Point(17, 449),
+                    Size = new Size(this.ClientSize.Width - 34, 48),
+                    Location = new Point(17, 447),
                     Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
                     Font = new Font("Roboto", 11F, FontStyle.Regular), // 폰트조절안됨
                     Text = string.Empty
