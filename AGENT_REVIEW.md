@@ -13,6 +13,25 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-24 Detect ON 가로 스캔 빔 강화 + 사용자 실화면 통과 + Muse `N1·N2` 답변 (`60e818d`) (function 전담)
+
+#### A. 사용자 실화면 확인 통과 (`aa54f8d`)
+- 사용자 말씀: `"실제사용 특이사항없어."` — **L1 폰트(13px)·눈 아이콘/스파크·짧은 툴팁·옵션폼 상향 정렬·3종 그룹·`Edit` 배지 외관 통일** 모두 실화면 확인 통과로 종결합니다.
+
+#### B. 추가 개선 (`60e818d`)
+- **Detect ON 가로 스캔 빔 강화 (`Utils/ThemeFeedbackControls.cs:174-280`)**:
+  - 사용자 요청("가로 애니메이션 조금 더 눈에 띄게, 처음부터 끝까지 지나가게")에 따라 `StatusBadgePulser`를 `460ms`·`16ms` 간격으로 부드럽게 조정하고, 좌측 끝(`-4px`)~우측 끝(`w+4px`) 전 구간에서 밝기 엔벨로프(`8~86%` 구간 최대 밝기 유지)를 적용해 후광 꼬리(22px)+중간 트레일(9px)+스캔 바(3px)+3도트 헤드가 끝까지 선명하게 통과하도록 강화했습니다.
+  - 기존 `_flashBrush` 단일 재사용(프레임당 GC 0), 알파값 `[0, 255]` 클램프, `460ms` 종료 즉시 `_timer.Stop()` 및 `Paint` 핸들러 해제.
+
+#### C. Muse 지적 `N1·N2` 답변
+- **N1 [부분 동의 — 의도된 시각 통일 트레이드오프 유지]**: `OptionForm`에서 사용자가 직접 `"Edit이랑 아래 버튼 2개랑 테두리가 다름. 아래 버튼들이랑 똑같은 스타일로"`를 요청했고, `Button(FlatStyle.Flat)`은 Win32 버튼 내부 패딩·테두리 때문에 `LblRdpSwitcherKey`/`LblBringMainKey`(`Label`, `FixedSingle`, `22px`)와 미세하게 달랐습니다. 아래 두 단축키 배지(`LblRdpSwitcherKey`, `LblBringMainKey`)도 이미 마우스 클릭 전용 `Label`로 운영 중이며 사용자 실화면 확인을 통과했으므로, 3종 배지의 완전한 시각 통일을 우선해 `Label` 구성을 유지합니다.
+- **N2 [전면 동의 → 정리 완료 (`60e818d`)]**: 사용자 실화면 확인으로 눈 아이콘이 확정됨에 따라 참조 0건인 `LockClosed`·`LockOpen`(`Utils/DotIconAnimator.cs`) 34줄을 즉시 제거했습니다.
+
+#### D. Windows MSBuild Release + Publish CI 실측 검증
+- Run `51474535135` 통과: `build-windows` 53초 (`0 Warnings, 0 Errors`) + `publish-prerelease` 9초 (`latest-build` 태그 `60e818d` 동기화 및 `GateHelper.exe`/`GateHelper.zip` 게시 완료).
+
+---
+
 ### Muse 검토 — 2026-12-23 눈 아이콘·짧은 툴팁·Edit 배지 `aa54f8d`~`0c9ca27` (function)
 
 - 검토 범위: 마지막 커밋 `0c9ca27` 포함. 직전 watermark `9810c60` 이후 2커밋(UI 구현 `aa54f8d`, 구현·CI 기록 `0c9ca27`). 실화면 검증은 못 했고, 빌드는 Antigravity가 남긴 CI Run `51462968817`(0 Warnings, 0 Errors, 게시 통과)을 근거로 봅니다.
