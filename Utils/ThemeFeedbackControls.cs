@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -171,11 +171,11 @@ public sealed class StatusBadgePulser : IDisposable
     private readonly Timer _timer;
     private readonly Stopwatch _sw = Stopwatch.StartNew();
     private readonly SolidBrush _flashBrush = new SolidBrush(Color.White);
-    private const long DurationMs = 320;
+    private const long DurationMs = 460;
 
     public StatusBadgePulser()
     {
-        _timer = new Timer { Interval = 25 };
+        _timer = new Timer { Interval = 16 };
         _timer.Tick += Timer_Tick;
     }
 
@@ -230,20 +230,54 @@ public sealed class StatusBadgePulser : IDisposable
         if (!(sender is Control badge) || !_pulses.TryGetValue(badge, out long startMs)) return;
 
         float t = Math.Max(0f, Math.Min(1f, (float)(_sw.ElapsedMilliseconds - startMs) / DurationMs));
-        int alpha = (int)Math.Round((1f - t) * 145f);
-        if (alpha <= 4) return;
+        if (t >= 1f) return;
 
         var g = e.Graphics;
-        // 1. 부드러운 화이트 플래시 오버레이
-        _flashBrush.Color = Color.FromArgb(alpha / 2, Color.White);
-        g.FillRectangle(_flashBrush, badge.ClientRectangle);
+        int w = badge.Width;
+        int h = badge.Height;
+        if (w <= 0 || h <= 0) return;
 
-        // 2. 좌→우 도트 스캔 펄스 바 (3px 도트 3개)
-        int scanX = (int)Math.Round(t * (badge.Width - 6));
-        _flashBrush.Color = Color.FromArgb(alpha, Color.White);
-        g.FillRectangle(_flashBrush, scanX, 2, 3, 3);
-        g.FillRectangle(_flashBrush, scanX, (badge.Height - 3) / 2, 3, 3);
-        g.FillRectangle(_flashBrush, scanX, badge.Height - 5, 3, 3);
+        // 1. 초기 소프트 플래시 (초반 35% 구간에서 자연스럽게 감쇠)
+        if (t < 0.35f)
+        {
+            int flashAlpha = Math.Max(0, Math.Min(255, (int)Math.Round((1f - t / 0.35f) * 85f)));
+            if (flashAlpha > 2)
+            {
+                _flashBrush.Color = Color.FromArgb(flashAlpha, Color.White);
+                g.FillRectangle(_flashBrush, badge.ClientRectangle);
+            }
+        }
+
+        // 2. 처음(좌측 끝)부터 끝(우측 끝)까지 선명하게 통과하는 가로 스캔 빔 + 3-도트 헤드
+        float env = t < 0.08f
+            ? (t / 0.08f)
+            : (t > 0.86f ? (1f - t) / 0.14f : 1f);
+        int baseAlpha = Math.Max(0, Math.Min(255, (int)Math.Round(env * 230f)));
+        if (baseAlpha <= 3) return;
+
+        const int beamW = 22;
+        int headX = (int)Math.Round(-4 + t * (w + 8));
+
+        // 2-a. 넓은 후광 꼬리
+        int tailAlpha = Math.Max(0, Math.Min(255, (int)Math.Round(baseAlpha * 0.24f)));
+        _flashBrush.Color = Color.FromArgb(tailAlpha, Color.White);
+        g.FillRectangle(_flashBrush, headX - beamW, 0, beamW, h);
+
+        // 2-b. 중간 밝기 트레일
+        int midAlpha = Math.Max(0, Math.Min(255, (int)Math.Round(baseAlpha * 0.50f)));
+        _flashBrush.Color = Color.FromArgb(midAlpha, Color.White);
+        g.FillRectangle(_flashBrush, headX - 9, 0, 9, h);
+
+        // 2-c. 선명한 스캔 바 + 상·중·하 3px 도트 헤드
+        int barAlpha = Math.Max(0, Math.Min(255, (int)Math.Round(baseAlpha * 0.85f)));
+        _flashBrush.Color = Color.FromArgb(barAlpha, Color.White);
+        g.FillRectangle(_flashBrush, headX - 2, 0, 3, h);
+
+        int dotAlpha = Math.Max(0, Math.Min(255, (int)Math.Round(env * 255f)));
+        _flashBrush.Color = Color.FromArgb(dotAlpha, Color.White);
+        g.FillRectangle(_flashBrush, headX, 1, 3, 3);
+        g.FillRectangle(_flashBrush, headX, Math.Max(0, (h - 3) / 2), 3, 3);
+        g.FillRectangle(_flashBrush, headX, Math.Max(0, h - 4), 3, 3);
     }
 
     public void Dispose()
