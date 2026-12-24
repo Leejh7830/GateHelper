@@ -1134,10 +1134,13 @@ return [0, cells.length];";
 
                     try
                     {
-                        // 검색 결과가 렌더링될 때까지 최대 10초 비동기 대기 (PERF 옵션 ON 시에만 폴링 150ms 적용)
+                        // 검색 결과가 렌더링될 때까지 최대 20초 비동기 대기 (PERF 옵션 ON 시에만 폴링 150ms 적용)
+                        // 정상 로딩 시 1~2초 내 즉시 통과하며, DOM 재렌더링 중 발생하는 StaleElementReferenceException만 무시(Alert 등 타 예외는 그대로 노출)
+                        string normalizedTarget = targetServer.Trim();
                         await Task.Run(() =>
                         {
-                            WebDriverWait wait = new WebDriverWait(_driver, TimeSpan.FromSeconds(10));
+                            WebDriverWait wait = new WebDriverWait(_driver, TimeSpan.FromSeconds(20));
+                            wait.IgnoreExceptionTypes(typeof(StaleElementReferenceException));
                             if (ConnectionProfiler.Enabled)
                             {
                                 wait.PollingInterval = TimeSpan.FromMilliseconds(150);
@@ -1146,7 +1149,7 @@ return [0, cells.length];";
                             {
                                 searchPolls++;
                                 var elements = driver.FindElements(By.XPath("//*[@id='seltable']//td[4]"));
-                                return elements.Any(el => el.Text == targetServer);
+                                return elements.Any(el => string.Equals(el.Text?.Trim(), normalizedTarget, StringComparison.OrdinalIgnoreCase));
                             });
                         });
                         perf?.RecordStep("WebSearch", tSearch, $"polls={searchPolls}");
