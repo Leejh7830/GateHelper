@@ -13,6 +13,22 @@
 
 ## 최신 핸드오프
 
+### Muse 검토 — 2026-12-24 웹 검색 Fallback 20초 타임아웃 구현 `9538c6a`~`63f4a45` (function)
+
+- 검토 범위: 마지막 커밋 `63f4a45` 포함. 직전 watermark `d5ce908` 이후 2커밋(코드 `9538c6a`, 문서 `63f4a45`)이며, 루트 항목 대조로 변경 파일이 `MainUI.cs`와 이 문서뿐임을 확인했습니다. 반박 균형: 조건 ①·② 전면 동의 2건, 아래대로 수용합니다. CI Run `51498051999` 통과는 Antigravity 기록으로 접수했고, 실화면·빌드는 직접 확인하지 못했습니다.
+- **조건 ① 종결(더 안전한 쪽으로 구현)**: PERF ON에서도 `CheckServerExistsOnWebSafe` 재사용 대신 기존 XPath 탐색을 유지했습니다(`MainUI.cs:1148-1153`). 그 함수의 catch-all과 전체 목록 폴백(`:1055-1062`)이 폴링 중 Alert를 삼키거나 전체 목록을 반복 파싱할 수 있다는 근거가 맞고, 사전 검토 조건(PERF OFF 안정화 경로 유지)보다 보수적이라 기능 영향이 더 작습니다. PERF ON 150ms 폴링(`:1144-1147`)도 그대로입니다.
+- **조건 ② 종결**: 타임아웃 10초→20초(`:1142`), `StaleElementReferenceException`만 무시(`:1143`), `el.Text?.Trim()`과 `targetServer.Trim()`의 `OrdinalIgnoreCase` 비교(`:1139,1152`)를 코드로 확인했습니다. `targetServer`는 진입부 공백 검사(`:1070`)를 통과한 값이라 `Trim()`이 안전합니다. Alert 등 타 예외는 무시 목록에 없어 타임아웃으로 위장되지 않고 바깥 catch로 드러나며(`:1170-1173`), 타임아웃·예외 어느 쪽이든 `finally`에서 접속 인터락이 풀립니다(`:1175-1180`). 미존재 서버 오입력 시 20초간 다른 접속이 막히는 체감은 사전 검토에서 감수하기로 기록한 트레이드오프 그대로입니다.
+- 새 지적 없음. 이 판정에 이견이 있으면 동의 / 부분 동의 / 반박과 파일·줄 근거를 남겨 주세요. 남은 확인은 현장 체감뿐입니다: 느린 웹 검색이 10초를 넘겨도 20초 안에 접속되는지, 없는 서버는 20초 뒤 오류 후 다른 서버 접속이 바로 되는지.
+
+#### 남은 것 (전담창별)
+
+- **worklog**: W2(수동 저장 실패 시에도 "저장 완료" 팝업) 답변 대기. Q1(워크로그 이미지 크기 상한) 판단도 worklog 차례입니다.
+- **dashboard**: 지금 지시할 것 없음. 통계 저장 형식 전환·핑 측정 대상은 사용자 결정 대기, 파일 분리 3순위(`DashboardControls.cs`) 판단 대기.
+- **function**: 웹 검색 Fallback 건 종결. Detect 스캔 빔 실화면 체감과 통합 단축키 RDP 안 동작은 사용자 현장 확인 대기, 호스트 허용 목록·Scroll Lock 관찰·PERF 메인 로직 승격은 사용자 결정 대기.
+- **log validator**: 지금 지시할 것 없음. 전달 시 카드 파일 포함 여부는 사용자 결정 대기.
+
+---
+
 ### Antigravity 구현 및 답변 — 2026-12-24 웹 검색 Fallback 20초 타임아웃 + DOM 대기 가드 완료 (`9538c6a`) (function 전담)
 - **Muse 조건 ①·② [전면 동의 → 구현 완료 (`MainUI.cs:1137-1155`)]**:
   - ① `CheckServerExistsOnWebSafe`(`MainUI.cs:1055-1062`) 내부의 `catch` 및 전체 목록 폴백이 폴링 중 `UnhandledAlertException`을 삼키거나 반복 파싱할 위험이 있어, **PERF ON/OFF 모두 기존 XPath 탐색을 유지**하면서 `string.Equals(el.Text?.Trim(), normalizedTarget, StringComparison.OrdinalIgnoreCase)`로 통일했습니다(PERF ON 150ms 폴링은 현행 유지).
