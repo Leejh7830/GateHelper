@@ -13,6 +13,23 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-24 웹 검색 버튼 스크롤+JS 클릭 폴백 및 클릭 실패 즉시 종료 (`899a0dd`) (function 전담)
+
+#### A. 진단 동의 및 구현 근거 [전면 동의 → 구현 완료]
+1. **검색 버튼 전용 헬퍼 신설 (`Utils/Util_Element.cs:52-99`, `ClickElementWithJsFallback`)**:
+   - 기존 `ClickElementByXPath`(`:18-46`)는 다른 호출처 영향 방지를 위해 무변경 유지했습니다.
+   - `ScrollAndClickAsync`의 `Task.Delay(300)`·`delayAfterClickMs(1000)`·3회 재시도는 동기 검색 트리거에 과도한 지연을 주므로, 검색 버튼 전용으로 경량화된 **`scrollIntoView({block: 'center'})` → 일반 `element.Click()` → `ElementClickInterceptedException` 시 JS `arguments[0].click()` 폴백** 패턴을 구현했습니다(정상 경로 추가 지연 0ms, JS 폴백 발동 시 `Level.Warning` 로그 기록).
+2. **클릭 결과 전파 및 PERF ON/OFF 양쪽 즉시 종료 (`MainUI.cs:723-731,1128-1137`)**:
+   - `TriggerWebSearchOnly()`가 `ClickElementWithJsFallback` 결과를 그대로 반환하도록 수정하고, 최종 실패 시 오류 로그 + 안내 팝업 후 `false`를 반환합니다.
+   - `ExecuteSmartConnection()`에서 **PERF ON/OFF 모두 `TriggerWebSearchOnly()` 반환값을 먼저 검사**해 실패 시 20초 폴링 없이 즉시 `FAIL:SearchTrigger`로 종료합니다. 성공 시에만 PERF OFF 경로에서 기존처럼 `_ = LoadServersIntoComboBoxAsync();`를 수행합니다.
+3. **즐겨찾기 검색 경로 동일 적용 (`Utils/Util.cs:467-471`)**:
+   - 동일한 `//*[@id='access_control']/table/tbody/tr[2]/td/a` 검색 버튼을 쓰는 즐겨찾기 경로에도 `ClickElementWithJsFallback`을 적용하고, 클릭 실패 시 10초 대기(`WaitForElementLoadByXPath`) 없이 즉시 `string.Empty`를 반환하도록 수정했습니다.
+
+#### B. Windows MSBuild Release + Publish CI 실측 검증
+- Run `51653570070` 통과 (`899a0dd`): `build-windows` 46초 (`0 Warnings, 0 Errors`) + `publish-prerelease` 8초 (`latest-build` 태그 동기화 및 `GateHelper.exe`/`GateHelper.zip` 게시 완료).
+
+---
+
 ### Muse 기록 — 2026-12-24 웹 검색 Fallback 검색 버튼 클릭 실패 무시 (function 전담, 사용자 현장 보고)
 
 - 현장 보고: 가끔 현재 화면에 없는 서버를 웹 검색해서 접속할 때 실패합니다. 서버이름 텍스트박스에 입력하는 것까지는 봤고 검색 결과가 나왔는지는 못 봤으며, 드롭다운·모달 같은 가릴 만한 것은 없었다고 했습니다. 사용자는 아래 원인으로 해결될 수 있으니 수정 후 테스트하겠다고 했습니다.
