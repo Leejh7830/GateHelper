@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Threading.Tasks;
 using ClosedXML.Excel;
@@ -9,19 +10,70 @@ namespace GateHelper.Mgmt.ExcelAnalyzer
 {
     public static class Util_ExcelAnalyzer
     {
+        // 보안·안정성 입력 상한 (실사용 설비 파라미터 엑셀 대비 여유 있게 설정, zip bomb/초대형 시트 프리징 차단)
+        public const long MaxExcelFileBytes = 25L * 1024L * 1024L;          // 25 MB
+        public const long MaxUncompressedZipBytes = 150L * 1024L * 1024L;   // 150 MB (압축 해제 총합)
+        public const int MaxExcelRowCount = 100_000;                        // 100,000 데이터 행
+
+        private static void ValidateExcelFileAndZipLimits(FileStream stream)
+        {
+            if (stream.Length > MaxExcelFileBytes)
+            {
+                double sizeMb = stream.Length / (1024.0 * 1024.0);
+                double limitMb = MaxExcelFileBytes / (1024.0 * 1024.0);
+                throw new InvalidOperationException(
+                    $"엑셀 파일 크기({sizeMb:F1}MB)가 허용 상한({limitMb:F0}MB)을 초과했습니다. 파일을 분할하여 분석해 주세요.");
+            }
+
+            // .xlsx(ZIP) 압축 해제 팽창(Zip Bomb) 사전 차단: 실제 압축 해제 없이 헤더 메타데이터만 합산
+            try
+            {
+                stream.Position = 0;
+                using (var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true))
+                {
+                    long totalUncompressed = 0;
+                    foreach (var entry in archive.Entries)
+                    {
+                        totalUncompressed += Math.Max(0L, entry.Length);
+                        if (totalUncompressed > MaxUncompressedZipBytes)
+                        {
+                            double uncompressedMb = totalUncompressed / (1024.0 * 1024.0);
+                            double limitMb = MaxUncompressedZipBytes / (1024.0 * 1024.0);
+                            throw new InvalidOperationException(
+                                $"엑셀 내부 압축 해제 크기({uncompressedMb:F1}MB 이상)가 허용 상한({limitMb:F0}MB)을 초과했습니다. 비정상적으로 큰 파일이거나 압축 폭탄일 수 있어 차단했습니다.");
+                        }
+                    }
+                }
+            }
+            catch (InvalidDataException)
+            {
+                // 비정상 ZIP 형식은 이후 ClosedXML의 표준 포맷 예외로 안내
+            }
+            finally
+            {
+                stream.Position = 0;
+            }
+        }
+
         /// <summary>
         /// 엑셀 파일 내의 모든 시트 이름을 반환합니다.
         /// </summary>
         public static List<string> GetSheetNames(string filePath)
         {
+            if (!File.Exists(filePath))
+                throw new FileNotFoundException("엑셀 파일을 찾을 수 없습니다.");
+
             var sheetNames = new List<string>();
             // 클라우드(OneDrive 등) 또는 엑셀이 켜져 있을 때 발생하는 파일 잠금(Lock) 에러 방지
             using (var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            using (var workbook = new XLWorkbook(stream))
             {
-                foreach (var ws in workbook.Worksheets)
+                ValidateExcelFileAndZipLimits(stream);
+                using (var workbook = new XLWorkbook(stream))
                 {
-                    sheetNames.Add(ws.Name);
+                    foreach (var ws in workbook.Worksheets)
+                    {
+                        sheetNames.Add(ws.Name);
+                    }
                 }
             }
             return sheetNames;
@@ -40,19 +92,22 @@ namespace GateHelper.Mgmt.ExcelAnalyzer
             try
             {
                 using (var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                using (var workbook = new XLWorkbook(stream))
                 {
-                    var worksheet = workbook.Worksheets.FirstOrDefault(w => w.Name == sheetName) ?? workbook.Worksheets.FirstOrDefault();
-                    if (worksheet == null)
-                        throw new Exception("엑셀 파일에 워크시트가 존재하지 않습니다.");
-
-                    var firstRow = worksheet.FirstRowUsed();
-                    if (firstRow == null)
-                        throw new Exception("엑셀 파일이 비어있습니다.");
-
-                    foreach (var cell in firstRow.CellsUsed())
+                    ValidateExcelFileAndZipLimits(stream);
+                    using (var workbook = new XLWorkbook(stream))
                     {
-                        headers.Add(cell.GetString().Trim());
+                        var worksheet = workbook.Worksheets.FirstOrDefault(w => w.Name == sheetName) ?? workbook.Worksheets.FirstOrDefault();
+                        if (worksheet == null)
+                            throw new Exception("엑셀 파일에 워크시트가 존재하지 않습니다.");
+
+                        var firstRow = worksheet.FirstRowUsed();
+                        if (firstRow == null)
+                            throw new Exception("엑셀 파일이 비어있습니다.");
+
+                        foreach (var cell in firstRow.CellsUsed())
+                        {
+                            headers.Add(cell.GetString().Trim());
+                        }
                     }
                 }
             }
@@ -79,57 +134,69 @@ namespace GateHelper.Mgmt.ExcelAnalyzer
                 try
                 {
                     using (var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                    using (var workbook = new XLWorkbook(stream))
                     {
-                        var worksheet = workbook.Worksheets.FirstOrDefault(w => w.Name == sheetName) ?? workbook.Worksheets.FirstOrDefault();
-                        if (worksheet == null)
-                            throw new Exception("엑셀 파일에 워크시트가 존재하지 않습니다.");
-
-                        var firstRow = worksheet.FirstRowUsed();
-                        if (firstRow == null)
-                            throw new Exception("엑셀 파일이 비어있습니다.");
-
-                        // 1. 헤더 인덱스 찾기 (1-based index)
-                        int machineColIdx = -1;
-                        int unitColIdx = -1;
-                        int nameColIdx = -1;
-                        int valueColIdx = -1;
-                        int descColIdx = -1;
-
-                        foreach (var cell in firstRow.CellsUsed())
+                        ValidateExcelFileAndZipLimits(stream);
+                        using (var workbook = new XLWorkbook(stream))
                         {
-                            string headerText = cell.GetString().Trim();
-                            if (headerText == machineColName) machineColIdx = cell.Address.ColumnNumber;
-                            if (!string.IsNullOrEmpty(unitColName) && headerText == unitColName) unitColIdx = cell.Address.ColumnNumber;
-                            if (headerText == nameColName) nameColIdx = cell.Address.ColumnNumber;
-                            if (headerText == valueColName) valueColIdx = cell.Address.ColumnNumber;
-                            if (!string.IsNullOrEmpty(descColName) && headerText == descColName) descColIdx = cell.Address.ColumnNumber;
-                        }
+                            var worksheet = workbook.Worksheets.FirstOrDefault(w => w.Name == sheetName) ?? workbook.Worksheets.FirstOrDefault();
+                            if (worksheet == null)
+                                throw new Exception("엑셀 파일에 워크시트가 존재하지 않습니다.");
 
-                        if (machineColIdx == -1) throw new Exception($"호기명 컬럼 '{machineColName}'을(를) 찾을 수 없습니다.");
-                        if (nameColIdx == -1) throw new Exception($"변수명 컬럼 '{nameColName}'을(를) 찾을 수 없습니다.");
-                        if (valueColIdx == -1) throw new Exception($"설정값 컬럼 '{valueColName}'을(를) 찾을 수 없습니다.");
+                            var firstRow = worksheet.FirstRowUsed();
+                            if (firstRow == null)
+                                throw new Exception("엑셀 파일이 비어있습니다.");
 
-                        // 2. 데이터 추출 (두 번째 행부터)
-                        var rows = worksheet.RowsUsed().Skip(1);
-                        foreach (var row in rows)
-                        {
-                            string rawName = row.Cell(nameColIdx).GetString().Trim();
-                            string rawUnit = unitColIdx != -1 ? row.Cell(unitColIdx).GetString().Trim() : "";
-                            string finalName = string.IsNullOrEmpty(rawUnit) ? rawName : $"{rawUnit}_{rawName}";
-
-                            var data = new ExcelRowData
+                            // 0. 행 수 상한 사전 확인 (조용히 잘라내지 않고 실제 행 수·상한을 명시해 차단)
+                            int usedRowCount = worksheet.RowsUsed().Count();
+                            int dataRowCount = Math.Max(0, usedRowCount - 1);
+                            if (dataRowCount > MaxExcelRowCount)
                             {
-                                MachineName = row.Cell(machineColIdx).GetString().Trim(),
-                                VariableName = finalName,
-                                Value = row.Cell(valueColIdx).GetString().Trim(),
-                                Description = descColIdx != -1 ? row.Cell(descColIdx).GetString().Trim() : "",
-                                RowIndex = row.RowNumber()
-                            };
+                                throw new InvalidOperationException(
+                                    $"엑셀 데이터 행 수({dataRowCount:N0}행)가 허용 상한({MaxExcelRowCount:N0}행)을 초과했습니다. 시트를 분할하여 분석해 주세요.");
+                            }
 
-                            if (!string.IsNullOrEmpty(data.MachineName) && !string.IsNullOrEmpty(data.VariableName))
+                            // 1. 헤더 인덱스 찾기 (1-based index)
+                            int machineColIdx = -1;
+                            int unitColIdx = -1;
+                            int nameColIdx = -1;
+                            int valueColIdx = -1;
+                            int descColIdx = -1;
+
+                            foreach (var cell in firstRow.CellsUsed())
                             {
-                                resultList.Add(data);
+                                string headerText = cell.GetString().Trim();
+                                if (headerText == machineColName) machineColIdx = cell.Address.ColumnNumber;
+                                if (!string.IsNullOrEmpty(unitColName) && headerText == unitColName) unitColIdx = cell.Address.ColumnNumber;
+                                if (headerText == nameColName) nameColIdx = cell.Address.ColumnNumber;
+                                if (headerText == valueColName) valueColIdx = cell.Address.ColumnNumber;
+                                if (!string.IsNullOrEmpty(descColName) && headerText == descColName) descColIdx = cell.Address.ColumnNumber;
+                            }
+
+                            if (machineColIdx == -1) throw new Exception($"호기명 컬럼 '{machineColName}'을(를) 찾을 수 없습니다.");
+                            if (nameColIdx == -1) throw new Exception($"변수명 컬럼 '{nameColName}'을(를) 찾을 수 없습니다.");
+                            if (valueColIdx == -1) throw new Exception($"설정값 컬럼 '{valueColName}'을(를) 찾을 수 없습니다.");
+
+                            // 2. 데이터 추출 (두 번째 행부터)
+                            var rows = worksheet.RowsUsed().Skip(1);
+                            foreach (var row in rows)
+                            {
+                                string rawName = row.Cell(nameColIdx).GetString().Trim();
+                                string rawUnit = unitColIdx != -1 ? row.Cell(unitColIdx).GetString().Trim() : "";
+                                string finalName = string.IsNullOrEmpty(rawUnit) ? rawName : $"{rawUnit}_{rawName}";
+
+                                var data = new ExcelRowData
+                                {
+                                    MachineName = row.Cell(machineColIdx).GetString().Trim(),
+                                    VariableName = finalName,
+                                    Value = row.Cell(valueColIdx).GetString().Trim(),
+                                    Description = descColIdx != -1 ? row.Cell(descColIdx).GetString().Trim() : "",
+                                    RowIndex = row.RowNumber()
+                                };
+
+                                if (!string.IsNullOrEmpty(data.MachineName) && !string.IsNullOrEmpty(data.VariableName))
+                                {
+                                    resultList.Add(data);
+                                }
                             }
                         }
                     }

@@ -978,6 +978,40 @@ namespace GateHelper.Mgmt.ExcelAnalyzer
             DgvResults.ClearSelection();
         }
 
+        private static string FormatCsvCell(string raw)
+        {
+            string value = raw ?? string.Empty;
+            if (value.Length > 0)
+            {
+                char first = value[0];
+                string trimmed = value.TrimStart(' ', '\t', '\r', '\n');
+                char firstNonWs = trimmed.Length > 0 ? trimmed[0] : '\0';
+
+                bool hasLeadingControl = first == '\t' || first == '\r';
+                bool startsWithFormulaChar = first == '=' || first == '+' || first == '-' || first == '@'
+                                          || firstNonWs == '=' || firstNonWs == '+' || firstNonWs == '-' || firstNonWs == '@';
+
+                if (hasLeadingControl || startsWithFormulaChar)
+                {
+                    // 순수 부호 숫자(-10, -0.5, +3.14 등)는 제어문자 선행이 없을 때 숫자 그대로 유지
+                    bool isPureSignedNumber = !hasLeadingControl
+                        && (firstNonWs == '-' || firstNonWs == '+')
+                        && double.TryParse(
+                            trimmed,
+                            System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint,
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            out _);
+
+                    if (!isPureSignedNumber)
+                    {
+                        value = "'" + value;
+                    }
+                }
+            }
+
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
+        }
+
         private void BtnExport_Click(object sender, EventArgs e)
         {
             if (DgvResults == null || DgvResults.Rows.Count == 0)
@@ -996,15 +1030,15 @@ namespace GateHelper.Mgmt.ExcelAnalyzer
                     {
                         var csvContent = new System.Text.StringBuilder();
                         
-                        // 1. 헤더 추출
-                        var headers = DgvResults.Columns.Cast<DataGridViewColumn>().Select(col => $"\"{col.HeaderText}\"");
+                        // 1. 헤더 추출 (수식 인젝션 무력화 포함)
+                        var headers = DgvResults.Columns.Cast<DataGridViewColumn>().Select(col => FormatCsvCell(col.HeaderText));
                         csvContent.AppendLine(string.Join(",", headers));
 
-                        // 2. 데이터 추출
+                        // 2. 데이터 추출 (수식 인젝션 무력화, 순수 부호 숫자는 유지)
                         foreach (DataGridViewRow row in DgvResults.Rows)
                         {
                             if (row.IsNewRow) continue;
-                            var cells = row.Cells.Cast<DataGridViewCell>().Select(cell => $"\"{cell.Value?.ToString().Replace("\"", "\"\"")}\"");
+                            var cells = row.Cells.Cast<DataGridViewCell>().Select(cell => FormatCsvCell(cell.Value?.ToString()));
                             csvContent.AppendLine(string.Join(",", cells));
                         }
 

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -205,12 +205,32 @@ namespace GateHelper
             Process.Start("explorer.exe", folderPath);
         }
 
+        // 이미지 디코딩 메모리 폭주 방지 상한 (일반 4K/듀얼4K 캡처 대비 여유 있게 설정)
+        private const long MaxImageFileBytes = 20L * 1024L * 1024L;     // 20 MB
+        private const int MaxImageDimension = 8192;                      // 가로/세로 각 최대 8192px
+        private const long MaxImagePixels = 33_554_432L;                 // 총 픽셀 최대 33.5M (8K×4K, ~134MB ARGB)
+
         private static Bitmap LoadDetachedBitmap(string imgPath)
         {
+            var fi = new FileInfo(imgPath);
+            if (fi.Length > MaxImageFileBytes)
+            {
+                double sizeMb = fi.Length / (1024.0 * 1024.0);
+                double limitMb = MaxImageFileBytes / (1024.0 * 1024.0);
+                throw new InvalidOperationException(
+                    $"이미지 파일 크기({sizeMb:F1}MB)가 허용 상한({limitMb:F0}MB)을 초과했습니다.");
+            }
+
             byte[] bytes = File.ReadAllBytes(imgPath);
             using (var ms = new MemoryStream(bytes))
-            using (var orig = Image.FromStream(ms))
+            using (var orig = Image.FromStream(ms, useEmbeddedColorManagement: false, validateImageData: false))
             {
+                long totalPixels = (long)orig.Width * orig.Height;
+                if (orig.Width > MaxImageDimension || orig.Height > MaxImageDimension || totalPixels > MaxImagePixels)
+                {
+                    throw new InvalidOperationException(
+                        $"이미지 해상도({orig.Width}×{orig.Height}, {totalPixels:N0}px)가 허용 상한(최대 {MaxImageDimension}px / {MaxImagePixels:N0}px)을 초과했습니다.");
+                }
                 return new Bitmap(orig);
             }
         }
@@ -221,6 +241,12 @@ namespace GateHelper
             try
             {
                 img = LoadDetachedBitmap(imgPath);
+            }
+            catch (InvalidOperationException ex)
+            {
+                LogMessage($"[ReferenceImages] 상한 초과 차단 '{imgPath}': {ex.Message}", Level.Warn);
+                ToastNotification.Show($"{Path.GetFileName(imgPath)}: {ex.Message}", "이미지 크기 제한", ToastIcon.Warning);
+                return;
             }
             catch (Exception ex)
             {
@@ -341,6 +367,12 @@ namespace GateHelper
             try
             {
                 previewBmp = LoadDetachedBitmap(imgPath);
+            }
+            catch (InvalidOperationException ex)
+            {
+                LogMessage($"[ReferenceImages] 미리보기 상한 초과 차단 '{imgPath}': {ex.Message}", Level.Warn);
+                ToastNotification.Show(ex.Message, "이미지 크기 제한", ToastIcon.Warning);
+                return;
             }
             catch (Exception ex)
             {

@@ -452,14 +452,21 @@ namespace GateHelper.AiTrend
             }
         }
 
+        internal static bool TryValidateHttpUrl(string rawUrl, out Uri parsedUri)
+        {
+            parsedUri = null;
+            if (string.IsNullOrWhiteSpace(rawUrl)) return false;
+            return Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out parsedUri) &&
+                   (parsedUri.Scheme == Uri.UriSchemeHttp || parsedUri.Scheme == Uri.UriSchemeHttps);
+        }
+
         private void btnOpenOriginal_Click(object sender, EventArgs e)
         {
             if (_items == null || _items.Count == 0) return;
             var item = _items[_currentIndex];
             if (!string.IsNullOrWhiteSpace(item.HtmlUrl))
             {
-                if (!Uri.TryCreate(item.HtmlUrl.Trim(), UriKind.Absolute, out Uri parsedUri) ||
-                    (parsedUri.Scheme != Uri.UriSchemeHttp && parsedUri.Scheme != Uri.UriSchemeHttps))
+                if (!TryValidateHttpUrl(item.HtmlUrl, out Uri parsedUri))
                 {
                     MessageBox.Show(this, "허용되지 않는 링크 형식입니다. (http/https만 열 수 있습니다)", "보안 안내", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;

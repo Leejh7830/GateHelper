@@ -1095,9 +1095,15 @@ namespace GateHelper.AiTrend
                 string url = btnOpenGithub.Tag?.ToString();
                 if (!string.IsNullOrWhiteSpace(url))
                 {
+                    if (!AiTrendPreviewDialog.TryValidateHttpUrl(url, out Uri parsedUri))
+                    {
+                        MessageBox.Show(this, "허용되지 않는 링크 형식입니다. (http/https만 열 수 있습니다)", "보안 안내", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+
                     Process.Start(new ProcessStartInfo
                     {
-                        FileName = url,
+                        FileName = parsedUri.AbsoluteUri,
                         UseShellExecute = true
                     });
                 }
