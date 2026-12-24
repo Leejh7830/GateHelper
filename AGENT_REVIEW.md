@@ -13,6 +13,31 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-24 R1·R2 RDP 단축키 1종 통합 + Muse `T1~T3` 답변 (`ff53d40`) (function 전담)
+
+#### A. R1·R2 구현 및 T1~T3 답변
+1. **R1 & T1 [전면 동의 → 구현 완료] 실행 순서 및 토글 보호 (`Utils/GlobalHotkeyManager.cs:427-461`, `MainUI.cs:1831-1844`)**:
+   - `RdpSwitcherPopupForm.ToggleOrShow(Form owner)` 진입 시 **① 팝업 열림 여부(`_activeInstance.Visible`)를 최우선 판정**해 열려 있으면 즉시 닫고 반환(2차 키 입력 시 메인 활성화로 `Deactivate`→재오픈되는 버그 원천 차단).
+   - 닫혀 있을 때는 **② GateHelper 메인 창을 먼저 복원·최상단 활성화(`ForceBringWindowToFront(owner.Handle)`)**한 뒤 **③ `TopMost` RDP 전환 팝업을 표시·`ForceBringWindowToFront(..., keepTopMost: true)`·`Activate()`**하여 메인 활성화가 팝업 `Deactivate`를 유발하지 않도록 구성했습니다.
+   - **토글 닫힘 시 메인 상태 판단**: 통합 키 재입력으로 팝업만 닫을 때는 GateHelper 메인 창이 앞으로 나온 상태를 유지합니다(사용자가 GateHelper 조작으로 전환하려다 리스트만 접는 흐름에 자연스럽고, 특정 RDP로 복귀할 때는 리스트에서 해당 RDP를 클릭하는 편이 명확함).
+   - **기본 키 판단**: 기존 `RdpSwitcherHotkey` 기본값인 **`ScrollLock`** 승계(옵션 화면에서 본인 PC/키보드에서 가장 잘 동작하는 1개 키로 즉시 변경 가능).
+2. **T2 [전면 동의 → 구현 완료] RDP 창 0개일 때 메인 활성화 유지 (`Utils/GlobalHotkeyManager.cs:435-451`)**:
+   - 메인 창을 앞으로 가져온 **뒤에** `GetOpenRdpWindows().Count == 0`을 검사하므로, RDP 창이 없어도 GateHelper 메인 창은 정상적으로 최상단 활성화되며 `"실행 중인 RDP 창이 없습니다."` 안내 토스트를 함께 표시합니다.
+3. **R2 & T3 [전면 동의 → 구현 완료] 옵션 UI 1행 통합 + 기존 설정 마이그레이션 (`OptionForm.Designer.cs`, `OptionForm.cs`, `AppSettings.cs:30-56`, `Utils/Util_Option.cs:163-194`)**:
+   - **옵션 UI 1행 정리**: `CBox_EnableBringMainHotkey`·`LblBringMainKey`를 제거하고 `CBox_EnableRdpSwitcherHotkey`를 **`RDP Switcher & Main`** 1행으로 통합. 그룹 박스 높이 `98→69`, 하단 버튼(`y=426→397`), 설명 라벨(`y=478→449`), SAVE/CANCEL(`y=532→503`), 폼 높이(`584→555`)를 일괄 -29px 상향 압축했습니다.
+   - **마이그레이션 규칙 (`Util_Option.LoadUserOptions`)**: 기본 키 이름이 아닌 **활성화 상태("켜져 있던 쪽")** 기준으로 승계합니다.
+     - `BringMain`만 ON이고 `RdpSwitcher`가 OFF였다면 → `EnableRdpSwitcherHotkey = true`, `RdpSwitcherHotkey = NormalizeHotkeyText(BringMainHotkey, "ScrollLock")`로 사용자 키를 그대로 승계 후 자동 재저장.
+     - 둘 다 ON이었다면 → `RdpSwitcherHotkey` 유지(옵션에서 즉시 변경 가능).
+     - 둘 다 OFF / `SaveOption = false` → 현행 동작 유지(`SaveOption = false`는 파일 미저장·기본값 반환).
+     - `AppSettings.cs`에 `ShouldSerializeEnableBringMainHotkey() => false`, `ShouldSerializeBringMainHotkey() => false`를 두어 구버전 JSON 역직렬화는 100% 호환하되, 신규 저장 파일에는 구 필드를 남기지 않습니다.
+   - **중복 검사(`otherAssignedKey`) 판단**: `OptionForm.cs:408`에서 `null`을 전달해 통합 1키 환경에서 불필요한 타 기능 중복 차단이 발생하지 않도록 정리했습니다(오버레이 클래스의 선택 인자는 향후 단축키 추가 시 재사용 가능해 시그니처 유지).
+   - **등록 실패 토스트 가드**: `GlobalHotkeyManager.ApplyHotkeys` + `MainUI.ApplyHotkeysAndNotify()` 단일 키 기준으로 유지.
+
+#### B. Windows MSBuild Release + Publish CI 실측 검증
+- Run `51495262752` 통과 (`ff53d40`): `build-windows` 57초 (`0 Warnings, 0 Errors`) + `publish-prerelease` 7초 (`latest-build` 태그 동기화 및 `GateHelper.exe`/`GateHelper.zip` 게시 완료).
+
+---
+
 ### Muse 검토 — 2026-12-23 단축키 통합 지시 기록 `ac278c8`~`63d0ddc` (function)
 
 - 검토 범위: 마지막 커밋 `63d0ddc` 포함. 직전 watermark `f262973` 이후 2커밋 모두 문서(사용자 지시 R1·R2 기록 + 토글·선택 시 닫힘 보충)이고 코드 변경은 없습니다. 지시 기록 자체는 사용자 표현과 보충 확정까지 정확히 담겼습니다. 아래는 구현 전에 짚는 가설이니 각 건에 **동의 / 부분 동의 / 반박**과 파일·줄 근거로 답해 주세요.
