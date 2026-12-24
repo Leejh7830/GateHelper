@@ -720,8 +720,14 @@ namespace GateHelper
                 // 필드 채우기
                 Util_Control.FillSearchFields(_driver, serverName, serverIP);
 
-                // 검색 버튼 클릭
-                Util_Element.ClickElementByXPath(_driver, "//*[@id='access_control']/table/tbody/tr[2]/td/a");
+                // 검색 버튼 클릭 (상단 top_menu 가림 방어: 중앙 스크롤 → 일반 클릭 → intercepted 시 JS 클릭)
+                bool clicked = Util_Element.ClickElementWithJsFallback(_driver, "//*[@id='access_control']/table/tbody/tr[2]/td/a");
+                if (!clicked)
+                {
+                    LogMessage("[웹 검색] 검색 버튼 클릭 실패 — 검색 결과 대기를 중단합니다.", Level.Error);
+                    MessageBox.Show("웹 검색 버튼 클릭에 실패했습니다. 웹 화면 상태를 확인해 주세요.", "오류", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return false;
+                }
                 return true;
             }
             catch (ArgumentException ex)
@@ -1113,23 +1119,21 @@ return [0, cells.length];";
                 {
                     LogMessage($"현재 웹 화면에 [{targetServer}] 없음 - 웹 검색 후 접속 시도 (Fallback)", Level.Info);
 
-                    // 기존 UI 검색 기능 강제 트리거
-                    // [PERF ON 경합 방지] async void BtnSearch1_Click 내부의 LoadServersIntoComboBoxAsync()가
-                    // RDP 클릭 Alert 시점과 동시 충돌(UnhandledAlertException)하는 현상을 차단하기 위해 검색만 동기 트리거
+                    // 기존 UI 검색 기능 강제 트리거 (PERF ON/OFF 모두 클릭 실패 시 20초 대기 없이 즉시 중단)
+                    // [PERF ON 경합 방지] PERF ON에서는 RDP 클릭 Alert 시점과 동시 충돌(UnhandledAlertException)을 막기 위해
+                    // LoadServersIntoComboBoxAsync()를 생략하고 검색만 동기 트리거
                     long tSearch = perf?.MarkStart() ?? 0;
                     int searchPolls = 0;
                     TxtSearch1.Text = targetServer;
-                    if (ConnectionProfiler.Enabled)
+                    if (!TriggerWebSearchOnly())
                     {
-                        if (!TriggerWebSearchOnly())
-                        {
-                            perfResult = "FAIL:SearchTrigger";
-                            return;
-                        }
+                        perf?.RecordStep("WebSearch", tSearch, "click_failed");
+                        perfResult = "FAIL:SearchTrigger";
+                        return;
                     }
-                    else
+                    if (!ConnectionProfiler.Enabled)
                     {
-                        BtnSearch1_Click(null, null);
+                        _ = LoadServersIntoComboBoxAsync();
                     }
 
                     try

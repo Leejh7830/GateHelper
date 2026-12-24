@@ -464,7 +464,11 @@ v2.7.0 / 26.12.22 안정화 - UDP 기능 제거 / 서버매핑 공정 검색·�
                     SendKeysToElement(_driver, "//*[@id='id_IPADDR']", "");
                 }
 
-                ClickElementByXPath(_driver, "//*[@id='access_control']/table/tbody/tr[2]/td/a");
+                if (!Util_Element.ClickElementWithJsFallback(_driver, "//*[@id='access_control']/table/tbody/tr[2]/td/a"))
+                {
+                    LogMessage("[즐겨찾기 검색] 검색 버튼 클릭 실패 — 결과 대기를 중단합니다.", Level.Error);
+                    return string.Empty;
+                }
 
                 // 페이지상에 결과가 로드될 때까지 대기
                 WaitForElementLoadByXPath(_driver, "//*[@id='seltable']/tbody[1]/tr/td[4]", 10);

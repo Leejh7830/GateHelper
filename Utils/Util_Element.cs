@@ -1,4 +1,4 @@
-﻿using OpenQA.Selenium;
+using OpenQA.Selenium;
 using OpenQA.Selenium.Interactions;
 using OpenQA.Selenium.Support.UI;
 using SeleniumExtras.WaitHelpers;
@@ -40,6 +40,59 @@ namespace GateHelper
             catch (Exception ex)
             {
                 // 그 외 예상치 못한 모든 오류
+                LogException(ex, Level.Error, $"클릭 오류: XPath '{xpath}' - 예상치 못한 오류 발생.");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 상단 고정 메뉴(top_menu) 등에 가려 일반 클릭이 가로채일 수 있는 검색 버튼 전용 클릭 헬퍼.
+        /// scrollIntoView(center) → 일반 Click() → ElementClickInterceptedException 시 JS click() 폴백.
+        /// </summary>
+        public static bool ClickElementWithJsFallback(IWebDriver driver, string xpath)
+        {
+            try
+            {
+                WebDriverWait wait = new WebDriverWait(driver, TimeSpan.FromSeconds(10));
+                IWebElement element = wait.Until(ExpectedConditions.ElementToBeClickable(By.XPath(xpath)));
+
+                try
+                {
+                    if (driver is IJavaScriptExecutor jsScroll)
+                    {
+                        jsScroll.ExecuteScript("arguments[0].scrollIntoView({block: 'center'});", element);
+                    }
+                }
+                catch { }
+
+                try
+                {
+                    element.Click();
+                    return true;
+                }
+                catch (ElementClickInterceptedException ex)
+                {
+                    LogMessage($"[클릭 폴백] XPath '{xpath}' 일반 클릭 가로채임({ex.Message}) → JS 클릭으로 재시도합니다.", Level.Warning);
+                    if (driver is IJavaScriptExecutor jsClick)
+                    {
+                        jsClick.ExecuteScript("arguments[0].click();", element);
+                        return true;
+                    }
+                    return false;
+                }
+            }
+            catch (NoSuchElementException ex)
+            {
+                LogException(ex, Level.Error, $"클릭 오류: XPath '{xpath}' - 요소를 찾을 수 없습니다.");
+                return false;
+            }
+            catch (WebDriverTimeoutException ex)
+            {
+                LogException(ex, Level.Error, $"클릭 오류: XPath '{xpath}' - 요소가 클릭 가능한 상태가 아닙니다.");
+                return false;
+            }
+            catch (Exception ex)
+            {
                 LogException(ex, Level.Error, $"클릭 오류: XPath '{xpath}' - 예상치 못한 오류 발생.");
                 return false;
             }
