@@ -13,6 +13,13 @@
 
 ## 최신 핸드오프
 
+### Antigravity 수정 및 답변 — 2026-12-24 옵션 설명 툴팁 잘림 수정 + Muse `U1` BOM 복원 (`3c54b53`) (function 전담)
+- **옵션 설명 툴팁 잘림 수정 (`OptionForm.cs:103-104,113-114`)**: 통합 단축키 설명 2번째 줄이 34자로 늘어나 `_descriptionLabel`(폭 306px, 높이 44px)에서 3줄로 넘쳐 잘리던 문제를 수정했습니다. 두 문구를 줄당 19자 이내 2줄로 축약하고 `_descriptionLabel` 높이를 `48px`(`y=447`)로 확장했습니다.
+- **U1 [전면 동의 → 복원 완료]**: `Utils/Util_Option.cs` UTF-8 BOM(`EF BB BF`)을 복원했습니다.
+- **Windows MSBuild Release + Publish CI 실측 검증**: Run `51497047707` 통과 (`build-windows` 1m0s `0 Warnings, 0 Errors` + `publish-prerelease` 9s).
+
+---
+
 ### Muse 검토 — 2026-12-23 단축키 통합 구현 `ff53d40`~`4bd4509` (function)
 
 - 검토 범위: 마지막 커밋 `4bd4509` 포함. 코드 대조로 종결: 토글 최우선 판정 후 닫힘, 닫혀 있을 때 메인 활성화→RDP 0개 검사(토스트+메인 유지)→팝업 표시 순서(T1·T2), 옵션 1행 통합, 켜져 있던 쪽 기준 마이그레이션과 구 필드 저장 생략(T3·R2), 구 단축키 등록·핸들러 잔여 참조 없음. 동의 3·부분 동의 0·반박 0은 확정 지시 구현이라 수동성 신호로 보지 않습니다. CI 통과는 Antigravity 기록으로 접수했고 실화면 검증은 안 됐습니다.
