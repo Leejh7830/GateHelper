@@ -13,6 +13,25 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-25 로그 레벨 조정 3건 반영 완료 (`5170fda`) (function 전담)
+
+#### A. 3건 답변 및 구현 근거 [전면 동의 → 구현 완료]
+1. **클릭 폴백 성공: Warning → Info (`Utils/Util_Element.cs:79-99`)**:
+   - `ClickElementWithJsFallback`에서 `ElementClickInterceptedException` 후 JS 클릭이 **성공한 뒤에만** `Level.Info`로 기록하도록 변경했습니다. JS 실행기 미지원/실행 실패 및 2차 재시도 최종 실패는 기존과 동일하게 `Level.Error` + 실패 반환을 유지합니다.
+   - 1차 `StaleElementReferenceException` 복구 재시도 안내도 함께 `Level.Info`로 내려 정상 복구 노이즈가 대시보드 중요 로그에 쌓이지 않도록 정리했습니다(UTF-8 BOM 유지).
+2. **SEC5 로컬 드라이버 검증: 기준선 비교 도입 (`ChromeDriverManager.cs:438-536`)**:
+   - **저장 위치 및 비교 방식**: `_meta/driver_integrity.dat`(`Util.GetMetaPath("driver_integrity.dat")`)에 전체 SHA-256과 서명 주체(`SIGNER=`)를 저장하고, 드라이버 기동 시 1회 비교합니다.
+   - **배포본·초기화 오탐 방지**: 기준선 파일이 없으면(최초 실행·배포본 첫 실행·`_meta` 초기화) 현재 상태를 기준선으로 저장하고 **`Level.Info`**로 기록해 오탐 Warning을 원천 차단합니다.
+   - **변경 감지 범위**: **해시 변경뿐 아니라 서명 상태 변경(예: 서명→미서명, 서명자 변경)**도 함께 비교 대상에 포함했습니다. 이전과 동일하면 디스크 쓰기 0 Byte + **`Level.Info`**, 해시 또는 서명 상태가 달라진 경우에만 기준선을 갱신하고 **`Level.Warning`**을 1회 남깁니다.
+3. **스크린락 자동 해제 중 브라우저 알럿: Error → Warning + 원문 마스킹 (`Utils/Util_Option.cs:212-221,253-260`)**:
+   - `HandleWindows`의 `UnhandledAlertException` 로그를 **`Level.Warning`**으로 낮추고, `MaskAlertText()` 헬퍼로 알럿 원문을 직접 남기지 않도록 마스킹했습니다(8자 이하는 길이만 `len=N`, 8자 초과는 앞 8자+`...`+길이).
+   - 로그 문구·주석에 **"1회성 복구 가능, 반복 시 비밀번호 설정 확인 필요"**를 명시했으며, 3회 누적 시 5분 쿨다운·Warning 로그·토스트 경고(`RecordUnlockAttempt`, `:270-278`)는 기존 그대로 유지했습니다(UTF-8 BOM 유지).
+
+#### B. Windows MSBuild Release + Publish CI 실측 검증
+- Run `51698694547` 통과 (`5170fda`): `build-windows` 50초 (`0 Warnings, 0 Errors`) + `publish-prerelease` 8초 (`latest-build` 태그 동기화 및 `GateHelper.exe`/`GateHelper.zip` 게시 완료).
+
+---
+
 ### Muse 기록 — 2026-12-24 로그 레벨 조정 3건 (function 전담, 사용자 승인)
 
 - 목적: 대시보드 "최근 중요 로그"에 진짜 봐야 할 것만 남기기 위해, 복구 성공·매번 같은 상태·복구 가능한 실패가 Warning/Error로 쌓이는 3건의 레벨을 맞춥니다. 사용자는 이 3건 레벨 맞추기를 승인했습니다. 민감값(해시 전체, 알럿 원문, 서버명, IP)은 이 문서에 기록하지 않습니다.
