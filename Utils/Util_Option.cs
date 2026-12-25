@@ -209,6 +209,17 @@ namespace GateHelper
         #endregion
 
         #region [Public Methods (HandleWindows)]
+        private static string MaskAlertText(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return "(empty)";
+            string singleLine = raw.Replace("\r", " ").Replace("\n", " ").Trim();
+            if (singleLine.Length == 0) return "(empty)";
+            int previewLen = Math.Min(8, singleLine.Length);
+            return singleLine.Length <= previewLen
+                ? $"len={singleLine.Length}"
+                : $"\"{singleLine.Substring(0, previewLen)}...\" (len={singleLine.Length})";
+        }
+
         public static async Task<bool> HandleWindows(IWebDriver driver, string mainHandle, Config config, Label popupStatusLabel, bool isFeatureEnabled)
         {
             bool wasHandled = false;
@@ -241,8 +252,10 @@ namespace GateHelper
                     }
                     catch (UnhandledAlertException ex)
                     {
-                        // [보안 복구] 비밀번호 불일치 등 브라우저 알럿 발생 시 알럿만 닫고 1회 실패로 집계 (즉시 연타 방지)
-                        LogMessage($"[Action] Security alert detected: {ex.AlertText}", Level.Error);
+                        // [복구 가능 실패] 1회성 알럿은 닫고 회차 종료로 복구. 반복 발생 시 비밀번호 설정이 옛 값인지 확인 필요(3회 누적 시 5분 쿨다운+토스트 발동).
+                        LogMessage(
+                            $"[AutoUnlock] 스크린락 해제 중 브라우저 알럿 감지 — 알럿을 닫고 회차를 종료합니다 (1회성 복구 가능, 반복 시 비밀번호 설정 확인 필요 | alert={MaskAlertText(ex.AlertText)}).",
+                            Level.Warning);
                         await HandleUnexpectedAlert(driver);
                         attemptSucceeded = false;
                     }

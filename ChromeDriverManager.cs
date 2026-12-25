@@ -435,42 +435,101 @@ namespace GateHelper
             }
         }
 
-        // [SEC5] 로컬 chromedriver.exe 실행 전 SHA-256 해시 및 코드 서명 여부 로깅 (차단 없이 감사 추적)
+        // [SEC5] 로컬 chromedriver.exe 실행 전 SHA-256 해시 및 코드 서명 여부 기준선 비교 로깅 (차단 없이 변경 감지)
         private static void LogLocalDriverIntegrity(string driverPath)
         {
             try
             {
-                string sha256Hex = "unknown";
+                string fullSha256;
                 using (var sha = System.Security.Cryptography.SHA256.Create())
                 using (var fs = new FileStream(driverPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 {
                     byte[] hash = sha.ComputeHash(fs);
-                    sha256Hex = BitConverter.ToString(hash).Replace("-", "").Substring(0, 16);
+                    fullSha256 = BitConverter.ToString(hash).Replace("-", "");
                 }
+                string shortSha = fullSha256.Length >= 16 ? fullSha256.Substring(0, 16) : fullSha256;
 
-                string signer = null;
+                string signer = string.Empty;
                 try
                 {
                     using (var cert = System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(driverPath))
                     {
-                        signer = cert?.Subject;
+                        signer = cert?.Subject ?? string.Empty;
                     }
                 }
                 catch { }
 
-                if (!string.IsNullOrEmpty(signer))
+                string signLabel = string.IsNullOrEmpty(signer) ? "미서명 바이너리" : $"서명={signer}";
+                string baselinePath = Util.GetMetaPath("driver_integrity.dat");
+
+                if (!TryReadDriverBaseline(baselinePath, out string prevSha256, out string prevSigner))
                 {
-                    LogMessage($"[SEC5 로컬 드라이버 검증] SHA256={sha256Hex}... | 서명={signer}", Level.Info);
+                    // 최초 실행·배포본·초기화 등 이전 기준선이 없으면 현재 상태를 기준선으로 저장하고 Info로 기록 (오탐 Warning 방지)
+                    TrySaveDriverBaseline(baselinePath, fullSha256, signer);
+                    LogMessage($"[SEC5 로컬 드라이버 검증] 기준선 등록 | SHA256={shortSha}... | {signLabel}", Level.Info);
+                    return;
                 }
-                else
+
+                bool hashChanged = !string.Equals(prevSha256, fullSha256, StringComparison.OrdinalIgnoreCase);
+                bool signerChanged = !string.Equals(prevSigner ?? string.Empty, signer, StringComparison.Ordinal);
+
+                if (!hashChanged && !signerChanged)
                 {
-                    LogMessage($"[SEC5 로컬 드라이버 검증] SHA256={sha256Hex}... | 미서명 바이너리 (출처 확인 권장)", Level.Warning);
+                    LogMessage($"[SEC5 로컬 드라이버 검증] 기준선 일치 | SHA256={shortSha}... | {signLabel}", Level.Info);
+                    return;
                 }
+
+                string prevShort = !string.IsNullOrEmpty(prevSha256) && prevSha256.Length >= 16
+                    ? prevSha256.Substring(0, 16)
+                    : (prevSha256 ?? "unknown");
+                string reason = hashChanged && signerChanged
+                    ? "해시·서명 상태 변경"
+                    : (hashChanged ? "해시 변경" : "서명 상태 변경");
+
+                TrySaveDriverBaseline(baselinePath, fullSha256, signer);
+                LogMessage($"[SEC5 로컬 드라이버 검증] 변경 감지({reason}) | SHA256={prevShort}... → {shortSha}... | {signLabel}", Level.Warning);
             }
             catch (Exception ex)
             {
                 LogMessage($"[SEC5 로컬 드라이버 검증] 확인 중 예외: {ex.Message}", Level.Warning);
             }
+        }
+
+        private static bool TryReadDriverBaseline(string path, out string sha256, out string signer)
+        {
+            sha256 = null;
+            signer = string.Empty;
+            try
+            {
+                if (!File.Exists(path)) return false;
+                foreach (string line in File.ReadAllLines(path))
+                {
+                    if (line.StartsWith("SHA256=", StringComparison.OrdinalIgnoreCase))
+                        sha256 = line.Substring(7).Trim();
+                    else if (line.StartsWith("SIGNER=", StringComparison.OrdinalIgnoreCase))
+                        signer = line.Substring(7).Trim();
+                }
+                return !string.IsNullOrEmpty(sha256);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void TrySaveDriverBaseline(string path, string sha256, string signer)
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllLines(path, new[]
+                {
+                    $"SHA256={sha256}",
+                    $"SIGNER={signer ?? string.Empty}"
+                });
+            }
+            catch { }
         }
     }
 }

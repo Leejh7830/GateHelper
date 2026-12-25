@@ -76,14 +76,15 @@ namespace GateHelper
                         element.Click();
                         return true;
                     }
-                    catch (ElementClickInterceptedException ex)
+                    catch (ElementClickInterceptedException)
                     {
-                        LogMessage($"[클릭 폴백] XPath '{xpath}' 일반 클릭 가로채임({ex.Message}) → JS 클릭으로 재시도합니다.", Level.Warning);
                         if (driver is IJavaScriptExecutor jsClick)
                         {
                             jsClick.ExecuteScript("arguments[0].click();", element);
+                            LogMessage($"[클릭 폴백] XPath '{xpath}' 일반 클릭 가로채임 → JS 클릭으로 우회 성공.", Level.Info);
                             return true;
                         }
+                        LogMessage($"[클릭 오류] XPath '{xpath}' 일반 클릭 가로채임 — JS 실행기 미지원으로 폴백 실패.", Level.Error);
                         return false;
                     }
                 }
@@ -91,7 +92,7 @@ namespace GateHelper
                 {
                     if (attempt == 0)
                     {
-                        LogMessage($"[클릭 재시도] XPath '{xpath}' DOM 갱신(StaleElement) 감지 → 요소를 다시 찾아 1회 재시도합니다.", Level.Warning);
+                        LogMessage($"[클릭 재시도] XPath '{xpath}' DOM 갱신(StaleElement) 감지 → 요소를 다시 찾아 1회 재시도합니다.", Level.Info);
                         continue;
                     }
                     LogException(ex, Level.Error, $"클릭 오류: XPath '{xpath}' - DOM 갱신 재시도 후에도 요소가 유실되었습니다.");
