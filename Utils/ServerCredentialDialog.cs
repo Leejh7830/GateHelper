@@ -18,8 +18,28 @@ namespace GateHelper
     /// </summary>
     public class ServerCredentialDialog : Form
     {
+        private sealed class ServerDropdownItem
+        {
+            public string ServerName { get; }
+            public bool IsRegistered { get; }
+
+            public ServerDropdownItem(string serverName, bool isRegistered)
+            {
+                ServerName = serverName;
+                IsRegistered = isRegistered;
+            }
+
+            public override string ToString()
+            {
+                // 등록 서버는 "✓ ", 미등록 서버는 동일 폭 공백("   ")으로 서버명 세로 정렬 유지
+                return (IsRegistered ? "✓ " : "   ") + ServerName;
+            }
+        }
+
         private readonly TextBox _txtServerName;
         private readonly ComboBox _cmbServerName;
+        private readonly CheckBox _chkUnregisteredOnly;
+        private readonly List<string> _allSortedServers = new List<string>();
         private readonly bool _allowEditServerName;
         private readonly TextBox _txtUserId;
         private readonly TextBox _txtPassword;
@@ -29,7 +49,7 @@ namespace GateHelper
 
         public CredentialDialogAction ResultAction { get; private set; } = CredentialDialogAction.Cancel;
         public string ServerNameValue => _allowEditServerName
-            ? (_cmbServerName?.SelectedItem?.ToString() ?? string.Empty).Trim()
+            ? ((_cmbServerName?.SelectedItem as ServerDropdownItem)?.ServerName ?? string.Empty).Trim()
             : (_txtServerName?.Text ?? string.Empty).Trim();
         public string UserId => _txtUserId.Text.Trim();
         public string Password => _txtPassword.Text;
@@ -43,6 +63,7 @@ namespace GateHelper
             IEnumerable<string> knownServers = null)
         {
             _allowEditServerName = allowEditServerName;
+            int yOffset = allowEditServerName ? 24 : 0;
 
             this.Text = allowEditServerName ? "서버 전용 ID/PW 추가" : "서버 전용 ID/PW 설정";
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -50,7 +71,7 @@ namespace GateHelper
             this.MinimizeBox = false;
             this.ShowInTaskbar = false;
             this.StartPosition = FormStartPosition.CenterParent;
-            this.ClientSize = new Size(390, 232);
+            this.ClientSize = new Size(390, 232 + yOffset);
             this.Font = new Font("맑은 고딕", 9.5F, FontStyle.Regular);
 
             Color bg = isDarkMode ? Color.FromArgb(40, 42, 46) : Color.FromArgb(248, 249, 250);
@@ -95,24 +116,25 @@ namespace GateHelper
 
                 if (knownServers != null)
                 {
-                    var sorted = knownServers
+                    _allSortedServers.AddRange(knownServers
                         .Where(s => !string.IsNullOrWhiteSpace(s))
                         .Select(s => s.Trim())
                         .Distinct(StringComparer.OrdinalIgnoreCase)
-                        .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
-                        .ToList();
-
-                    foreach (var s in sorted)
-                    {
-                        _cmbServerName.Items.Add(s);
-                    }
+                        .OrderBy(s => s, StringComparer.OrdinalIgnoreCase));
                 }
 
-                if (!string.IsNullOrWhiteSpace(serverName))
+                _chkUnregisteredOnly = new CheckBox
                 {
-                    int idx = _cmbServerName.FindStringExact(serverName.Trim());
-                    if (idx >= 0) _cmbServerName.SelectedIndex = idx;
-                }
+                    Text = "미등록만 보기",
+                    Location = new Point(92, 72),
+                    AutoSize = true,
+                    ForeColor = subFg,
+                    Font = new Font("맑은 고딕", 8.5F, FontStyle.Regular),
+                    Cursor = Cursors.Hand
+                };
+                _chkUnregisteredOnly.CheckedChanged += (s, e) => PopulateServerDropdown(ServerNameValue);
+
+                PopulateServerDropdown(serverName);
 
                 serverInputControl = _cmbServerName;
             }
@@ -135,14 +157,14 @@ namespace GateHelper
             var lblId = new Label
             {
                 Text = "접속 ID",
-                Location = new Point(16, 82),
+                Location = new Point(16, 82 + yOffset),
                 Size = new Size(70, 24),
                 TextAlign = ContentAlignment.MiddleLeft
             };
             _txtUserId = new TextBox
             {
                 Text = existingId ?? string.Empty,
-                Location = new Point(92, 81),
+                Location = new Point(92, 81 + yOffset),
                 Size = new Size(280, 25),
                 BackColor = inputBg,
                 ForeColor = fg,
@@ -152,14 +174,14 @@ namespace GateHelper
             var lblPw = new Label
             {
                 Text = "접속 PW",
-                Location = new Point(16, 118),
+                Location = new Point(16, 118 + yOffset),
                 Size = new Size(70, 24),
                 TextAlign = ContentAlignment.MiddleLeft
             };
             _txtPassword = new TextBox
             {
                 Text = existingPw ?? string.Empty,
-                Location = new Point(92, 117),
+                Location = new Point(92, 117 + yOffset),
                 Size = new Size(280, 25),
                 UseSystemPasswordChar = true,
                 BackColor = inputBg,
@@ -170,7 +192,7 @@ namespace GateHelper
             _btnPeekPw = new Button
             {
                 Text = "비밀번호 표시",
-                Location = new Point(92, 146),
+                Location = new Point(92, 146 + yOffset),
                 Size = new Size(108, 26),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = isDarkMode ? Color.FromArgb(58, 61, 68) : Color.FromArgb(230, 234, 240),
@@ -192,7 +214,7 @@ namespace GateHelper
             _btnSave = new Button
             {
                 Text = "저장",
-                Location = new Point(206, 184),
+                Location = new Point(206, 184 + yOffset),
                 Size = new Size(80, 32),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Color.FromArgb(0, 120, 215),
@@ -204,7 +226,7 @@ namespace GateHelper
             _btnCancel = new Button
             {
                 Text = "취소",
-                Location = new Point(292, 184),
+                Location = new Point(292, 184 + yOffset),
                 Size = new Size(80, 32),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = isDarkMode ? Color.FromArgb(62, 65, 72) : Color.FromArgb(225, 228, 232),
@@ -213,11 +235,16 @@ namespace GateHelper
             };
             _btnCancel.FlatAppearance.BorderSize = 0;
 
-            this.Controls.AddRange(new Control[]
+            var controlsToAdd = new List<Control>
             {
                 lblGuide, lblServer, serverInputControl, lblId, _txtUserId, lblPw, _txtPassword,
                 _btnPeekPw, _btnSave, _btnCancel
-            });
+            };
+            if (_chkUnregisteredOnly != null)
+            {
+                controlsToAdd.Add(_chkUnregisteredOnly);
+            }
+            this.Controls.AddRange(controlsToAdd.ToArray());
 
             this.AcceptButton = _btnSave;
             this.CancelButton = _btnCancel;
@@ -233,14 +260,55 @@ namespace GateHelper
             };
         }
 
+        private void PopulateServerDropdown(string targetServerToSelect)
+        {
+            if (_cmbServerName == null) return;
+            bool unregisteredOnly = _chkUnregisteredOnly != null && _chkUnregisteredOnly.Checked;
+
+            _cmbServerName.BeginUpdate();
+            try
+            {
+                _cmbServerName.Items.Clear();
+                int selectIdx = -1;
+                string trimmedTarget = targetServerToSelect?.Trim();
+
+                foreach (var s in _allSortedServers)
+                {
+                    bool isRegistered = ServerCredentialManager.HasCredential(s);
+                    if (unregisteredOnly && isRegistered) continue;
+
+                    int idx = _cmbServerName.Items.Add(new ServerDropdownItem(s, isRegistered));
+                    if (!string.IsNullOrEmpty(trimmedTarget) &&
+                        string.Equals(s, trimmedTarget, StringComparison.OrdinalIgnoreCase))
+                    {
+                        selectIdx = idx;
+                    }
+                }
+
+                _cmbServerName.SelectedIndex = selectIdx;
+            }
+            finally
+            {
+                _cmbServerName.EndUpdate();
+            }
+        }
+
         private void BtnSave_Click(object sender, EventArgs e)
         {
             string targetServer = ServerNameValue;
             if (string.IsNullOrWhiteSpace(targetServer))
             {
-                string msg = (_allowEditServerName && (_cmbServerName == null || _cmbServerName.Items.Count == 0))
-                    ? "선택 가능한 서버 목록이 없습니다.\n먼저 메인 화면에서 서버 목록을 불러오거나 접속 이력이 있는 서버를 사용해 주세요."
-                    : "대상 서버를 드롭다운에서 선택해 주세요.";
+                string msg;
+                if (_allowEditServerName && (_cmbServerName == null || _cmbServerName.Items.Count == 0))
+                {
+                    msg = (_chkUnregisteredOnly != null && _chkUnregisteredOnly.Checked && _allSortedServers.Count > 0)
+                        ? "미등록 서버가 없습니다.\n'미등록만 보기' 체크를 해제하면 등록된 서버를 선택할 수 있습니다."
+                        : "선택 가능한 서버 목록이 없습니다.\n먼저 메인 화면에서 서버 목록을 불러오거나 접속 이력이 있는 서버를 사용해 주세요.";
+                }
+                else
+                {
+                    msg = "대상 서버를 드롭다운에서 선택해 주세요.";
+                }
                 MessageBox.Show(this, msg, "입력 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 if (_allowEditServerName) _cmbServerName?.Focus();
                 return;

@@ -529,7 +529,10 @@ namespace GateHelper
                     $"SIGNER={signer ?? string.Empty}"
                 });
             }
-            catch { }
+            catch (Exception ex)
+            {
+                LogMessage($"[SEC5 로컬 드라이버 기준선] 저장 실패 (다음 실행 시 변경 감지가 초기화될 수 있음): {ex.Message}", Level.Warning);
+            }
         }
     }
 }

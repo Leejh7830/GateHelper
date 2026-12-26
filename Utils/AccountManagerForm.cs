@@ -39,7 +39,10 @@ namespace GateHelper
 
         public AccountManagerForm(IEnumerable<string> knownServers, bool isDarkMode)
         {
-            _knownServers = knownServers?.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            _knownServers = knownServers?.Where(s => !string.IsNullOrWhiteSpace(s))
+                .Select(s => s.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList()
                 ?? new List<string>();
             _isDarkMode = isDarkMode;
 
@@ -251,7 +254,8 @@ namespace GateHelper
             _lblCount = new Label
             {
                 Location = new Point(16, 498),
-                Size = new Size(460, 24),
+                Size = new Size(518, 24),
+                AutoEllipsis = true,
                 ForeColor = subFg,
                 TextAlign = ContentAlignment.MiddleLeft
             };
@@ -360,9 +364,14 @@ namespace GateHelper
                 _dgvAccounts.Rows[rowIdx].Tag = entry;
             }
 
+            int listTotal = _knownServers.Count;
+            int listRegistered = _knownServers.Count(s => ServerCredentialManager.HasCredential(s));
+            int listUnregistered = Math.Max(0, listTotal - listRegistered);
+            string summaryText = $"등록 {listRegistered} / 목록 기준 전체 {listTotal} / 미등록 {listUnregistered}";
+
             _lblCount.Text = string.IsNullOrEmpty(query)
-                ? $"등록된 서버별 전용 계정: {_allEntries.Count}개 (DPAPI 암호화 저장)"
-                : $"검색 결과: {filtered.Count}개 / 전체 {_allEntries.Count}개";
+                ? $"{summaryText} (DPAPI 암호화)"
+                : $"검색 결과: {filtered.Count}개 · {summaryText}";
         }
 
         private ServerCredentialEntry GetSelectedEntry()
@@ -430,7 +439,8 @@ namespace GateHelper
                 $"'{entry.ServerName}' 서버의 전용 계정({entry.UserId})을 삭제하시겠습니까?",
                 "전용 계정 삭제 확인",
                 MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question);
+                MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button2);
 
             if (confirm == DialogResult.Yes)
             {

@@ -13,6 +13,31 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-25 계정관리 편의기능 3·4번 + 등록 서버 `✓` 표시 + 드라이버 기준선 저장 Warning (`b3aa7d6`, `70fc89f`, function 전담)
+
+> **대화창 주제 고정 안내**: `function` 전담 항목만 처리했습니다. `worklog`(`W2`/`Q1`) 및 타 전담 창 항목은 건드리지 않았습니다.
+
+#### 항목별 판정 및 구현 근거
+1. **드라이버 기준선 저장 실패 Warning (`b3aa7d6` A, `ChromeDriverManager.cs:521-536`) [전면 동의 → 수정]**:
+   - `TrySaveDriverBaseline`의 빈 `catch` 블록에서 실패 예외를 `Level.Warning`으로 기록해 `_meta` 쓰기 차단 환경에서 기준선 미저장 상태가 조용히 묻히지 않도록 수정했습니다.
+2. **등록 서버 `✓ ` 체크 표시 + 미등록 공백 정렬 (`b3aa7d6` B, `Utils/ServerCredentialDialog.cs:20-38, 250-279`) [전면 동의 → 구현]**:
+   - 내부 항목 클래스 `ServerDropdownItem(ServerName, IsRegistered)`을 도입해, 표시 문자열(`ToString()`)만 등록 시 `"✓ " + ServerName`, 미등록 시 동일 폭 공백 `"   " + ServerName`으로 렌더링합니다.
+   - `ServerNameValue`는 `SelectedItem as ServerDropdownItem`의 원본 `ServerName`만 반환하므로 저장 키·조회·덮어쓰기 확인창(`MessageBoxDefaultButton.Button2`)·로그에 `✓`가 섞이지 않습니다.
+3. **편의기능 #3: "미등록만 보기" 필터 + 하단 현황 요약 (`70fc89f` #3, `Utils/ServerCredentialDialog.cs`, `Utils/AccountManagerForm.cs`) [전면 동의 → 구현]**:
+   - `ServerCredentialDialog` 추가 모드(`allowEditServerName == true`)에 `"미등록만 보기"` 체크박스(`_chkUnregisteredOnly`)를 배치해, 체크 시 `ServerCredentialManager.HasCredential()` 기준으로 미등록 서버만 필터링하고 해제 시 전체 복원합니다(기존 선택 보존, 미등록 0건 시 안내 메시지 분기).
+   - `AccountManagerForm` 하단 요약(`_lblCount`, 폭 518px + `AutoEllipsis`)을 `"등록 N / 목록 기준 전체 M / 미등록 K"` 형식으로 변경해 `등록 + 미등록 == 목록 기준 전체`가 항상 일치하며, 검색 중에는 `"검색 결과: X개 · 등록 N / 목록 기준 전체 M / 미등록 K"`로 충돌 없이 함께 표시합니다.
+4. **편의기능 #4: 삭제 확인 기본값 '아니오' + 저장 백업 1세대 (`.bak`) (`70fc89f` #4, `Utils/AccountManagerForm.cs:440`, `Utils/ServerCredentialManager.cs:168-193`) [전면 동의 → 구현]**:
+   - `AccountManagerForm.BtnDeleteServer_Click`: `MessageBoxDefaultButton.Button2`를 지정해 Enter 실수로 삭제되지 않도록 보호했습니다.
+   - `ServerCredentialManager.SaveLocked`: 덮어쓰기 직전 기존 암호화 파일이 있으면 `_filePath + ".bak"` 1세대 백업을 유지하고, 본 파일은 `.tmp`를 거쳐 안전 교체합니다. **백업 실패 시 판단 근거**: 백업 실패가 계정 저장/변경을 막으면 업무 장애가 되므로 저장은 계속 진행하되 `LogException(..., Level.Warning)`으로 실패를 기록합니다.
+   - **전달용 복사본 제외 확인**: 저장소에 별도 자동 패키징 스크립트는 없으며(`git ls-files *.ps1 *.bat *.cmd` 대조 완료), `.gitignore`에 `_meta/*`(`!_meta/Scenarios/` 예외)가 이미 적용돼 있어 `_meta/server_credentials.json.bak`도 커밋/추적에서 자동 제외됩니다. 수동 전달본 정리 시 `_meta/server_credentials.json*` 패턴으로 원본과 `.bak`를 함께 제외하면 됩니다.
+
+#### 검증 결과
+- **MSBuild Release Rebuild**: **`0 Warnings, 0 Errors`**.
+- **격리 검증 하네스 (임시 디렉토리, 9개 단언 전수 통과)**:
+  - `ALL_PASS=True | Bak1Gen=True BakEnc=True CheckMark=True SpacePad=True RawKey=True UnregFilter=True RestoreAll=True SummaryNormal=True SummarySearch=True`
+
+---
+
 ### Muse 새 지시 — 2026-12-25 계정관리 편의기능 2건 (function 전담, 사용자 결정)
 
 계정관리 편의기능 제안 5건에 대한 사용자 결정입니다. **3·4번만 진행**하고, 나머지는 종결입니다.

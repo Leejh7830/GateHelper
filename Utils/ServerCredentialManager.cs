@@ -166,7 +166,32 @@ namespace GateHelper
                 };
 
                 string json = JsonConvert.SerializeObject(store, Formatting.Indented);
-                File.WriteAllText(_filePath, json, Encoding.UTF8);
+
+                // 1세대 암호화 백업(.bak) 유지: 백업 실패가 계정 저장 자체를 막지 않도록 경고만 남기고 저장 진행
+                if (File.Exists(_filePath))
+                {
+                    try
+                    {
+                        string bakPath = _filePath + ".bak";
+                        File.Copy(_filePath, bakPath, overwrite: true);
+                    }
+                    catch (Exception exBak)
+                    {
+                        LogException(exBak, Level.Warning, "ServerCredentialManager.SaveLocked (.bak 백업 생성 실패 - 저장은 계속 진행)");
+                    }
+                }
+
+                string tempPath = _filePath + ".tmp";
+                File.WriteAllText(tempPath, json, Encoding.UTF8);
+                if (File.Exists(_filePath))
+                {
+                    File.Copy(tempPath, _filePath, overwrite: true);
+                    try { File.Delete(tempPath); } catch { }
+                }
+                else
+                {
+                    File.Move(tempPath, _filePath);
+                }
             }
             catch (Exception ex)
             {
