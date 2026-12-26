@@ -367,7 +367,9 @@ namespace GateHelper
             int listTotal = _knownServers.Count;
             int listRegistered = _knownServers.Count(s => ServerCredentialManager.HasCredential(s));
             int listUnregistered = Math.Max(0, listTotal - listRegistered);
-            string summaryText = $"등록 {listRegistered} / 목록 기준 전체 {listTotal} / 미등록 {listUnregistered}";
+            string summaryText = _allEntries.Count > listRegistered
+                ? $"총 등록 {_allEntries.Count} (목록 중 등록 {listRegistered} / 전체 {listTotal} / 미등록 {listUnregistered})"
+                : $"등록 {listRegistered} / 목록 기준 전체 {listTotal} / 미등록 {listUnregistered}";
 
             _lblCount.Text = string.IsNullOrEmpty(query)
                 ? $"{summaryText} (DPAPI 암호화)"

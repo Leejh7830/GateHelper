@@ -85,9 +85,9 @@ namespace GateHelper
 
             var lblGuide = new Label
             {
-                Text = "이 서버 접속 시 상단 프리셋 대신 아래 전용 계정으로 자동 로그인합니다.",
-                Location = new Point(16, 14),
-                Size = new Size(358, 20),
+                Text = "이 서버 접속 시 프리셋 대신 아래 전용 계정으로 자동 로그인합니다.",
+                Location = new Point(14, 14),
+                Size = new Size(366, 20),
                 ForeColor = subFg,
                 Font = new Font("맑은 고딕", 8.2F, FontStyle.Regular)
             };

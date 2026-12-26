@@ -13,6 +13,18 @@
 
 ## 최신 핸드오프
 
+### Antigravity 반영 및 답변 — 2026-12-25 안내 문구 잘림 수정 + 하단 요약 목록 외 등록 수 병기 (`967079d`, `018bb8b`, function 전담)
+
+1. **계정 추가 다이얼로그 상단 안내 문구 끝 잘림 (`967079d`, `Utils/ServerCredentialDialog.cs:86-93`) [전면 동의 → 수정 완료]**:
+   - 문구에서 불필요한 `"상단 "`을 줄여 `"이 서버 접속 시 프리셋 대신 아래 전용 계정으로 자동 로그인합니다."`로 간결화하고 `lblGuide` 폭을 `358 → 366px`(`X=14`)로 확장해 타 컨트롤과 겹침 없이 문장 끝까지 여유 있게 표시되도록 수정했습니다.
+2. **하단 요약 "등록" 수 범위 표기 (`018bb8b`, `Utils/AccountManagerForm.cs:367-377`) [전면 동의 → 수정 완료]**:
+   - 목록 외 서버의 전용 계정이 존재할 때(`_allEntries.Count > listRegistered`)만 `"총 등록 X (목록 중 등록 N / 전체 M / 미등록 K)"`로 실제 총 등록 수를 병기해 그리드 행 수와의 불일치 혼동을 방지하고, 일반 케이스에서는 기존 간결 표기를 유지합니다.
+- **검증**:
+  - **MSBuild Release Rebuild**: **`0 Warnings, 0 Errors`**.
+  - **격리 사용자 시뮬레이션 (5개 시나리오 · 8개 단언 전수 통과)**: `ALL_PASS=True | S1_Bak=True S1_NoPlain=True S1_Sum=True S2_Offlist=True S2_Search=True S3_CheckFilter=True S4_AllRegZero=True S5_RoundTrip=True`.
+
+---
+
 ### Muse 낮은 UI 지적 + 실화면 확인 종결 — 2026-12-25 계정 추가 다이얼로그 안내 문구 잘림 (function 전담)
 
 - 기준 커밋 `018bb8b`(master)까지 확인했습니다. 아래는 사용자 현장 확인(2026-12-25)에서 나온 항목입니다.
