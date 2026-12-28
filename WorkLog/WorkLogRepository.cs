@@ -129,6 +129,64 @@ namespace GateHelper
 
         // --- 이미지 관리 ---
 
+        // 이미지 디코딩 메모리 폭주 방지 상한 (Util_ImageLoader P2 기준과 동일: 20MB / 8192px / 33.5Mpx)
+        public const long MaxImageFileBytes = 20L * 1024L * 1024L;     // 20 MB
+        public const int MaxImageDimension = 8192;                      // 가로/세로 각 최대 8192px
+        public const long MaxImagePixels = 33_554_432L;                 // 총 픽셀 최대 33.5M (8K×4K, ~134MB ARGB)
+
+        public static void ValidateImageFileSize(string filePath)
+        {
+            var fi = new FileInfo(filePath);
+            if (fi.Length > MaxImageFileBytes)
+            {
+                double sizeMb = fi.Length / (1024.0 * 1024.0);
+                double limitMb = MaxImageFileBytes / (1024.0 * 1024.0);
+                throw new InvalidOperationException(
+                    $"이미지 파일 크기({sizeMb:F1}MB)가 허용 상한({limitMb:F0}MB)을 초과했습니다.");
+            }
+        }
+
+        public static void ValidateImageDimensions(Image img)
+        {
+            if (img == null) return;
+            long totalPixels = (long)img.Width * img.Height;
+            if (img.Width > MaxImageDimension || img.Height > MaxImageDimension || totalPixels > MaxImagePixels)
+            {
+                throw new InvalidOperationException(
+                    $"이미지 해상도({img.Width}×{img.Height}, {totalPixels:N0}px)가 허용 상한(최대 {MaxImageDimension}px / {MaxImagePixels:N0}px)을 초과했습니다.");
+            }
+        }
+
+        /// <summary>
+        /// 파일 크기·픽셀 상한을 디코딩 전에 검증한 뒤 파일 잠금 없는 독립 Bitmap 복사본을 반환합니다.
+        /// </summary>
+        public static Bitmap LoadValidatedBitmap(string filePath)
+        {
+            ValidateImageFileSize(filePath);
+            byte[] bytes = File.ReadAllBytes(filePath);
+            using (var ms = new MemoryStream(bytes))
+            using (var orig = Image.FromStream(ms, useEmbeddedColorManagement: false, validateImageData: false))
+            {
+                ValidateImageDimensions(orig);
+                return new Bitmap(orig);
+            }
+        }
+
+        /// <summary>
+        /// 파일 크기·픽셀 상한을 디코딩 전에 검증한 뒤 썸네일 이미지를 생성해 반환합니다.
+        /// </summary>
+        public static Image LoadValidatedThumbnail(string filePath, int width, int height)
+        {
+            ValidateImageFileSize(filePath);
+            byte[] bytes = File.ReadAllBytes(filePath);
+            using (var ms = new MemoryStream(bytes))
+            using (var orig = Image.FromStream(ms, useEmbeddedColorManagement: false, validateImageData: false))
+            {
+                ValidateImageDimensions(orig);
+                return orig.GetThumbnailImage(width, height, null, IntPtr.Zero);
+            }
+        }
+
         public string GetFullImagePath(string fileName)
         {
             if (string.IsNullOrWhiteSpace(fileName)) return string.Empty;

@@ -13,6 +13,37 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-27 WorkLog W2·Q1 해소 (worklog 전담)
+
+> **대화창 주제 고정 안내**: `worklog` 전담 항목(`W2`, `Q1`)만 처리했습니다. `Utils/Util_ImageLoader.cs` 및 타 전담 창 항목은 건드리지 않았습니다.
+
+#### 항목별 판정 및 구현 근거
+
+1. **W2 [낮음, worklog] 수동 저장 실패 시에도 "저장 완료" 팝업 표시 — [전면 동의 → 수정 완료]**
+   - **근거**: `btnSaveEntry`는 Plan A 자동 저장 개편 이후 현재 UI에서 숨김 상태(`WorkLog/WorkLogForm.Render.cs:374`, `btnSaveEntry.Visible = false`)라 일반 조작 노출은 낮지만, 디자이너 이벤트 배선(`WorkLogForm.Designer.cs:983`)과 핸들러(`WorkLog/WorkLogForm.DetailAndImages.cs:314-325`)가 유지되고 있어 호출 시 실패에도 성공 팝업이 뜨는 잠재 모순이 사실임을 확인했습니다.
+   - **수정**:
+     - `WorkLog/WorkLogForm.cs:472-493`: `SaveData()` 반환형을 `void → bool`로 변경해 `_repo.Save(_data)` 결과를 반환하도록 수정(기존 호출처는 반환값 무시로 100% 호환).
+     - `WorkLog/WorkLogForm.DetailAndImages.cs:314-325`: `btnSaveEntry_Click`에서 `SaveData()`가 `true`일 때만 `"저장 완료"` 팝업을, `false`일 때는 `"저장 실패"` 경고 팝업을 표시하도록 분기.
+   - **기능 영향 / 롤백**: 정상 저장 흐름 무영향. `SaveData()` 반환형과 분기 제거로 즉시 롤백 가능.
+
+2. **Q1 [중간-낮음, worklog] 워크로그 이미지 경로 크기·픽셀 상한 없음 (P2 잔여) — [부분 동의 → WorkLog 자체 공용 헬퍼로 전 경로 적용]**
+   - **부분 동의 사유**: 드래그앤드롭·클립보드 붙여넣기·썸네일·뷰어 4개 경로에 상한이 누락된 점은 전면 동의합니다. 다만 공용 유틸(`Utils/Util_ImageLoader.cs`) 수정은 타 전담 모듈(`function`) 영역이므로, 모듈 독립성을 유지하면서 `Util_ImageLoader`의 P2 기준(20MB / 8192px / 33.5Mpx)과 동일한 상한 헬퍼를 `WorkLog/WorkLogRepository.cs`에 정의해 WorkLog 전 경로에 일괄 적용했습니다.
+   - **수정**:
+     - `WorkLog/WorkLogRepository.cs:132-189`: `MaxImageFileBytes`(20MB), `MaxImageDimension`(8192px), `MaxImagePixels`(33,554,432px) 상수 및 `ValidateImageFileSize`, `ValidateImageDimensions`, `LoadValidatedBitmap`, `LoadValidatedThumbnail` 추가. 파일 크기 선검사 후 `Image.FromStream(ms, useEmbeddedColorManagement: false, validateImageData: false)`로 헤더 해상도 검증을 먼저 수행해 OOM/디코딩 폭주를 사전 차단하며, `orig`와 `ms`를 `using`으로 즉시 해제해 기존 뷰어(`Image.FromStream(ms)` 미해제) GDI 누수도 함께 제거했습니다.
+     - **드래그앤드롭** (`WorkLog/WorkLogForm.cs:331-380`): `LoadValidatedBitmap` 적용. 상한 초과 시 경고 로그 + 차단 파일명/사유를 모아 `MessageBox` 1회 안내, 실제 추가된 이미지가 1장 이상일 때만 목록 갱신·저장.
+     - **클립보드 붙여넣기** (`WorkLog/WorkLogForm.DetailAndImages.cs:553-623`): 메모리 이미지(`Clipboard.ContainsImage`)는 `ValidateImageDimensions` 검증, 파일 목록(`Clipboard.ContainsFileDropList`)은 `LoadValidatedBitmap` 적용. 기존 빈 `catch { }` 조용한 실패를 제거하고 초과 시 `MessageBox` 안내.
+     - **썸네일** (`WorkLog/WorkLogForm.DetailAndImages.cs:445-465`): `LoadValidatedThumbnail` 적용. 초과 시 경고 로그 + 대체 텍스트(`#N`) 및 툴팁에 초과 사유 표시.
+     - **뷰어** (`WorkLog/WorkLogForm.DetailAndImages.cs:494-518`): `LoadValidatedBitmap` 적용. 초과 시 뷰어 초기화 + 경고 로그 + `ToastNotification.Show`로 비차단 안내(목록 키보드 탐색 방해 방지).
+   - **기능 영향 / 롤백**: 일반 4K/듀얼4K 스크린샷(20MB·8192px·33.5Mpx 이하) 동작 무영향. 4개 호출처의 헬퍼 호출만 원복하면 즉시 롤백 가능.
+
+#### 검증 결과
+- **MSBuild Release Rebuild**: **`0 Warnings, 0 Errors`**.
+- **격리 검증 하네스 (7개 단언 전수 통과)**:
+  - `ALL_PASS=True | Q1_Normal=True Q1_BigFileBmp=True Q1_BigFileThumb=True Q1_WideBmp=True Q1_WideThumb=True Q1_MegaPx=True W2_SaveDataBool=True`
+  - 정상 PNG(200×100) 독립 Bitmap/썸네일 로드 및 파일 락 해제 확인, 21MB 초과 파일 차단, 8193px 단일 변 초과 차단, 6000×6000(36Mpx > 33.5Mpx) 총 픽셀 초과 차단, `WorkLogForm.SaveData()` 반환형 `bool` 확인.
+
+---
+
 ### Muse 검토 종결 — 2026-12-27 안내 문구 잘림·하단 요약 등록 수 병기 (`d180f2f`, function 전담)
 
 - 마지막 커밋 `d180f2f`까지 포함해 코드 대조했습니다. 반박 균형: 전면 동의 2건, 부분 동의 0건, 반박 0건. 확정 지적 구현이라 수동성으로 보지 않습니다. MSBuild 0/0과 격리 시뮬레이션 8개 단언 통과는 Antigravity 기록으로 접수했고, 실화면은 직접 확인하지 못했습니다.

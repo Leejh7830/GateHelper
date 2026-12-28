@@ -313,8 +313,15 @@ namespace GateHelper
 
         private void btnSaveEntry_Click(object sender, EventArgs e)
         {
-            SaveData();
-            MessageBox.Show("업무 로그가 안전하게 저장되었습니다.", "저장 완료", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (SaveData())
+            {
+                MessageBox.Show("업무 로그가 안전하게 저장되었습니다.", "저장 완료", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            else
+            {
+                MessageBox.Show("업무 로그 저장에 실패했습니다.\r\n파일이 다른 프로그램에서 열려 있거나 디스크 쓰기 권한이 부족할 수 있습니다.",
+                    "저장 실패", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private void btnDeleteEntry_Click(object sender, EventArgs e)
@@ -439,11 +446,14 @@ namespace GateHelper
                 {
                     try
                     {
-                        using (var stream = new MemoryStream(File.ReadAllBytes(fullPath)))
-                        using (var orig = Image.FromStream(stream))
-                        {
-                            btnThumb.Image = orig.GetThumbnailImage(52, 36, null, IntPtr.Zero);
-                        }
+                        btnThumb.Image = WorkLogRepository.LoadValidatedThumbnail(fullPath, 52, 36);
+                    }
+                    catch (InvalidOperationException ex)
+                    {
+                        LogMessage($"[WorkLog] 썸네일 상한 초과 차단 '{fullPath}': {ex.Message}", Level.Warning);
+                        btnThumb.Text = $"#{i + 1}";
+                        btnThumb.ForeColor = p.HighText;
+                        _toolTip.SetToolTip(btnThumb, ex.Message);
                     }
                     catch
                     {
@@ -485,15 +495,22 @@ namespace GateHelper
                 try
                 {
                     _currentViewerImage?.Dispose();
-                    // 원본 바이트 배열을 메모리로 읽어 독립적인 Bitmap 생성 (파일 락 방지)
-                    using (var ms = new MemoryStream(File.ReadAllBytes(fullPath)))
-                    {
-                        _currentViewerImage = new Bitmap(Image.FromStream(ms));
-                    }
+                    _currentViewerImage = null;
+                    // 파일 크기·픽셀 상한 검증 후 독립 Bitmap 생성 (파일 락 및 GDI 누수 방지)
+                    _currentViewerImage = WorkLogRepository.LoadValidatedBitmap(fullPath);
                     zoomViewer.SetImage(_currentViewerImage, fullPath, autoFit: true);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    _currentViewerImage = null;
+                    zoomViewer.ClearImage();
+                    LogMessage($"[WorkLog] 뷰어 이미지 상한 초과 차단 '{fullPath}': {ex.Message}", Level.Warning);
+                    ToastNotification.Show($"{Path.GetFileName(fullPath)}: {ex.Message}", "이미지 크기 제한", ToastIcon.Warning);
                 }
                 catch (Exception ex)
                 {
+                    _currentViewerImage = null;
+                    zoomViewer.ClearImage();
                     LogException(ex, Level.Error);
                 }
             }
@@ -535,9 +552,23 @@ namespace GateHelper
             try
             {
                 Image clipImg = null;
+                string blockedMessage = null;
+
                 if (Clipboard.ContainsImage())
                 {
                     clipImg = Clipboard.GetImage();
+                    if (clipImg != null)
+                    {
+                        try
+                        {
+                            WorkLogRepository.ValidateImageDimensions(clipImg);
+                        }
+                        catch
+                        {
+                            clipImg.Dispose();
+                            throw;
+                        }
+                    }
                 }
                 else if (Clipboard.ContainsFileDropList())
                 {
@@ -549,19 +580,30 @@ namespace GateHelper
                         {
                             try
                             {
-                                using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read))
-                                using (var orig = Image.FromStream(fs))
-                                {
-                                    clipImg = new Bitmap(orig);
-                                }
+                                clipImg = WorkLogRepository.LoadValidatedBitmap(f);
                                 break;
                             }
-                            catch { }
+                            catch (InvalidOperationException ex)
+                            {
+                                LogMessage($"[WorkLog] 클립보드 파일 상한 초과 차단 '{f}': {ex.Message}", Level.Warning);
+                                if (blockedMessage == null)
+                                    blockedMessage = $"{Path.GetFileName(f)}: {ex.Message}";
+                            }
+                            catch (Exception ex)
+                            {
+                                LogException(ex, Level.Error);
+                            }
                         }
                     }
                 }
 
-                if (clipImg == null) return;
+                if (clipImg == null)
+                {
+                    if (blockedMessage != null)
+                        MessageBox.Show(blockedMessage, "이미지 크기 제한", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
                 Bitmap safeBmp = new Bitmap(clipImg);
                 clipImg.Dispose();
 
@@ -580,6 +622,11 @@ namespace GateHelper
                     LoadImageToViewer(_selectedEntry.ImagePaths.Count - 1);
                     SaveData();
                 }
+            }
+            catch (InvalidOperationException ex)
+            {
+                LogMessage($"[WorkLog] 클립보드 이미지 상한 초과 차단: {ex.Message}", Level.Warning);
+                MessageBox.Show(ex.Message, "이미지 크기 제한", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             catch (Exception ex)
             {

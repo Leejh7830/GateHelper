@@ -330,6 +330,9 @@ namespace GateHelper
                     string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
                     if (files != null && files.Length > 0)
                     {
+                        int addedCount = 0;
+                        var blockedMessages = new List<string>();
+
                         foreach (string file in files)
                         {
                             string ext = Path.GetExtension(file)?.ToLower();
@@ -337,17 +340,21 @@ namespace GateHelper
                             {
                                 try
                                 {
-                                    using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read))
-                                    using (var orig = Image.FromStream(fs))
-                                    using (var safeBmp = new Bitmap(orig))
+                                    using (var safeBmp = WorkLogRepository.LoadValidatedBitmap(file))
                                     {
                                         int nextIdx = _selectedEntry.ImagePaths.Count + 1;
                                         string savedName = await _repo.SaveImageAsync(safeBmp, _selectedEntry.No, nextIdx);
                                         if (savedName != null)
                                         {
                                             _selectedEntry.ImagePaths.Add(savedName);
+                                            addedCount++;
                                         }
                                     }
+                                }
+                                catch (InvalidOperationException ex)
+                                {
+                                    LogMessage($"[WorkLog] 드래그앤드롭 이미지 상한 초과 차단 '{file}': {ex.Message}", Level.Warning);
+                                    blockedMessages.Add($"{Path.GetFileName(file)}: {ex.Message}");
                                 }
                                 catch (Exception ex)
                                 {
@@ -355,11 +362,20 @@ namespace GateHelper
                                 }
                             }
                         }
-                        _selectedEntry.Touch();
-                        OlvWorkLog.RefreshObject(_selectedEntry);
-                        BuildThumbnailStrip();
-                        LoadImageToViewer(_selectedEntry.ImagePaths.Count - 1);
-                        SaveData();
+
+                        if (addedCount > 0)
+                        {
+                            _selectedEntry.Touch();
+                            OlvWorkLog.RefreshObject(_selectedEntry);
+                            BuildThumbnailStrip();
+                            LoadImageToViewer(_selectedEntry.ImagePaths.Count - 1);
+                            SaveData();
+                        }
+
+                        if (blockedMessages.Count > 0)
+                        {
+                            MessageBox.Show(string.Join("\r\n", blockedMessages), "이미지 크기 제한", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        }
                     }
                 }
             };
@@ -453,7 +469,7 @@ namespace GateHelper
             }
         }
 
-        private void SaveData()
+        private bool SaveData()
         {
             if (_data == null) _data = new WorkLogData();
             _data.Items = _items;
@@ -472,6 +488,8 @@ namespace GateHelper
                 else if (_selectedEntry != null)
                     UpdateLastUpdatedText(_selectedEntry.LastUpdated);
             }
+
+            return saved;
         }
 
         private void UpdateStatsHud()
