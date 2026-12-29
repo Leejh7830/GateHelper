@@ -44,8 +44,8 @@
    - **무네트워크 보장**: 네트워크 호출·드라이버 자동 다운로드 코드 0줄.
 
 #### 검증 결과
-- **커밋**: `712e35f` (`feat(function): add ? help menu popup and 3-step ChromeDriver first-user guide`)
-- **Windows MSBuild CI (`build-exe.yml`)**: Run `52586311909` (`build-windows` 51s, `publish-prerelease` 8s) — **PASS (0 Warnings, 0 Errors)**.
+- **커밋**: `712e35f` (최초 사용자 가이드 구현), `a31ca7d` (사용자 요청 반영: 버전별 ChromeDriver 공식 다운로드 주소 바 `https://googlechromelabs.github.io/chrome-for-testing/` + `주소 복사` / `페이지 열기` 추가, `Utils/FirstUserGuideForm.cs:346, 567-617, 906-936`, 자동 조회·자동 다운로드 0, 클릭 시에만 `https` 검증 후 브라우저 오픈)
+- **Windows MSBuild CI (`build-exe.yml`)**: Run `52586311909` · 최신 `a31ca7d` Run `52587002860` (`build-windows` 52s, `publish-prerelease` 9s) — **PASS (0 Warnings, 0 Errors)**.
   - 산출물: `GateHelper.exe` (1,226,752 B), `GateHelper.zip` (602,877 B).
 - **UTF-8 BOM 점검**: 기존 수정 파일(`ChromeDriverManager.cs`, `MainUI.cs`, `GateHelper.csproj`) 원형 유지, 신규 한글 UI 파일(`Utils/FirstUserGuideForm.cs`) UTF-8 BOM 적용 확인.
 - **실화면 확인 대기**: 원격 Linux 환경이므로 실제 Windows 실폼 렌더·호버·진단 바 동작은 사용자 배포 후 확인 예정 (Muse 검토 완료 후 `GateHelper.zip` 전달 예정).
