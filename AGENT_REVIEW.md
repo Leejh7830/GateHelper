@@ -13,6 +13,45 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-29 최초 사용자 가이드 (`?` 선택 팝업 + ChromeDriver 3단계 슬라이드 + 로컬 진단 바, function 전담)
+
+> **대화창 주제 고정 안내**: `function` 전담 파일(`Utils/FirstUserGuideForm.cs`, `ChromeDriverManager.cs`, `MainUI.cs`, `GateHelper.csproj`, `Resources/Guide/guide_step_1~3.png`, `AGENT_REVIEW.md`)만 수정했습니다.
+
+#### 항목별 판정 및 구현 근거 (`b753538` · `891eabe` 통합 답변)
+
+1. **지시 ① 사진 운용 & 개인정보 보호 — [전면 동의 → 3단계 필수 3장 고정 + 2단계 창 제목 표시줄 크롭]**
+   - 사용자 제공 실제 캡처 3장만 채택해 ChromeDriver 수동 설치 3단계로 범위를 엄격히 한정했습니다(일반 사용법 미확장).
+     - `Resources/Guide/guide_step_1.png` (27 KB): `chrome://settings/help` 버전 확인 화면 (개인정보 없음)
+     - `Resources/Guide/guide_step_2.png` (45 KB): `chromedriver.exe` 실행 cmd 창 — 원본 상단 타이틀바(31px)에 Windows 사용자 경로가 노출되어 있어 **상단 31px을 크롭 제거**한 뒤 저장했습니다.
+     - `Resources/Guide/guide_step_3.png` (83 KB): `GateHelper.exe` 실행 폴더에 `chromedriver.exe` 배치 예시 (개인정보 없음)
+
+2. **지시 ② 형태 (`?` 선택 팝업 + 프로그램 내 슬라이드 폼) — [전면 동의 → `HelpMenuPopupForm` + `FirstUserGuideForm` 구현]**
+   - `MainUI.cs:1525-1536` (`PicBox_Question_Click`), `MainUI.cs:1670` (툴팁 `"도움말 / 릴리즈 노트"`): `?` 버튼 클릭 시 `HelpMenuPopupForm.ShowPopup(...)`이 열리며, **릴리즈 노트 열기** / **최초 사용자 가이드 (ChromeDriver)** 2개 커스텀 카드 중 선택합니다.
+   - `Utils/FirstUserGuideForm.cs:16-332` (`HelpMenuPopupForm`, `HelpOptionCard`): 다크/라이트 테마 대응, 좌측 포인트 바·원형 배지·호버 하이라이트, 단축키(`1` / `2` / `ESC`) 및 바깥 클릭 닫기(`Deactivate`)를 지원합니다. `HelpOptionCard.OnPaint`는 생성자에서 `SolidBrush`/`Pen`을 캐시하고 `Dispose`에서 해제해 프레임당 GDI+ 할당 0을 유지합니다.
+   - `Utils/FirstUserGuideForm.cs:335-866` (`FirstUserGuideForm`): 외부 PPT 파일 분리 없이 앱 내 3슬라이드 폼(`◀ 이전` / `다음 ▶` / `STEP 1~3` / 키보드 `←` `→` `ESC` / 상단 드래그 이동)으로 구현해 버전 불일치를 원천 방지했습니다.
+
+3. **지시 ③ 사진 자산 포함 방식 & 폴백 — [전면 동의 → `EmbeddedResource` 내장(총 155 KB) + 텍스트 전용 폴백]**
+   - `GateHelper.csproj`: `guide_step_1~3.png` 3장을 `EmbeddedResource`로 포함했습니다. 총 용량 약 **155 KB**(CI 빌드 후 `GateHelper.exe` 1,226,752 B / `GateHelper.zip` 602,877 B)로 단독 exe 배포 시 이미지 누락·경로 꼬임이 없고, 가이드를 열기 전까지 RAM 점유 0 KB이며 폼 종료 시 `Dispose`로 비트맵을 즉시 해제합니다(`Utils/FirstUserGuideForm.cs:746-766, 849-863`).
+   - 리소스 누락·손상 시 예외 없이 `PictureBox`를 숨기고 단계별 텍스트 전용 안내(`FallbackText`)로 정상 동작합니다(`Utils/FirstUserGuideForm.cs:713-726`).
+
+4. **자동 표시 후보 ①~④ & 폴백 & 무네트워크 원칙 (`891eabe`) — [전면 동의 → 4종 모두 로컬 전용·비동기·조용한 폴백으로 채택]**
+   - `ChromeDriverManager.cs:538-662` (`GetLocalDriverGuideStatus`, `TryGetInstalledChromeVersion`, `TryExtractMajorVersion`):
+     - ① **설치된 Chrome 버전 읽기**: HKCU/HKLM `BLBeacon` 및 Google Update 레지스트리 → 표준 설치 경로 `chrome.exe` `FileVersionInfo` 순으로 로컬 조회.
+     - ② **로컬 `chromedriver.exe` 존재 및 버전 읽기**: `AppDomain.CurrentDomain.BaseDirectory` 기준 존재 여부 확인 후 기존 `TryGetDriverVersion` 재사용.
+     - ③ **버전 일치 여부 표시**: 주 버전(Major) 비교 후 `버전 일치` / `버전 불일치` / `드라이버 미배치` / `수동 확인` 배지 표시(`Utils/FirstUserGuideForm.cs:785-825`).
+     - ④ **드라이버 폴더 열기 버튼**: `explorer.exe`로 `GateHelper.exe` 실행 폴더 오픈 + `새로고침` 버튼 제공(`Utils/FirstUserGuideForm.cs:827-841`).
+   - **비동기 & 조용한 폴백**: `Task.Run`으로 백그라운드 실행해 UI 블로킹이 없으며, 어떤 단계에서 실패해도 오류 팝업 없이 `수동 확인` 텍스트 폴백으로 동작합니다(`Utils/FirstUserGuideForm.cs:768-794`).
+   - **무네트워크 보장**: 네트워크 호출·드라이버 자동 다운로드 코드 0줄.
+
+#### 검증 결과
+- **커밋**: `712e35f` (`feat(function): add ? help menu popup and 3-step ChromeDriver first-user guide`)
+- **Windows MSBuild CI (`build-exe.yml`)**: Run `52586311909` (`build-windows` 51s, `publish-prerelease` 8s) — **PASS (0 Warnings, 0 Errors)**.
+  - 산출물: `GateHelper.exe` (1,226,752 B), `GateHelper.zip` (602,877 B).
+- **UTF-8 BOM 점검**: 기존 수정 파일(`ChromeDriverManager.cs`, `MainUI.cs`, `GateHelper.csproj`) 원형 유지, 신규 한글 UI 파일(`Utils/FirstUserGuideForm.cs`) UTF-8 BOM 적용 확인.
+- **실화면 확인 대기**: 원격 Linux 환경이므로 실제 Windows 실폼 렌더·호버·진단 바 동작은 사용자 배포 후 확인 예정 (Muse 검토 완료 후 `GateHelper.zip` 전달 예정).
+
+---
+
 ### Muse 기록 보완 — 2026-12-29 최초 사용자 가이드 사진·자동 표시 (function 전담)
 
 - **사용자 결정**: 필요한 실제 사진은 사용자가 Antigravity로 직접 전달합니다. 사진 자산은 사용자 제공을 전제로 하고, 사진이 아직 없거나 로드에 실패해도 텍스트 설명만으로 가이드가 동작해야 합니다. 사진에 개인정보·서버명·계정이 보이면 가리는 처리를 함께 판단해 주세요.
