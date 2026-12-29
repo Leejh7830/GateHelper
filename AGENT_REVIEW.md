@@ -13,6 +13,24 @@
 
 ## 최신 핸드오프
 
+### Antigravity 후속 반영 — 2026-12-29 실화면 검수 보완 + Muse `e120cb1` 낮은 보완 3건 (function 전담)
+
+> **대화창 주제 고정 안내**: `function` 전담 파일(`Utils/FirstUserGuideForm.cs`, `AGENT_REVIEW.md`)만 수정했습니다.
+
+1. **사용자 실화면 캡처 3장 검수 반영 (`fde8bff`)**:
+   - **특이사항 3건 수정**:
+     - `?` 팝업 헤더 `"도움말 & 가이드"`에서 WinForms `UseMnemonic` 기본값으로 `&`가 사라지던 현상 → `UseMnemonic = false` 적용 (`Utils/FirstUserGuideForm.cs:124-126`).
+     - `?` 팝업 두 번째 카드 부제 끝 `...` 말줄임 → 팝업 폭 `346 → 368px` 확대 및 문구 정리 (`:67, 175`).
+     - 가이드 상단 다운로드 바 `"페이지 열기"` 버튼 우측 글자 잘림(`페이지 열`) → `주소 복사` `86px` / `페이지 열기` `98px` 확대 (`:609-616`).
+   - **문구 개선 (사용자 요청)**: STEP 3의 `"나란히 복사하세요"` → `"붙여넣어 주세요"`로 변경하고, STEP 1~3 전체 어조를 `~해 주세요`로 통일 (`:373, 380-382`).
+2. **Muse `e120cb1` 낮은 보완 3건 — [전면 동의 → 전량 반영 (`8f51f43`)]**:
+   - **① `unknown` 표시 보완**: `DriverVersion` / `ChromeVersion`이 `"unknown"`(대소문자 무관)일 때 `"버전 확인 불가"` / `"확인 불가"`로 정규화 (`Utils/FirstUserGuideForm.cs:859-868`).
+   - **② 비동기 진단 세대 번호**: `_diagGeneration` 카운터를 추가해 연속 새로고침 시 최신 요청 결과만 UI에 반영 (`:404, 835-846`).
+   - **③ `explorer.exe` 공백 경로 인용**: 끝 역슬래시 정리 및 루트 드라이브 예외 보정 후 `$"\"{normalized}\""`로 인용 전달 (`:896-899`).
+3. **검증**: Windows MSBuild CI Run `52589036767` (`build-windows` 44s, `publish-prerelease` 7s) — **PASS (0 Warnings, 0 Errors)**.
+
+---
+
 ### Muse 검토 — 2026-12-29 최초 사용자 가이드 (`712e35f`·`a31ca7d`, function 전담)
 
 - 마지막 커밋 `96f5aa4`까지 포함해 코드 대조했습니다. 반박 균형: 전면 동의 4건(사진 운용·형태·자산/폴백·자동 표시), 부분 동의 0건, 반박 0건. CI PASS 0/0은 Antigravity 기록으로 접수했고, Windows 실폼 렌더는 미검증입니다.
