@@ -23,26 +23,30 @@ namespace GateHelper
     {
         public string Text;
         public int CaretIndex;
+        public int FirstVisibleLine;
 
-        public TextSnapshot(string text, int caretIndex)
+        public TextSnapshot(string text, int caretIndex, int firstVisibleLine = 0)
         {
             Text = text ?? string.Empty;
             CaretIndex = caretIndex < 0 ? 0 : caretIndex;
+            FirstVisibleLine = firstVisibleLine < 0 ? 0 : firstVisibleLine;
         }
     }
 
     /// <summary>
     /// WorkLog 전용 다단계 Undo/Redo 메모리 스택 매니저.
     /// - 항목(WorkLogEntry) × 필드(Title/Content/Memo)별 독립 스택 유지
-    /// - 연속 타이핑은 메모장 체감으로 묶고(1초 유휴·커서 점프·줄바꿈·30자 기준 분리), 삭제·붙여넣기는 별도 단계 분리
+    /// - 단어 단위(공백·문장부호 경계) 연속 타이핑/연속 삭제 묶음 + 2.5초 유휴(최소 2자 이상) 경계
+    /// - 붙여넣기·일괄 삭제는 즉시 별도 단계 분리
     /// - 필드당 최대 50단계, 전체 총 문자량 2,000,000자(~4MB) 상한으로 Zero-Resource 메모리 통제
     /// </summary>
     public class WorkLogUndoManager
     {
         public const int MaxStepsPerField = 50;
         public const int MaxTotalChars = 2_000_000;
-        public const int CoalesceWindowMs = 1000;
-        public const int MaxBurstChars = 30;
+        public const int CoalesceWindowMs = 2500;
+        public const int MinCharsBeforeIdleBreak = 2;
+        public const int MaxBurstChars = 40;
 
         private enum EditBurstKind
         {
@@ -62,11 +66,12 @@ namespace GateHelper
             public DateTime LastEditUtc = DateTime.MinValue;
             public int BurstCharCount;
             public int LastCaretIndex;
+            public bool SawDelimiterInBurst;
 
             public FieldUndoState(string initialText)
             {
                 string safe = initialText ?? string.Empty;
-                Current = new TextSnapshot(safe, safe.Length);
+                Current = new TextSnapshot(safe, safe.Length, 0);
                 LastCaretIndex = safe.Length;
             }
         }
@@ -124,25 +129,28 @@ namespace GateHelper
             string newText,
             int newCaretIndex,
             TextEditAction hint = TextEditAction.Auto,
-            DateTime? nowUtc = null)
+            DateTime? nowUtc = null,
+            int firstVisibleLine = 0)
         {
             if (entry == null) return;
             InitializeEntryIfNeeded(entry);
 
             var bundle = _entries[entry];
             var state = bundle.Fields[field];
+            string prevText = state.Current.Text;
             string safeNew = newText ?? string.Empty;
             int safeCaret = ClampCaret(newCaretIndex, safeNew.Length);
             DateTime now = nowUtc ?? DateTime.UtcNow;
 
-            if (string.Equals(state.Current.Text, safeNew, StringComparison.Ordinal))
+            if (string.Equals(prevText, safeNew, StringComparison.Ordinal))
             {
                 state.Current.CaretIndex = safeCaret;
+                state.Current.FirstVisibleLine = firstVisibleLine < 0 ? 0 : firstVisibleLine;
                 state.LastCaretIndex = safeCaret;
                 return;
             }
 
-            int delta = safeNew.Length - state.Current.Text.Length;
+            int delta = safeNew.Length - prevText.Length;
             EditBurstKind kind = ClassifyEdit(delta, hint);
 
             bool isNewlineInsert = kind == EditBurstKind.Insert
@@ -151,13 +159,25 @@ namespace GateHelper
                 && safeCaret <= safeNew.Length
                 && (safeNew[safeCaret - 1] == '\n' || safeNew[safeCaret - 1] == '\r');
 
+            // 단어 경계 판별: 공백·문장부호 이후 새 단어 문자 입력/삭제가 시작되면 새 단계 분리
+            char changedChar = ExtractChangedChar(prevText, safeNew, safeCaret, kind);
+            bool isDelimiter = IsWordDelimiter(changedChar);
+            bool wordBoundaryCrossed = (kind == EditBurstKind.Insert || kind == EditBurstKind.Delete)
+                && state.LastBurst == kind
+                && state.SawDelimiterInBurst
+                && !isDelimiter;
+
+            bool idlePauseExceeded = state.BurstCharCount >= MinCharsBeforeIdleBreak
+                && (now - state.LastEditUtc).TotalMilliseconds > CoalesceWindowMs;
+
             bool startNewStep =
                 state.UndoList.Count == 0
                 || hint == TextEditAction.ExplicitBoundary
                 || kind == EditBurstKind.Paste
                 || kind == EditBurstKind.BulkDelete
                 || state.LastBurst != kind
-                || (now - state.LastEditUtc).TotalMilliseconds > CoalesceWindowMs
+                || wordBoundaryCrossed
+                || idlePauseExceeded
                 || state.BurstCharCount >= MaxBurstChars
                 || isNewlineInsert
                 || Math.Abs(safeCaret - state.LastCaretIndex) > 2;
@@ -167,16 +187,19 @@ namespace GateHelper
                 state.UndoList.AddLast(state.Current);
                 _totalChars += state.Current.Text.Length;
                 state.BurstCharCount = 1;
+                state.SawDelimiterInBurst = isDelimiter;
             }
             else
             {
                 state.BurstCharCount++;
+                if (isDelimiter)
+                    state.SawDelimiterInBurst = true;
             }
 
             // 새 편집이 발생하면 기존 Redo 스택은 비움
             ClearList(state.RedoList);
 
-            state.Current = new TextSnapshot(safeNew, safeCaret);
+            state.Current = new TextSnapshot(safeNew, safeCaret, firstVisibleLine);
             state.LastBurst = kind;
             state.LastEditUtc = now;
             state.LastCaretIndex = safeCaret;
@@ -224,6 +247,15 @@ namespace GateHelper
             return WorkLogTextField.Content;
         }
 
+        public bool TryGetCurrentSnapshot(WorkLogEntry entry, WorkLogTextField field, out TextSnapshot current)
+        {
+            current = default(TextSnapshot);
+            if (entry == null || !_entries.TryGetValue(entry, out var bundle) || !bundle.Fields.TryGetValue(field, out var state))
+                return false;
+            current = state.Current;
+            return true;
+        }
+
         public bool TryUndo(WorkLogEntry entry, WorkLogTextField field, out TextSnapshot restored)
         {
             restored = default(TextSnapshot);
@@ -243,6 +275,7 @@ namespace GateHelper
             state.Current = restored;
             state.LastBurst = EditBurstKind.None;
             state.BurstCharCount = 0;
+            state.SawDelimiterInBurst = false;
             state.LastCaretIndex = restored.CaretIndex;
             bundle.LastEditedField = field;
             bundle.LastTouchedUtc = DateTime.UtcNow;
@@ -270,6 +303,7 @@ namespace GateHelper
             state.Current = restored;
             state.LastBurst = EditBurstKind.None;
             state.BurstCharCount = 0;
+            state.SawDelimiterInBurst = false;
             state.LastCaretIndex = restored.CaretIndex;
             bundle.LastEditedField = field;
             bundle.LastTouchedUtc = DateTime.UtcNow;
@@ -287,6 +321,42 @@ namespace GateHelper
             if (delta == -1)
                 return EditBurstKind.Delete;
             return EditBurstKind.Insert;
+        }
+
+        private static char ExtractChangedChar(string prevText, string newText, int newCaret, EditBurstKind kind)
+        {
+            // 커서 위치 지연(IME 등)에 영향받지 않도록 공통 접두사 비교로 실제 삽입/삭제된 문자를 정확히 추출
+            int minLen = Math.Min(prevText.Length, newText.Length);
+            int diffIdx = 0;
+            while (diffIdx < minLen && prevText[diffIdx] == newText[diffIdx])
+                diffIdx++;
+
+            if (kind == EditBurstKind.Insert)
+            {
+                if (diffIdx < newText.Length)
+                    return newText[diffIdx];
+                int idx = newCaret - 1;
+                if (idx >= 0 && idx < newText.Length)
+                    return newText[idx];
+                return newText.Length > 0 ? newText[newText.Length - 1] : '\0';
+            }
+
+            if (kind == EditBurstKind.Delete)
+            {
+                if (diffIdx < prevText.Length)
+                    return prevText[diffIdx];
+                if (newCaret >= 0 && newCaret < prevText.Length)
+                    return prevText[newCaret];
+                return prevText.Length > 0 ? prevText[prevText.Length - 1] : '\0';
+            }
+
+            return '\0';
+        }
+
+        private static bool IsWordDelimiter(char ch)
+        {
+            if (ch == '\0') return false;
+            return char.IsWhiteSpace(ch) || char.IsPunctuation(ch);
         }
 
         private static int ClampCaret(int caret, int length)

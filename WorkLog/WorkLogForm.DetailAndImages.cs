@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using static GateHelper.LogManager;
@@ -164,23 +165,159 @@ namespace GateHelper
             }
         }
 
+        // --- Win32 IME 조합 감시 및 깜빡임 없는 텍스트/스크롤 복원 ---
+
+        private const int WM_SETREDRAW = 0x000B;
+        private const int EM_GETFIRSTVISIBLELINE = 0x00CE;
+        private const int EM_LINESCROLL = 0x00B6;
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        private sealed class ImeCompositionWatcher : NativeWindow
+        {
+            private const int WM_IME_STARTCOMPOSITION = 0x010D;
+            private const int WM_IME_ENDCOMPOSITION = 0x010E;
+            private const int NI_COMPOSITIONSTR = 0x0015;
+            private const int CPS_CANCEL = 0x0004;
+
+            [DllImport("imm32.dll")]
+            private static extern IntPtr ImmGetContext(IntPtr hWnd);
+
+            [DllImport("imm32.dll")]
+            private static extern bool ImmNotifyIME(IntPtr hImc, int dwAction, int dwIndex, int dwValue);
+
+            [DllImport("imm32.dll")]
+            private static extern bool ImmReleaseContext(IntPtr hWnd, IntPtr hImc);
+
+            private readonly TextBox _textBox;
+            private readonly Action<TextBox> _onCompositionEnded;
+            public bool IsComposing { get; private set; }
+
+            public ImeCompositionWatcher(TextBox textBox, Action<TextBox> onCompositionEnded)
+            {
+                _textBox = textBox;
+                _onCompositionEnded = onCompositionEnded;
+                _textBox.HandleCreated += OnHandleCreated;
+                _textBox.HandleDestroyed += OnHandleDestroyed;
+                if (_textBox.IsHandleCreated)
+                    AssignHandle(_textBox.Handle);
+            }
+
+            private void OnHandleCreated(object sender, EventArgs e)
+            {
+                if (Handle == IntPtr.Zero && _textBox.IsHandleCreated)
+                    AssignHandle(_textBox.Handle);
+            }
+
+            private void OnHandleDestroyed(object sender, EventArgs e)
+            {
+                IsComposing = false;
+                if (Handle != IntPtr.Zero)
+                    ReleaseHandle();
+            }
+
+            public void CancelComposition()
+            {
+                IsComposing = false;
+                if (!_textBox.IsHandleCreated) return;
+                IntPtr hImc = ImmGetContext(_textBox.Handle);
+                if (hImc != IntPtr.Zero)
+                {
+                    try { ImmNotifyIME(hImc, NI_COMPOSITIONSTR, CPS_CANCEL, 0); }
+                    finally { ImmReleaseContext(_textBox.Handle, hImc); }
+                }
+            }
+
+            public void Detach()
+            {
+                _textBox.HandleCreated -= OnHandleCreated;
+                _textBox.HandleDestroyed -= OnHandleDestroyed;
+                IsComposing = false;
+                if (Handle != IntPtr.Zero)
+                    ReleaseHandle();
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == WM_IME_STARTCOMPOSITION)
+                {
+                    IsComposing = true;
+                }
+                else if (m.Msg == WM_IME_ENDCOMPOSITION)
+                {
+                    base.WndProc(ref m);
+                    IsComposing = false;
+                    _onCompositionEnded?.Invoke(_textBox);
+                    return;
+                }
+                base.WndProc(ref m);
+            }
+        }
+
+        private void InitImeCompositionWatchers()
+        {
+            DisposeImeCompositionWatchers();
+            AttachImeWatcher(txtTitle);
+            AttachImeWatcher(txtContent);
+            AttachImeWatcher(txtMemo);
+        }
+
+        private void AttachImeWatcher(TextBox tb)
+        {
+            if (tb == null || _imeWatchers.ContainsKey(tb)) return;
+            _imeWatchers[tb] = new ImeCompositionWatcher(tb, OnImeCompositionEnded);
+        }
+
+        private void DisposeImeCompositionWatchers()
+        {
+            foreach (var watcher in _imeWatchers.Values)
+                watcher.Detach();
+            _imeWatchers.Clear();
+        }
+
+        private bool IsTextBoxComposing(TextBox tb)
+        {
+            return tb != null && _imeWatchers.TryGetValue(tb, out var w) && w.IsComposing;
+        }
+
+        private int GetFirstVisibleLine(TextBox tb)
+        {
+            if (tb == null || !tb.Multiline || !tb.IsHandleCreated) return 0;
+            return (int)SendMessage(tb.Handle, EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
+        }
+
+        private WorkLogTextField? ResolveFieldForTextBox(TextBox tb)
+        {
+            if (ReferenceEquals(tb, txtTitle)) return WorkLogTextField.Title;
+            if (ReferenceEquals(tb, txtContent)) return WorkLogTextField.Content;
+            if (ReferenceEquals(tb, txtMemo)) return WorkLogTextField.Memo;
+            return null;
+        }
+
+        private void OnImeCompositionEnded(TextBox tb)
+        {
+            if (_isBinding || _isApplyingUndoRedo || _selectedEntry == null || tb == null || tb.IsDisposed) return;
+            var field = ResolveFieldForTextBox(tb);
+            if (!field.HasValue) return;
+
+            _undoManager.RecordEdit(_selectedEntry, field.Value, tb.Text, tb.SelectionStart, _pendingEditAction, null, GetFirstVisibleLine(tb));
+            _pendingEditAction = TextEditAction.Auto;
+        }
+
         // --- 인라인 텍스트 및 속성 편집 동기화 ---
 
         private void txtDetail_TextChanged(object sender, EventArgs e)
         {
             if (_isBinding || _isApplyingUndoRedo || _selectedEntry == null) return;
 
-            // 자체 다단계 Undo 스택에 편집 기록 (연속 타이핑 묶음 / 삭제·붙여넣기 분리)
+            // IME 조합 중에는 중간 자모/임시 삭제 프레임이 Undo 스택을 오염시키지 않도록 기록 보류
             if (sender is TextBox tb)
             {
-                WorkLogTextField? field = null;
-                if (ReferenceEquals(tb, txtTitle)) field = WorkLogTextField.Title;
-                else if (ReferenceEquals(tb, txtContent)) field = WorkLogTextField.Content;
-                else if (ReferenceEquals(tb, txtMemo)) field = WorkLogTextField.Memo;
-
-                if (field.HasValue)
+                var field = ResolveFieldForTextBox(tb);
+                if (field.HasValue && !IsTextBoxComposing(tb))
                 {
-                    _undoManager.RecordEdit(_selectedEntry, field.Value, tb.Text, tb.SelectionStart, _pendingEditAction);
+                    _undoManager.RecordEdit(_selectedEntry, field.Value, tb.Text, tb.SelectionStart, _pendingEditAction, null, GetFirstVisibleLine(tb));
                     _pendingEditAction = TextEditAction.Auto;
                 }
             }
@@ -228,11 +365,35 @@ namespace GateHelper
                     SwitchDetailTab(false);
 
                 TextBox tb = GetTextBoxForField(field);
-                tb.Text = snapshot.Text;
-                int caret = Math.Max(0, Math.Min(snapshot.CaretIndex, tb.Text.Length));
-                tb.SelectionStart = caret;
-                tb.SelectionLength = 0;
-                tb.ScrollToCaret();
+                bool suppressRedraw = tb.IsHandleCreated;
+                if (suppressRedraw)
+                    SendMessage(tb.Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
+
+                try
+                {
+                    tb.Text = snapshot.Text;
+                    int caret = Math.Max(0, Math.Min(snapshot.CaretIndex, tb.Text.Length));
+                    tb.SelectionStart = caret;
+                    tb.SelectionLength = 0;
+
+                    if (tb.Multiline && tb.IsHandleCreated)
+                    {
+                        int curFirst = GetFirstVisibleLine(tb);
+                        int targetFirst = Math.Max(0, snapshot.FirstVisibleLine);
+                        if (targetFirst != curFirst)
+                            SendMessage(tb.Handle, EM_LINESCROLL, IntPtr.Zero, (IntPtr)(targetFirst - curFirst));
+                    }
+                    tb.ScrollToCaret();
+                }
+                finally
+                {
+                    if (suppressRedraw)
+                    {
+                        SendMessage(tb.Handle, WM_SETREDRAW, (IntPtr)1, IntPtr.Zero);
+                        tb.Invalidate();
+                    }
+                }
+
                 if (!tb.Focused) tb.Focus();
 
                 _selectedEntry.Title = txtTitle.Text;
@@ -256,9 +417,23 @@ namespace GateHelper
         {
             if (_selectedEntry == null) return;
             WorkLogTextField field = ResolveActiveUndoField();
+            TextBox tb = GetTextBoxForField(field);
+
+            // IME 조합 중 Ctrl+Z 시 조합을 먼저 깔끔히 취소하고 이전 단계로 복원
+            bool wasComposing = false;
+            if (tb != null && _imeWatchers.TryGetValue(tb, out var watcher) && watcher.IsComposing)
+            {
+                wasComposing = true;
+                watcher.CancelComposition();
+            }
+
             if (_undoManager.TryUndo(_selectedEntry, field, out TextSnapshot restored))
             {
                 ApplySnapshotToEditor(field, restored);
+            }
+            else if (wasComposing && _undoManager.TryGetCurrentSnapshot(_selectedEntry, field, out TextSnapshot baseline))
+            {
+                ApplySnapshotToEditor(field, baseline);
             }
         }
 

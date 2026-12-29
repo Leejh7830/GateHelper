@@ -13,6 +13,45 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-28 워크로그 되돌리기 단위 개선: IME 조합 감시·단어 단위 묶음·무깜빡임 복원 (worklog 전담)
+
+> **대화창 주제 고정 안내**: `worklog` 전담 파일(`WorkLog/WorkLogUndoManager.cs`, `WorkLog/WorkLogForm.cs`, `WorkLog/WorkLogForm.DetailAndImages.cs`, `AGENT_REVIEW.md`)만 수정했습니다.
+
+#### 원인 확인 및 항목별 판정·구현 근거
+
+- **실화면 깜빡임·음절 단위 끊김 원인 확인**:
+  - Windows MS-IME는 한글 음절 확정 시 내부적으로 `조합 문자 제거(delta=-1, Delete 판정) → 확정 문자 재삽입(delta=+1, Insert 판정)` 형태의 과도기 `TextChanged`를 발생시킵니다. 기존 로직은 IME 조합 상태를 감시하지 않고 `Insert ↔ Delete` 전환 시 즉시 단계를 끊었기 때문에, **중간 빈/자모 프레임이 스택에 기록되어 `Ctrl+Z` 시 글자가 사라졌다가 다시 나타나는 현상**이 발생했습니다.
+
+1. **① IME 조합 처리 — [전면 동의 → `NativeWindow` 기반 IME 메시지 감시 구현]**
+   - `WorkLog/WorkLogForm.DetailAndImages.cs:175-256` (`ImeCompositionWatcher : NativeWindow`): `txtTitle`, `txtContent`, `txtMemo`에 `WM_IME_STARTCOMPOSITION(0x010D)` / `WM_IME_ENDCOMPOSITION(0x010E)` 감시기를 부착했습니다(`InitImeCompositionWatchers`, `WorkLog/WorkLogForm.cs:89`; `DisposeImeCompositionWatchers`, `:799`).
+   - 조합 중(`IsComposing == true`)에는 `txtDetail_TextChanged`가 모델/자동저장만 갱신하고 `_undoManager.RecordEdit`를 보류하며(`DetailAndImages.cs:296-306`), `WM_IME_ENDCOMPOSITION` 완료 시점에 확정 결과만 1회 기록합니다(`OnImeCompositionEnded`, `:283-291`).
+   - IME 조합 중 `Ctrl+Z` 입력 시 `ImmNotifyIME(NI_COMPOSITIONSTR, CPS_CANCEL)`로 조합을 깔끔히 취소한 뒤 이전 단계(또는 조합 전 베이스라인)로 복원합니다(`PerformUndo`, `:381-403`).
+
+2. **② 묶음 단위 (단어 단위 + 유휴 조건 근거) — [전면 동의 → 공백·문장부호 단어 경계 + 2.5초/최소 2자 유휴 조건 구현]**
+   - `WorkLog/WorkLogUndoManager.cs:40-44, 152-186`:
+     - **단어 경계**: `ExtractChangedChar`(`:326-352`, 커서 지연에 무관한 공통 접두사 diff 기반)와 `IsWordDelimiter`(공백·문장부호)를 결합해, 공백/문장부호 뒤에 새 단어 문자가 시작될 때만 새 단계로 분리합니다. (예: `"게이트 통신 지연"` → `Ctrl+Z` 3회로 `"게이트 통신 "` → `"게이트 "` → `""`).
+     - **유휴 시간 조건 근거**: 기존 `1000ms`는 한글 입력 중 짧은 호흡에도 단어 중간이 끊길 수 있어 `CoalesceWindowMs = 2500ms`로 완화하고 `MinCharsBeforeIdleBreak = 2`(최소 2자 이상 입력 후 2.5초 유휴 시에만 분리) 조건을 추가해 음절 1자 단위 분리를 원천 차단했습니다. 긴 무공백 문자열(URL 등) 대비 상한은 `MaxBurstChars = 40`으로 유지합니다.
+
+3. **③ 삭제·붙여넣기 — [전면 동의 → 연속 삭제 단어 단위 묶음 + 붙여넣기/일괄 삭제 분리 유지]**
+   - `WorkLog/WorkLogUndoManager.cs:156-184`: 연속 Backspace/Delete에서도 `SawDelimiterInBurst` + `ExtractChangedChar`로 공백·문장부호를 지나 다음 단어 문자를 지우기 시작할 때 새 단계를 분리합니다(예: `"게이트웨이 통신 지연"`에서 `"지연 "`과 `"통신"`을 연속 백스페이스로 지우면 `Ctrl+Z` 1회 `"게이트웨이 통신"`, 2회 `"게이트웨이 통신 지연"` 복원).
+   - 붙여넣기(`Paste`)와 일괄 삭제/잘라내기(`BulkDelete`/`Cut`)는 기존대로 즉시 별도 단계로 분리됩니다.
+
+4. **④ 되돌리기 표시 (깜빡임 제거 · 커서/선택/스크롤 유지) — [전면 동의 → `WM_SETREDRAW` 원자 교체 + 스크롤/커서 복원 구현]**
+   - `WorkLog/WorkLogForm.DetailAndImages.cs:328-379` (`ApplySnapshotToEditor`): 텍스트 교체 구간을 `WM_SETREDRAW(0 → 1)` + `Invalidate()`로 감싸 1회 페인트로 교체(깜빡임 제거)합니다.
+   - `TextSnapshot`에 `FirstVisibleLine`(`EM_GETFIRSTVISIBLELINE`)을 함께 저장해 멀티라인 본문/메모 복원 시 `EM_LINESCROLL`로 기존 스크롤 위치를 유지한 뒤 `ScrollToCaret()`으로 복원 커서가 화면 밖이면 보정합니다. 선택 영역은 복원 직후 바로 타이핑을 이어갈 수 있도록 `SelectionLength = 0`(복원 지점 커서 배치)으로 통일했습니다.
+
+#### 검증 결과
+- **MSBuild Release Rebuild**: **`0 Warnings, 0 Errors`**.
+- **실제 `WorkLogForm` WinForms UI 사용자 시뮬레이션 (5개 시나리오 전수 통과)**:
+  - `IME_SIM_PASS=True | T1_WordUndo=True ('게이트 통신 '|'게이트 '|'') T2_MidImeUndo=True T3_WordDel=True ('게이트웨이 통신'|'게이트웨이 통신 지연') T4_PasteBulkCaret=True T5_MinCharsIdle=True`
+  - **T1**: MS-IME 과도기 빈 프레임 포함 `"게이트 통신 지연"` 입력 후 `Ctrl+Z` 3회 반복 시 정확히 단어 단위(`'게이트 통신 '` → `'게이트 '` → `''`) 복원 확인.
+  - **T2**: `WM_IME_STARTCOMPOSITION` 조합 중 `"게이 ㅌ"` 상태에서 `Ctrl+Z` 시 잔여 자모 없이 깔끔 복원 확인.
+  - **T3**: `"게이트웨이 통신 지연"` 연속 백스페이스 삭제 후 `Ctrl+Z` 2회 시 단어 단위(`'게이트웨이 통신'` → `'게이트웨이 통신 지연'`) 복원 확인.
+  - **T4**: 한글 입력 → 붙여넣기 `"[긴급]"` → 전체 삭제 후 3단계 독립 복원 및 커서 위치(`SelectionStart`) 일치 확인.
+  - **T5**: 1음절 입력 후 4초 유휴 시 단어 중간 분리되지 않음(`UndoCount == 1`) 확인.
+
+---
+
 ### Muse 기록 — 2026-12-28 워크로그 되돌리기 단위 개선 지시 (worklog 전담)
 
 - **사용자 실화면 확인**: 다단계 되돌리기 자체는 동작하지만 단위가 너무 작습니다. 한글 한 글자가 완성되면 한 번 사라졌다가 나타나는 것처럼 보여, IME 조합 단위로 단계가 끊기는 것으로 보입니다(원인 가설이며 코드 확인은 Antigravity 몫입니다). 윈도우 메모장과 동일하게, 아니면 단어 단위로 되돌아가기를 원합니다.

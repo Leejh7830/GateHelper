@@ -19,6 +19,7 @@ namespace GateHelper
         private readonly WorkLogRepository _repo = new WorkLogRepository();
         private readonly WorkLogService _service = new WorkLogService();
         private readonly WorkLogUndoManager _undoManager = new WorkLogUndoManager();
+        private readonly Dictionary<TextBox, ImeCompositionWatcher> _imeWatchers = new Dictionary<TextBox, ImeCompositionWatcher>();
         private readonly MaterialSkinManager _materialSkinManager;
 
         private List<WorkLogEntry> _items = new List<WorkLogEntry>();
@@ -88,6 +89,7 @@ namespace GateHelper
             InitDropdownMenus();
             InitToolTips();
             InitPlanARightPanelLayout();
+            InitImeCompositionWatchers();
             WireEvents();
             LoadData();
 
@@ -797,6 +799,7 @@ namespace GateHelper
             _menuStatus?.Dispose();
             _menuPriority?.Dispose();
             _menuBackup?.Dispose();
+            DisposeImeCompositionWatchers();
             _titleWrapperPath?.Dispose();
             _titleWrapperPath = null;
             _badgePath?.Dispose();
