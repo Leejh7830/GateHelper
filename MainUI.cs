@@ -1524,7 +1524,16 @@ return [0, cells.length];";
 
         private void PicBox_Question_Click(object sender, EventArgs e)
         {
-            Util.OpenReleaseNotes();
+            AppThemeMode mode = _themeManager?.CurrentMode ?? ThemeManager.ActiveMode;
+            bool isDark = ThemeManager.IsDarkBased(mode);
+            Color accent = ThemeManager.GetIconAccentColor(mode);
+
+            HelpMenuPopupForm.ShowPopup(
+                owner: this,
+                isDark: isDark,
+                accent: accent,
+                onOpenReleaseNotes: () => Util.OpenReleaseNotes(),
+                onOpenGuide: () => FirstUserGuideForm.ShowOrActivate(this, isDark, accent));
         }
 
 
@@ -1658,7 +1667,7 @@ return [0, cells.length];";
             toolTip_Question1.SetToolTip(PicBox_Arrow, "창 크기 확장 / 축소");
             UpdateLockButtonTooltip();
             toolTip_Question1.SetToolTip(PicBox_Setting, "테마 변경");
-            toolTip_Question1.SetToolTip(PicBox_Question, "릴리즈 노트 열기");
+            toolTip_Question1.SetToolTip(PicBox_Question, "도움말 / 릴리즈 노트");
             toolTip_Question1.SetToolTip(BtnDashboard, "대시보드 열기");
             toolTip_Question1.SetToolTip(BtnOption1, "환경 설정 및 매핑 파일(MAPPING) 관리");
 

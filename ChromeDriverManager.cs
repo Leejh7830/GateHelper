@@ -534,5 +534,132 @@ namespace GateHelper
                 LogMessage($"[SEC5 로컬 드라이버 기준선] 저장 실패 (다음 실행 시 변경 감지가 초기화될 수 있음): {ex.Message}", Level.Warning);
             }
         }
+
+        public enum DriverGuideMatchState
+        {
+            Unknown,
+            DriverMissing,
+            Matched,
+            Mismatch
+        }
+
+        public sealed class DriverGuideStatus
+        {
+            public string ChromeVersion { get; set; }
+            public string DriverVersion { get; set; }
+            public bool DriverExists { get; set; }
+            public string DriverDirectory { get; set; }
+            public DriverGuideMatchState MatchState { get; set; }
+        }
+
+        /// <summary>
+        /// 최초 사용자 가이드용 로컬 Chrome / ChromeDriver 상태 진단 (네트워크 조회·다운로드 0).
+        /// 레지스트리·로컬 실행 파일 정보만 안전하게 읽어 반환하며, 어떤 단계에서 실패해도 예외 없이 폴백합니다.
+        /// </summary>
+        public static DriverGuideStatus GetLocalDriverGuideStatus()
+        {
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            string localDriverPath = Path.Combine(baseDir, "chromedriver.exe");
+            bool driverExists = File.Exists(localDriverPath);
+
+            string chromeVersion = TryGetInstalledChromeVersion();
+            string driverVersion = driverExists ? TryGetDriverVersion(localDriverPath) : null;
+
+            DriverGuideMatchState state;
+            if (!driverExists)
+            {
+                state = DriverGuideMatchState.DriverMissing;
+            }
+            else if (TryExtractMajorVersion(chromeVersion, out int chromeMajor) &&
+                     TryExtractMajorVersion(driverVersion, out int driverMajor))
+            {
+                state = (chromeMajor == driverMajor)
+                    ? DriverGuideMatchState.Matched
+                    : DriverGuideMatchState.Mismatch;
+            }
+            else
+            {
+                state = DriverGuideMatchState.Unknown;
+            }
+
+            return new DriverGuideStatus
+            {
+                ChromeVersion = chromeVersion,
+                DriverVersion = driverVersion,
+                DriverExists = driverExists,
+                DriverDirectory = baseDir,
+                MatchState = state
+            };
+        }
+
+        private static string TryGetInstalledChromeVersion()
+        {
+            // 1) Windows 레지스트리 (HKCU / HKLM Chrome BLBeacon)
+            string[] regPaths =
+            {
+                @"Software\Google\Chrome\BLBeacon",
+                @"SOFTWARE\WOW6432Node\Google\Update\Clients\{8A69D345-D564-463c-AFF1-A69D9E530F96}"
+            };
+
+            Microsoft.Win32.RegistryKey[] roots =
+            {
+                Microsoft.Win32.Registry.CurrentUser,
+                Microsoft.Win32.Registry.LocalMachine
+            };
+
+            foreach (var root in roots)
+            {
+                foreach (var subPath in regPaths)
+                {
+                    try
+                    {
+                        using (var key = root.OpenSubKey(subPath))
+                        {
+                            if (key == null) continue;
+                            object val = key.GetValue("version") ?? key.GetValue("pv");
+                            string ver = val as string;
+                            if (!string.IsNullOrWhiteSpace(ver))
+                                return ver.Trim();
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            // 2) 표준 설치 경로 chrome.exe 파일 버전 폴백
+            string[] candidatePaths =
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Google\Chrome\Application\chrome.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Google\Chrome\Application\chrome.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Google\Chrome\Application\chrome.exe")
+            };
+
+            foreach (var path in candidatePaths)
+            {
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
+                    {
+                        var fvi = FileVersionInfo.GetVersionInfo(path);
+                        if (!string.IsNullOrWhiteSpace(fvi.ProductVersion))
+                            return fvi.ProductVersion.Trim();
+                        if (!string.IsNullOrWhiteSpace(fvi.FileVersion))
+                            return fvi.FileVersion.Trim();
+                    }
+                }
+                catch { }
+            }
+
+            return null;
+        }
+
+        private static bool TryExtractMajorVersion(string versionText, out int major)
+        {
+            major = 0;
+            if (string.IsNullOrWhiteSpace(versionText)) return false;
+            var match = Regex.Match(versionText, @"\b(\d{2,3})\.");
+            return match.Success && int.TryParse(match.Groups[1].Value, out major);
+        }
     }
 }
+

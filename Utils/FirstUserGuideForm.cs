@@ -1,0 +1,874 @@
+﻿using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.Reflection;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace GateHelper
+{
+    /// <summary>
+    /// 하단 '?' 버튼 클릭 시 표시되는 도움말 선택 팝업 (릴리즈 노트 열기 / 최초 사용자 가이드).
+    /// 커스텀 카드 렌더링(정적 폰트·브러시 캐시, 유휴 CPU 0%)과 키보드(1/2/ESC)·바깥 클릭 닫기를 지원합니다.
+    /// </summary>
+    public sealed class HelpMenuPopupForm : Form
+    {
+        private static HelpMenuPopupForm _activeInstance;
+
+        private readonly bool _isDark;
+        private readonly Color _accent;
+        private readonly Action _onOpenReleaseNotes;
+        private readonly Action _onOpenGuide;
+
+        private static readonly Font HeaderTitleFont = new Font("맑은 고딕", 10.5f, FontStyle.Bold);
+        private static readonly Font HeaderSubFont = new Font("맑은 고딕", 8.25f, FontStyle.Regular);
+        private static readonly Font CardTitleFont = new Font("맑은 고딕", 9.5f, FontStyle.Bold);
+        private static readonly Font CardSubFont = new Font("맑은 고딕", 8.25f, FontStyle.Regular);
+        private static readonly Font CloseBtnFont = new Font("맑은 고딕", 9.5f, FontStyle.Bold);
+
+        private readonly Pen _outerBorderPen;
+        private readonly Pen _innerBorderPen;
+        private readonly Pen _headerDividerPen;
+
+        public static void ShowPopup(Form owner, bool isDark, Color accent, Action onOpenReleaseNotes, Action onOpenGuide)
+        {
+            if (_activeInstance != null && !_activeInstance.IsDisposed && _activeInstance.Visible)
+            {
+                _activeInstance.Close();
+                _activeInstance = null;
+                return;
+            }
+
+            _activeInstance = new HelpMenuPopupForm(owner, isDark, accent, onOpenReleaseNotes, onOpenGuide);
+            _activeInstance.FormClosed += (s, e) => { _activeInstance = null; };
+            _activeInstance.Show(owner);
+            _activeInstance.Activate();
+        }
+
+        private HelpMenuPopupForm(Form owner, bool isDark, Color accent, Action onOpenReleaseNotes, Action onOpenGuide)
+        {
+            _isDark = isDark;
+            _accent = accent;
+            _onOpenReleaseNotes = onOpenReleaseNotes;
+            _onOpenGuide = onOpenGuide;
+
+            _outerBorderPen = new Pen(Color.FromArgb(isDark ? 95 : 120, accent.R, accent.G, accent.B), 2.5f);
+            _innerBorderPen = new Pen(accent, 1.2f);
+            _headerDividerPen = new Pen(isDark ? Color.FromArgb(46, 58, 76) : Color.FromArgb(215, 224, 236), 1f);
+
+            this.FormBorderStyle = FormBorderStyle.None;
+            this.StartPosition = FormStartPosition.Manual;
+            this.ShowInTaskbar = false;
+            this.TopMost = true;
+            this.DoubleBuffered = true;
+            this.KeyPreview = true;
+            this.ClientSize = new Size(346, 220);
+            this.BackColor = isDark ? Color.FromArgb(16, 21, 31) : Color.FromArgb(248, 250, 253);
+
+            PositionNearOwner(owner);
+            BuildLayout();
+
+            this.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Escape)
+                {
+                    this.Close();
+                }
+                else if (e.KeyCode == Keys.D1 || e.KeyCode == Keys.NumPad1)
+                {
+                    SelectReleaseNotes();
+                }
+                else if (e.KeyCode == Keys.D2 || e.KeyCode == Keys.NumPad2)
+                {
+                    SelectFirstUserGuide();
+                }
+            };
+
+            this.Deactivate += (s, e) =>
+            {
+                if (!this.IsDisposed) this.Close();
+            };
+        }
+
+        private void PositionNearOwner(Form owner)
+        {
+            Rectangle area = owner != null && !owner.IsDisposed
+                ? Screen.FromControl(owner).WorkingArea
+                : Screen.FromPoint(Cursor.Position).WorkingArea;
+
+            int x, y;
+            if (owner != null && !owner.IsDisposed)
+            {
+                x = owner.Left + (owner.Width - this.Width) / 2;
+                y = owner.Top + (owner.Height - this.Height) / 2;
+            }
+            else
+            {
+                x = area.Left + (area.Width - this.Width) / 2;
+                y = area.Top + (area.Height - this.Height) / 2;
+            }
+
+            x = Math.Max(area.Left + 8, Math.Min(area.Right - this.Width - 8, x));
+            y = Math.Max(area.Top + 8, Math.Min(area.Bottom - this.Height - 8, y));
+            this.Location = new Point(x, y);
+        }
+
+        private void BuildLayout()
+        {
+            Color titleColor = _isDark ? Color.FromArgb(240, 246, 252) : Color.FromArgb(20, 30, 48);
+            Color subColor = _isDark ? Color.FromArgb(148, 163, 184) : Color.FromArgb(100, 116, 139);
+
+            var lblTitle = new Label
+            {
+                Text = "도움말 & 가이드",
+                Font = HeaderTitleFont,
+                ForeColor = _accent,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(16, 12, 260, 22),
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            this.Controls.Add(lblTitle);
+
+            var lblSub = new Label
+            {
+                Text = "원하시는 항목을 선택하세요  (단축키 1 · 2 / ESC 닫기)",
+                Font = HeaderSubFont,
+                ForeColor = subColor,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(16, 34, 290, 18),
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            this.Controls.Add(lblSub);
+
+            var btnClose = new Label
+            {
+                Text = "✕",
+                Font = CloseBtnFont,
+                ForeColor = subColor,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(this.ClientSize.Width - 36, 10, 26, 26),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Cursor = Cursors.Hand
+            };
+            btnClose.MouseEnter += (s, e) => btnClose.ForeColor = titleColor;
+            btnClose.MouseLeave += (s, e) => btnClose.ForeColor = subColor;
+            btnClose.Click += (s, e) => this.Close();
+            this.Controls.Add(btnClose);
+
+            var cardRelease = new HelpOptionCard(
+                badgeSymbol: "≡",
+                title: "릴리즈 노트 열기",
+                subtitle: "버전별 업데이트 변경 이력을 확인합니다.",
+                isDark: _isDark,
+                accent: _isDark ? Color.FromArgb(148, 163, 184) : Color.FromArgb(71, 85, 105),
+                highlighted: false)
+            {
+                Bounds = new Rectangle(14, 68, this.ClientSize.Width - 28, 64)
+            };
+            cardRelease.Click += (s, e) => SelectReleaseNotes();
+            this.Controls.Add(cardRelease);
+
+            var cardGuide = new HelpOptionCard(
+                badgeSymbol: "▶",
+                title: "최초 사용자 가이드 (ChromeDriver)",
+                subtitle: "크롬 버전 확인 · 드라이버 수동 배치 3단계 안내",
+                isDark: _isDark,
+                accent: _accent,
+                highlighted: true)
+            {
+                Bounds = new Rectangle(14, 142, this.ClientSize.Width - 28, 64)
+            };
+            cardGuide.Click += (s, e) => SelectFirstUserGuide();
+            this.Controls.Add(cardGuide);
+        }
+
+        private void SelectReleaseNotes()
+        {
+            this.Close();
+            _onOpenReleaseNotes?.Invoke();
+        }
+
+        private void SelectFirstUserGuide()
+        {
+            this.Close();
+            _onOpenGuide?.Invoke();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.DrawLine(_headerDividerPen, 14, 57, this.ClientSize.Width - 14, 57);
+            e.Graphics.DrawRectangle(_outerBorderPen, 1, 1, this.ClientSize.Width - 3, this.ClientSize.Height - 3);
+            e.Graphics.DrawRectangle(_innerBorderPen, 0, 0, this.ClientSize.Width - 1, this.ClientSize.Height - 1);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _outerBorderPen?.Dispose();
+                _innerBorderPen?.Dispose();
+                _headerDividerPen?.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        private sealed class HelpOptionCard : Control
+        {
+            private readonly string _badgeSymbol;
+            private readonly string _title;
+            private readonly string _subtitle;
+            private readonly Color _accent;
+            private readonly bool _highlighted;
+            private bool _hovered;
+
+            private static readonly Font BadgeFont = new Font("맑은 고딕", 12f, FontStyle.Bold);
+            private static readonly Font ChevronFont = new Font("맑은 고딕", 13f, FontStyle.Bold);
+
+            private readonly SolidBrush _idleBgBrush;
+            private readonly SolidBrush _hoverBgBrush;
+            private readonly Pen _idleBorderPen;
+            private readonly Pen _hoverBorderPen;
+            private readonly SolidBrush _badgeBgBrush;
+            private readonly SolidBrush _accentBarBrush;
+            private readonly Color _titleColor;
+            private readonly Color _subColor;
+
+            public HelpOptionCard(string badgeSymbol, string title, string subtitle, bool isDark, Color accent, bool highlighted)
+            {
+                _badgeSymbol = badgeSymbol;
+                _title = title;
+                _subtitle = subtitle;
+                _accent = accent;
+                _highlighted = highlighted;
+
+                Color idleBg = isDark
+                    ? (highlighted ? Color.FromArgb(18, 38, 52) : Color.FromArgb(24, 31, 44))
+                    : (highlighted ? Color.FromArgb(238, 248, 255) : Color.FromArgb(241, 245, 249));
+                Color hoverBg = isDark
+                    ? (highlighted ? Color.FromArgb(24, 52, 68) : Color.FromArgb(34, 44, 62))
+                    : (highlighted ? Color.FromArgb(224, 242, 254) : Color.FromArgb(232, 238, 246));
+                Color idleBorder = highlighted
+                    ? Color.FromArgb(isDark ? 160 : 190, accent.R, accent.G, accent.B)
+                    : (isDark ? Color.FromArgb(52, 66, 86) : Color.FromArgb(203, 213, 225));
+
+                _idleBgBrush = new SolidBrush(idleBg);
+                _hoverBgBrush = new SolidBrush(hoverBg);
+                _idleBorderPen = new Pen(idleBorder, 1.1f);
+                _hoverBorderPen = new Pen(accent, 1.6f);
+                _badgeBgBrush = new SolidBrush(Color.FromArgb(isDark ? 36 : 28, accent.R, accent.G, accent.B));
+                _accentBarBrush = new SolidBrush(accent);
+                _titleColor = highlighted
+                    ? (isDark ? accent : Color.FromArgb(14, 116, 144))
+                    : (isDark ? Color.FromArgb(240, 246, 252) : Color.FromArgb(15, 23, 42));
+                _subColor = isDark ? Color.FromArgb(165, 180, 200) : Color.FromArgb(71, 85, 105);
+
+                this.DoubleBuffered = true;
+                this.Cursor = Cursors.Hand;
+                this.TabStop = true;
+            }
+
+            protected override void OnMouseEnter(EventArgs e)
+            {
+                base.OnMouseEnter(e);
+                _hovered = true;
+                Invalidate();
+            }
+
+            protected override void OnMouseLeave(EventArgs e)
+            {
+                base.OnMouseLeave(e);
+                _hovered = false;
+                Invalidate();
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+
+                Rectangle rect = new Rectangle(0, 0, this.Width - 1, this.Height - 1);
+                g.FillRectangle(_hovered ? _hoverBgBrush : _idleBgBrush, rect);
+                g.DrawRectangle(_hovered ? _hoverBorderPen : _idleBorderPen, rect);
+
+                // 좌측 포인트 바
+                if (_highlighted || _hovered)
+                {
+                    g.FillRectangle(_accentBarBrush, 0, 0, 3, this.Height);
+                }
+
+                // 좌측 아이콘 원형 배지
+                Rectangle badgeRect = new Rectangle(12, (this.Height - 36) / 2, 36, 36);
+                g.FillEllipse(_badgeBgBrush, badgeRect);
+                TextRenderer.DrawText(g, _badgeSymbol, BadgeFont, badgeRect, _accent,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+
+                Rectangle titleRect = new Rectangle(58, 12, this.Width - 84, 20);
+                Rectangle subRect = new Rectangle(58, 34, this.Width - 84, 18);
+                Rectangle chevRect = new Rectangle(this.Width - 26, 0, 20, this.Height);
+
+                TextRenderer.DrawText(g, _title, CardTitleFont, titleRect, _titleColor,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, _subtitle, CardSubFont, subRect, _subColor,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, "›", ChevronFont, chevRect, _hovered ? _accent : _subColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing)
+                {
+                    _idleBgBrush?.Dispose();
+                    _hoverBgBrush?.Dispose();
+                    _idleBorderPen?.Dispose();
+                    _hoverBorderPen?.Dispose();
+                    _badgeBgBrush?.Dispose();
+                    _accentBarBrush?.Dispose();
+                }
+                base.Dispose(disposing);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 프로그램 내 슬라이드형 최초 사용자 가이드 (ChromeDriver 수동 설치 3단계 한정).
+    /// - 네트워크 조회·자동 다운로드 0 (로컬 Chrome/Driver 버전 자동 비교 + 드라이버 폴더 열기 보조)
+    /// - 내장 리소스(PNG 3장, 약 152KB) 사용, 사진 로드 실패 시에도 텍스트 설명만으로 정상 동작
+    /// </summary>
+    public sealed class FirstUserGuideForm : Form
+    {
+        private static FirstUserGuideForm _activeInstance;
+
+        private sealed class GuideSlide
+        {
+            public string StepBadge;
+            public string Title;
+            public string Description;
+            public string ResourceName;
+            public string FallbackText;
+        }
+
+        private static readonly GuideSlide[] Slides =
+        {
+            new GuideSlide
+            {
+                StepBadge = "STEP 1 / 3",
+                Title = "설치된 Chrome 버전 확인",
+                Description = "Chrome 주소창에 chrome://settings/help 를 입력해 현재 버전(예: 152.0.xxxx.xx)의 앞자리 버전을 확인하세요.\n위 상태 바에 자동 표시된 Chrome 버전이 있다면 바로 참고하실 수 있습니다.",
+                ResourceName = "GateHelper.Resources.Guide.guide_step_1.png",
+                FallbackText = "[안내 이미지 없음]\nChrome 실행 → 주소창에 chrome://settings/help 입력 → '버전 1xx.0.xxxx.xx' 앞자리 숫자 확인"
+            },
+            new GuideSlide
+            {
+                StepBadge = "STEP 2 / 3",
+                Title = "ChromeDriver 실행 후 버전 일치 확인 (cmd 창)",
+                Description = "다운로드한 chromedriver.exe를 실행했을 때 콘솔 창에 표시되는 버전이 Chrome 앞자리 버전과 같은지 확인하세요.\n버전을 확인한 뒤에는 cmd 창을 닫아 주세요.",
+                ResourceName = "GateHelper.Resources.Guide.guide_step_2.png",
+                FallbackText = "[안내 이미지 없음]\nchromedriver.exe 실행 → 'Starting ChromeDriver 1xx.0.xxxx.xx' 출력 버전이 Chrome과 일치하는지 확인"
+            },
+            new GuideSlide
+            {
+                StepBadge = "STEP 3 / 3",
+                Title = "GateHelper.exe와 같은 폴더에 배치",
+                Description = "상단의 [드라이버 폴더 열기] 버튼을 눌러 GateHelper.exe가 있는 폴더에 chromedriver.exe를 나란히 복사하세요.\n배치 후 [새로고침]을 누르면 버전 일치 여부를 바로 확인할 수 있습니다.",
+                ResourceName = "GateHelper.Resources.Guide.guide_step_3.png",
+                FallbackText = "[안내 이미지 없음]\nGateHelper.exe와 같은 폴더에 chromedriver.exe 파일을 나란히 복사하면 즉시 인식됩니다."
+            }
+        };
+
+        private static readonly Font HeaderFont = new Font("맑은 고딕", 11f, FontStyle.Bold);
+        private static readonly Font CounterFont = new Font("맑은 고딕", 9f, FontStyle.Bold);
+        private static readonly Font StatusFont = new Font("맑은 고딕", 8.75f, FontStyle.Regular);
+        private static readonly Font StatusBoldFont = new Font("맑은 고딕", 8.75f, FontStyle.Bold);
+        private static readonly Font StepBadgeFont = new Font("맑은 고딕", 8.5f, FontStyle.Bold);
+        private static readonly Font SlideTitleFont = new Font("맑은 고딕", 11.5f, FontStyle.Bold);
+        private static readonly Font SlideDescFont = new Font("맑은 고딕", 9.5f, FontStyle.Regular);
+        private static readonly Font FallbackFont = new Font("맑은 고딕", 9.5f, FontStyle.Regular);
+        private static readonly Font NavBtnFont = new Font("맑은 고딕", 9.25f, FontStyle.Bold);
+
+        private readonly bool _isDark;
+        private readonly Color _accent;
+        private readonly Pen _borderPen;
+        private readonly Pen _cardBorderPen;
+        private readonly Bitmap[] _loadedBitmaps = new Bitmap[Slides.Length];
+
+        private int _currentIndex;
+        private bool _dragging;
+        private Point _dragStart;
+
+        private Label _lblCounter;
+        private Label _lblStatusText;
+        private Label _lblStatusBadge;
+        private Label _lblStepBadge;
+        private Label _lblSlideTitle;
+        private Label _lblSlideDesc;
+        private PictureBox _picSlide;
+        private Label _lblImageFallback;
+        private Button _btnPrev;
+        private Button _btnNext;
+        private Button[] _stepButtons;
+
+        public static void ShowOrActivate(Form owner, bool isDark, Color accent)
+        {
+            if (_activeInstance != null && !_activeInstance.IsDisposed)
+            {
+                if (_activeInstance.WindowState == FormWindowState.Minimized)
+                    _activeInstance.WindowState = FormWindowState.Normal;
+                _activeInstance.Activate();
+                return;
+            }
+
+            _activeInstance = new FirstUserGuideForm(isDark, accent);
+            _activeInstance.FormClosed += (s, e) => { _activeInstance = null; };
+            _activeInstance.Show(owner);
+            _activeInstance.Activate();
+        }
+
+        private FirstUserGuideForm(bool isDark, Color accent)
+        {
+            _isDark = isDark;
+            _accent = accent;
+            _borderPen = new Pen(accent, 1.5f);
+            _cardBorderPen = new Pen(isDark ? Color.FromArgb(46, 58, 76) : Color.FromArgb(203, 213, 225), 1f);
+
+            this.FormBorderStyle = FormBorderStyle.None;
+            this.StartPosition = FormStartPosition.CenterParent;
+            this.ShowInTaskbar = false;
+            this.DoubleBuffered = true;
+            this.KeyPreview = true;
+            this.ClientSize = new Size(760, 624);
+            this.BackColor = isDark ? Color.FromArgb(15, 20, 30) : Color.FromArgb(248, 250, 253);
+
+            BuildUi();
+            RenderSlide(0);
+            RefreshDiagnosticsAsync();
+
+            this.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Escape) this.Close();
+                else if (e.KeyCode == Keys.Left && _currentIndex > 0) RenderSlide(_currentIndex - 1);
+                else if (e.KeyCode == Keys.Right && _currentIndex < Slides.Length - 1) RenderSlide(_currentIndex + 1);
+            };
+        }
+
+        private void BuildUi()
+        {
+            Color surfaceBg = _isDark ? Color.FromArgb(21, 28, 41) : Color.White;
+            Color imageBg = _isDark ? Color.FromArgb(11, 15, 23) : Color.FromArgb(241, 245, 249);
+            Color fgMain = _isDark ? Color.FromArgb(238, 244, 252) : Color.FromArgb(15, 23, 42);
+            Color fgMuted = _isDark ? Color.FromArgb(156, 172, 194) : Color.FromArgb(71, 85, 105);
+            Color borderSub = _isDark ? Color.FromArgb(52, 66, 86) : Color.FromArgb(203, 213, 225);
+
+            // 1. 상단 드래그 헤더
+            var headerPanel = new Panel
+            {
+                Bounds = new Rectangle(1, 1, this.ClientSize.Width - 2, 44),
+                BackColor = _isDark ? Color.FromArgb(20, 27, 40) : Color.FromArgb(238, 244, 250)
+            };
+            AttachDragHandlers(headerPanel);
+            this.Controls.Add(headerPanel);
+
+            var lblHeader = new Label
+            {
+                Text = "최초 사용자 가이드 — ChromeDriver 수동 설치",
+                Font = HeaderFont,
+                ForeColor = _accent,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(16, 8, 520, 28),
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            AttachDragHandlers(lblHeader);
+            headerPanel.Controls.Add(lblHeader);
+
+            _lblCounter = new Label
+            {
+                Text = "1 / 3",
+                Font = CounterFont,
+                ForeColor = fgMuted,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(this.ClientSize.Width - 110, 10, 62, 24),
+                TextAlign = ContentAlignment.MiddleRight
+            };
+            headerPanel.Controls.Add(_lblCounter);
+
+            var btnClose = new Label
+            {
+                Text = "✕",
+                Font = HeaderFont,
+                ForeColor = fgMuted,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(this.ClientSize.Width - 40, 8, 28, 28),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Cursor = Cursors.Hand
+            };
+            btnClose.MouseEnter += (s, e) => btnClose.ForeColor = fgMain;
+            btnClose.MouseLeave += (s, e) => btnClose.ForeColor = fgMuted;
+            btnClose.Click += (s, e) => this.Close();
+            headerPanel.Controls.Add(btnClose);
+
+            // 2. 자동 진단 상태 바 (네트워크 호출 0, 실패 시 조용히 텍스트 폴백)
+            var statusPanel = new Panel
+            {
+                Bounds = new Rectangle(16, 56, this.ClientSize.Width - 32, 42),
+                BackColor = surfaceBg
+            };
+            statusPanel.Paint += (s, e) =>
+            {
+                e.Graphics.DrawRectangle(_cardBorderPen, 0, 0, statusPanel.Width - 1, statusPanel.Height - 1);
+            };
+            this.Controls.Add(statusPanel);
+
+            _lblStatusText = new Label
+            {
+                Text = "로컬 Chrome · ChromeDriver 버전 확인 중...",
+                Font = StatusFont,
+                ForeColor = fgMain,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(12, 9, 360, 24),
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            statusPanel.Controls.Add(_lblStatusText);
+
+            _lblStatusBadge = new Label
+            {
+                Text = "확인 중",
+                Font = StatusBoldFont,
+                ForeColor = fgMuted,
+                BackColor = _isDark ? Color.FromArgb(36, 45, 62) : Color.FromArgb(226, 232, 240),
+                AutoSize = false,
+                Bounds = new Rectangle(378, 9, 108, 24),
+                TextAlign = ContentAlignment.MiddleCenter
+            };
+            statusPanel.Controls.Add(_lblStatusBadge);
+
+            var btnRefresh = CreateFlatButton("새로고침", new Rectangle(statusPanel.Width - 224, 7, 74, 28),
+                _isDark ? Color.FromArgb(30, 39, 54) : Color.FromArgb(241, 245, 249), fgMain, borderSub);
+            btnRefresh.Click += (s, e) => RefreshDiagnosticsAsync();
+            statusPanel.Controls.Add(btnRefresh);
+
+            var btnOpenFolder = CreateFlatButton("드라이버 폴더 열기", new Rectangle(statusPanel.Width - 142, 7, 132, 28),
+                Color.FromArgb(_isDark ? 36 : 24, _accent.R, _accent.G, _accent.B),
+                _isDark ? _accent : Color.FromArgb(14, 116, 144), _accent);
+            btnOpenFolder.Click += (s, e) => OpenDriverFolder();
+            statusPanel.Controls.Add(btnOpenFolder);
+
+            // 3. 슬라이드 본문 카드
+            var slideCard = new Panel
+            {
+                Bounds = new Rectangle(16, 108, this.ClientSize.Width - 32, 454),
+                BackColor = surfaceBg
+            };
+            slideCard.Paint += (s, e) =>
+            {
+                e.Graphics.DrawRectangle(_cardBorderPen, 0, 0, slideCard.Width - 1, slideCard.Height - 1);
+            };
+            this.Controls.Add(slideCard);
+
+            _lblStepBadge = new Label
+            {
+                Font = StepBadgeFont,
+                ForeColor = _isDark ? _accent : Color.FromArgb(14, 116, 144),
+                BackColor = Color.FromArgb(_isDark ? 34 : 26, _accent.R, _accent.G, _accent.B),
+                AutoSize = false,
+                Bounds = new Rectangle(16, 14, 86, 22),
+                TextAlign = ContentAlignment.MiddleCenter
+            };
+            slideCard.Controls.Add(_lblStepBadge);
+
+            _lblSlideTitle = new Label
+            {
+                Font = SlideTitleFont,
+                ForeColor = fgMain,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(112, 12, slideCard.Width - 128, 26),
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            slideCard.Controls.Add(_lblSlideTitle);
+
+            _lblSlideDesc = new Label
+            {
+                Font = SlideDescFont,
+                ForeColor = fgMuted,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(16, 44, slideCard.Width - 32, 42),
+                TextAlign = ContentAlignment.TopLeft
+            };
+            slideCard.Controls.Add(_lblSlideDesc);
+
+            var imgFrame = new Panel
+            {
+                Bounds = new Rectangle(16, 92, slideCard.Width - 32, 346),
+                BackColor = imageBg,
+                Padding = new Padding(6)
+            };
+            imgFrame.Paint += (s, e) =>
+            {
+                e.Graphics.DrawRectangle(_cardBorderPen, 0, 0, imgFrame.Width - 1, imgFrame.Height - 1);
+            };
+            slideCard.Controls.Add(imgFrame);
+
+            _picSlide = new PictureBox
+            {
+                Dock = DockStyle.Fill,
+                SizeMode = PictureBoxSizeMode.Zoom,
+                BackColor = Color.Transparent
+            };
+            imgFrame.Controls.Add(_picSlide);
+
+            _lblImageFallback = new Label
+            {
+                Dock = DockStyle.Fill,
+                Font = FallbackFont,
+                ForeColor = fgMuted,
+                BackColor = Color.Transparent,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Visible = false
+            };
+            imgFrame.Controls.Add(_lblImageFallback);
+
+            // 4. 하단 내비게이션 바
+            _stepButtons = new Button[Slides.Length];
+            for (int i = 0; i < Slides.Length; i++)
+            {
+                int stepIdx = i;
+                var stepBtn = CreateFlatButton($"STEP {i + 1}", new Rectangle(16 + i * 74, 576, 66, 32),
+                    surfaceBg, fgMuted, borderSub);
+                stepBtn.Click += (s, e) => RenderSlide(stepIdx);
+                _stepButtons[i] = stepBtn;
+                this.Controls.Add(stepBtn);
+            }
+
+            _btnPrev = CreateFlatButton("◀ 이전", new Rectangle(this.ClientSize.Width - 216, 576, 94, 32),
+                surfaceBg, fgMain, borderSub);
+            _btnPrev.Click += (s, e) =>
+            {
+                if (_currentIndex > 0) RenderSlide(_currentIndex - 1);
+            };
+            this.Controls.Add(_btnPrev);
+
+            _btnNext = CreateFlatButton("다음 ▶", new Rectangle(this.ClientSize.Width - 114, 576, 98, 32),
+                Color.FromArgb(_isDark ? 42 : 30, _accent.R, _accent.G, _accent.B),
+                _isDark ? _accent : Color.FromArgb(14, 116, 144), _accent);
+            _btnNext.Click += (s, e) =>
+            {
+                if (_currentIndex < Slides.Length - 1) RenderSlide(_currentIndex + 1);
+                else this.Close();
+            };
+            this.Controls.Add(_btnNext);
+        }
+
+        private Button CreateFlatButton(string text, Rectangle bounds, Color backColor, Color foreColor, Color borderColor)
+        {
+            var btn = new Button
+            {
+                Text = text,
+                Bounds = bounds,
+                FlatStyle = FlatStyle.Flat,
+                Font = NavBtnFont,
+                BackColor = backColor,
+                ForeColor = foreColor,
+                Cursor = Cursors.Hand,
+                TextAlign = ContentAlignment.MiddleCenter
+            };
+            btn.FlatAppearance.BorderSize = 1;
+            btn.FlatAppearance.BorderColor = borderColor;
+            return btn;
+        }
+
+        private void AttachDragHandlers(Control ctrl)
+        {
+            ctrl.MouseDown += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    _dragging = true;
+                    _dragStart = Cursor.Position;
+                }
+            };
+            ctrl.MouseMove += (s, e) =>
+            {
+                if (_dragging)
+                {
+                    Point cur = Cursor.Position;
+                    this.Location = new Point(this.Left + (cur.X - _dragStart.X), this.Top + (cur.Y - _dragStart.Y));
+                    _dragStart = cur;
+                }
+            };
+            ctrl.MouseUp += (s, e) => { _dragging = false; };
+        }
+
+        private void RenderSlide(int index)
+        {
+            _currentIndex = Math.Max(0, Math.Min(Slides.Length - 1, index));
+            var slide = Slides[_currentIndex];
+
+            _lblCounter.Text = $"{_currentIndex + 1} / {Slides.Length}";
+            _lblStepBadge.Text = slide.StepBadge;
+            _lblSlideTitle.Text = slide.Title;
+            _lblSlideDesc.Text = slide.Description;
+
+            Bitmap bmp = GetOrLoadSlideBitmap(_currentIndex);
+            if (bmp != null)
+            {
+                _picSlide.Image = bmp;
+                _picSlide.Visible = true;
+                _lblImageFallback.Visible = false;
+            }
+            else
+            {
+                _picSlide.Image = null;
+                _picSlide.Visible = false;
+                _lblImageFallback.Text = slide.FallbackText;
+                _lblImageFallback.Visible = true;
+            }
+
+            _btnPrev.Enabled = _currentIndex > 0;
+            _btnNext.Text = (_currentIndex == Slides.Length - 1) ? "완료 (닫기)" : "다음 ▶";
+
+            Color activeBg = Color.FromArgb(_isDark ? 42 : 28, _accent.R, _accent.G, _accent.B);
+            Color idleBg = _isDark ? Color.FromArgb(21, 28, 41) : Color.White;
+            Color activeFg = _isDark ? _accent : Color.FromArgb(14, 116, 144);
+            Color idleFg = _isDark ? Color.FromArgb(156, 172, 194) : Color.FromArgb(100, 116, 139);
+            Color idleBorder = _isDark ? Color.FromArgb(52, 66, 86) : Color.FromArgb(203, 213, 225);
+
+            for (int i = 0; i < _stepButtons.Length; i++)
+            {
+                bool active = (i == _currentIndex);
+                _stepButtons[i].BackColor = active ? activeBg : idleBg;
+                _stepButtons[i].ForeColor = active ? activeFg : idleFg;
+                _stepButtons[i].FlatAppearance.BorderColor = active ? _accent : idleBorder;
+            }
+        }
+
+        private Bitmap GetOrLoadSlideBitmap(int index)
+        {
+            if (_loadedBitmaps[index] != null) return _loadedBitmaps[index];
+            try
+            {
+                string resName = Slides[index].ResourceName;
+                using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resName))
+                {
+                    if (stream == null) return null;
+                    using (Image raw = Image.FromStream(stream))
+                    {
+                        _loadedBitmaps[index] = new Bitmap(raw);
+                        return _loadedBitmaps[index];
+                    }
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private async void RefreshDiagnosticsAsync()
+        {
+            try
+            {
+                var status = await Task.Run(() => ChromeDriverManager.GetLocalDriverGuideStatus());
+                if (this.IsDisposed || !this.IsHandleCreated) return;
+                ApplyDiagnosticsUi(status);
+            }
+            catch
+            {
+                if (!this.IsDisposed && this.IsHandleCreated)
+                {
+                    ApplyDiagnosticsUi(null);
+                }
+            }
+        }
+
+        private void ApplyDiagnosticsUi(ChromeDriverManager.DriverGuideStatus status)
+        {
+            if (status == null)
+            {
+                _lblStatusText.Text = "자동 버전 확인 불가 — 아래 단계에 따라 직접 확인해 주세요.";
+                _lblStatusBadge.Text = "수동 확인";
+                _lblStatusBadge.BackColor = _isDark ? Color.FromArgb(44, 52, 66) : Color.FromArgb(226, 232, 240);
+                _lblStatusBadge.ForeColor = _isDark ? Color.FromArgb(165, 180, 200) : Color.FromArgb(71, 85, 105);
+                return;
+            }
+
+            string chromeText = string.IsNullOrWhiteSpace(status.ChromeVersion) ? "확인 불가" : status.ChromeVersion;
+            string driverText = !status.DriverExists
+                ? "미배치"
+                : (string.IsNullOrWhiteSpace(status.DriverVersion) ? "버전 확인 불가" : status.DriverVersion);
+            _lblStatusText.Text = $"Chrome: {chromeText}   |   Driver: {driverText}";
+
+            switch (status.MatchState)
+            {
+                case ChromeDriverManager.DriverGuideMatchState.Matched:
+                    _lblStatusBadge.Text = "버전 일치";
+                    _lblStatusBadge.BackColor = _isDark ? Color.FromArgb(20, 62, 48) : Color.FromArgb(209, 250, 229);
+                    _lblStatusBadge.ForeColor = _isDark ? Color.FromArgb(52, 211, 153) : Color.FromArgb(4, 120, 87);
+                    break;
+                case ChromeDriverManager.DriverGuideMatchState.Mismatch:
+                    _lblStatusBadge.Text = "버전 불일치";
+                    _lblStatusBadge.BackColor = _isDark ? Color.FromArgb(68, 48, 18) : Color.FromArgb(254, 243, 199);
+                    _lblStatusBadge.ForeColor = _isDark ? Color.FromArgb(251, 191, 36) : Color.FromArgb(180, 83, 9);
+                    break;
+                case ChromeDriverManager.DriverGuideMatchState.DriverMissing:
+                    _lblStatusBadge.Text = "드라이버 미배치";
+                    _lblStatusBadge.BackColor = _isDark ? Color.FromArgb(72, 26, 36) : Color.FromArgb(254, 226, 226);
+                    _lblStatusBadge.ForeColor = _isDark ? Color.FromArgb(251, 113, 133) : Color.FromArgb(185, 28, 28);
+                    break;
+                default:
+                    _lblStatusBadge.Text = "수동 확인";
+                    _lblStatusBadge.BackColor = _isDark ? Color.FromArgb(44, 52, 66) : Color.FromArgb(226, 232, 240);
+                    _lblStatusBadge.ForeColor = _isDark ? Color.FromArgb(165, 180, 200) : Color.FromArgb(71, 85, 105);
+                    break;
+            }
+        }
+
+        private void OpenDriverFolder()
+        {
+            try
+            {
+                string folder = AppDomain.CurrentDomain.BaseDirectory;
+                if (Directory.Exists(folder))
+                {
+                    Process.Start("explorer.exe", folder);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, $"폴더를 열지 못했습니다: {ex.Message}", "오류", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            e.Graphics.DrawRectangle(_borderPen, 0, 0, this.ClientSize.Width - 1, this.ClientSize.Height - 1);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _picSlide.Image = null;
+                for (int i = 0; i < _loadedBitmaps.Length; i++)
+                {
+                    _loadedBitmaps[i]?.Dispose();
+                    _loadedBitmaps[i] = null;
+                }
+                _borderPen?.Dispose();
+                _cardBorderPen?.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+}

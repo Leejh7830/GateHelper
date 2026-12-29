@@ -344,6 +344,9 @@
       <DesignTime>True</DesignTime>
       <DependentUpon>Resources.resx</DependentUpon>
     </Compile>
+    <Compile Include="Utils\FirstUserGuideForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Utils\ServerMappingStore.cs" />
     <Compile Include="Utils\Util.cs" />
     <Compile Include="Utils\Util_Control.cs" />
@@ -377,6 +380,9 @@
     <Compile Include="WorkLog\WorkLogImagePopupForm.cs">
       <SubType>Form</SubType>
     </Compile>
+    <EmbeddedResource Include="Resources\Guide\guide_step_1.png" />
+    <EmbeddedResource Include="Resources\Guide\guide_step_2.png" />
+    <EmbeddedResource Include="Resources\Guide\guide_step_3.png" />
     <EmbeddedResource Include="LogValidator\Forms\LogScenarioForm.resx">
       <DependentUpon>LogScenarioForm.cs</DependentUpon>
     </EmbeddedResource>
