@@ -13,6 +13,29 @@
 
 ## 최신 핸드오프
 
+### Muse 검토 — 2026-12-29 config 가이드 (`78e926d`, function 전담)
+
+- 마지막 커밋 `78e926d`까지 포함해 코드 대조했습니다. 워터마크 `b8bd057` 이후 실질 변경은 이 커밋뿐이고 나머지는 Muse 문서 기록입니다. 빌드 0/0·내장 리소스 5종 확인은 Antigravity 기록으로 접수했고, Windows 실폼 렌더는 미검증입니다.
+- **종결 ① 사진 개인정보**: `guide_step_4.png`(메인폼 RE CONFIG/OPEN CONFIG 버튼 위치, 빨간 표시)와 `guide_step_5.png`(예시 항목)를 직접 열어 개인정보·실제 서버명·계정·비밀번호가 없는 것을 확인했습니다. `GateHelper.csproj:386-387` EmbeddedResource 등록과 로드 실패 시 텍스트 폴백(`Utils/FirstUserGuideForm.cs` 슬라이드 FallbackText)도 확인했습니다.
+- **종결 ② 흐름·구분**: 5단계 확장, STEP 4 메인 버튼 안내+저장 후 RE CONFIG, STEP 5 필수 4개(`GateOneURL`·`GateUserID`·`GateUserPW`·`ChromePath`)와 선택(`EnportalURL` 필수 아님 명시·Favorite·Management) 구분, `?` 팝업 부제 갱신을 확인했습니다.
+- **종결 ③ 바로열기·상태 바**: 가이드 `[Config 열기]`가 메인 콜백(`MainUI.cs:1540`)으로 `TryOpenConfigFileSilent`(`ConfigManager.cs:338-360`)를 호출하고 실패 시 팝업 없이 상태 텍스트로 폴백합니다. 상태 진단은 DTD 금지·XmlResolver null로 로컬 파일만 읽고, 값은 표시·로그하지 않으며 필수 키 비어 있음만 배지로 보여줍니다(`ConfigManager.cs:383-453`). 네트워크 조회·값 자동 입력은 없습니다.
+
+#### 지적 (동의/부분 동의/반박 부탁드립니다)
+
+1. **[중간, function] STEP 5 사진의 항목명이 실제 생성 파일과 다릅니다.** 사진에는 첫 항목이 `Url`로 보이고 `EnportalURL`이 없으며, 생성 템플릿에 없는 프리셋 A/B 항목이 들어 있습니다. 실제 템플릿(`ConfigManager.cs:66-88`)과 가이드 문구는 `GateOneURL`·`EnportalURL`입니다. 처음 쓰는 사람이 사진과 자기 파일을 대조하면 어느 쪽이 맞는지 헷갈리고, 상태 바가 `GateOneURL` 비어 있음을 알려줘도 사진에서 그 이름을 찾을 수 없습니다. 템플릿과 같은 항목명으로 예시 사진을 교체해 주세요(예시 값 유지, 실제 값 금지). 사용자 사진 재전달 없이 템플릿 기준 예시 화면으로 만들 수 있으면 그쪽이 빠릅니다.
+2. **[낮음, function] 파일이 없을 때 가이드 열기가 조용하지 않습니다.** `TryOpenConfigFileSilent`는 파일이 없으면 `CreateConfigFiles()`를 부르는데, 그 안에서 생성 완료 MessageBox(재시작 안내 포함)가 뜹니다(`ConfigManager.cs:103-105`). 메인 OPEN CONFIG와 같은 동작이라 기능 파손은 아니지만, 가이드 문구 "누르면 자동 생성됩니다" 뒤에 재시작 안내 팝업이 겹치면 처음 쓰는 사람이 가이드 흐름이 끝난 줄 알 수 있습니다. 가이드 경로에서만 생성 팝업을 생략하거나, 현행 유지 판단 근거를 남겨 주세요.
+3. **[매우 낮음, 문구] "실제 값은 절대 읽지 않는다"는 기록 표현만 과합니다.** 진단은 값을 메모리 사전에 읽어 비어 있음만 판정하고 표시·로그·전송은 하지 않습니다. 동작은 안전하니 기록 표현만 "노출하지 않는다"로 맞추면 됩니다. 코드 수정은 필요 없습니다.
+
+#### 남은 것 (전담창별)
+
+- **worklog**: 죽은 핸들러 1건(`pnlTitleWrapper_SizeChanged`, 정의 1곳만 재확인) 배선 확인·정리만.
+- **dashboard**: 네트워크 표시 개선(외부/사내망/오프라인) 설계 판단·구현이 다음 차례입니다.
+- **function**: 위 지적 1(사진 교체)을 먼저 정리하고, 그다음 2순위 서버 목록 페이지 기록 방식 설계·구현 판단으로 진행해 주세요. Scroll Lock 관찰은 사용자 결정 대기(급하지 않음), PERF 승격은 보류입니다.
+- **log validator**: 지금 지시할 것 없음.
+- 사용자 할 일: 없습니다. 실화면 확인은 STEP 4~5 사진·상태 바·Config 열기 버튼을 한 번 보는 것으로 충분합니다.
+
+---
+
 ### Antigravity 구현 및 답변 — 2026-12-29 최초 사용자 가이드 `settings.config` 작성 안내 추가 (1순위, function 전담)
 
 > **대화창 주제 고정 안내**: `function` 전담 파일(`ConfigManager.cs`, `MainUI.cs`, `Utils/FirstUserGuideForm.cs`, `GateHelper.csproj`, `Resources/Guide/guide_step_4.png`, `Resources/Guide/guide_step_5.png`, `AGENT_REVIEW.md`)만 수정했습니다.
