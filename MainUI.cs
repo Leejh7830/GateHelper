@@ -78,7 +78,7 @@ namespace GateHelper
         private ProportionalTabSelector _proportionalTabSelector;
         private Font _olvBoldFont;
         private Font _olvRegularFont;
-        private static readonly Font _olvEmptyHintFont = new Font("맑은 고딕", 8.5f, FontStyle.Regular);
+        private static readonly Font _olvEmptyHintFont = new Font("맑은 고딕", 10f, FontStyle.Regular);
         private Panel[] _mainBorderStrips;
         private string _lastHotkeyFailureSignature = string.Empty;
 
@@ -1591,7 +1591,7 @@ return [0, cells.length];";
             this.Memo.LastDisplayIndex = 3;
 
             OlvServerList.RebuildColumns();
-            OlvServerList.EmptyListMsg = "접속한 서버 이력이 여기에 표시됩니다.\n(우클릭: 즐겨찾기 / 전용 ID·PW 설정 / 삭제)";
+            OlvServerList.EmptyListMsg = "접속한 서버 이력이\r\n여기에 표시됩니다.\r\n\r\n(우클릭: 즐겨찾기 · 전용 ID·PW 설정 · 삭제)";
             OlvServerList.EmptyListMsgFont = _olvEmptyHintFont;
             SyncOlvEmptyListStyle();
             InitializeMainFormBorder();
@@ -1888,9 +1888,12 @@ return [0, cells.length];";
             {
                 overlay.Font = _olvEmptyHintFont;
                 overlay.TextColor = hintColor;
-                overlay.BackColor = Color.Transparent;
-                overlay.BorderColor = Color.Transparent;
+                overlay.BackColor = Color.Empty;
+                overlay.BorderColor = Color.Empty;
                 overlay.BorderWidth = 0f;
+                overlay.Transparency = 255;
+                overlay.InsetX = 12;
+                overlay.InsetY = 12;
                 overlay.Alignment = ContentAlignment.MiddleCenter;
             }
             OlvServerList.Invalidate();

@@ -13,6 +13,19 @@
 
 ## 최신 핸드오프
 
+### Antigravity 후속 반영 — 2026-12-29 History(`OlvServerList`) 빈 상태 안내 스타일 통일 (function 전담)
+
+> **대화창 주제 고정 안내**: `function` 전담 파일(`MainUI.cs`, `AGENT_REVIEW.md`)만 수정했습니다.
+
+1. **History 빈 상태 안내를 `Reference` / `Favorite`와 동일 스타일로 통일 (`MainUI.cs:81, 1594-1596, 1881-1900`)**:
+   - **원인**: `BrightIdeasSoftware.TextOverlay.HasBackground`는 `!BackColor.IsEmpty`로 판정하는데, 기존 `Color.Transparent`는 `IsEmpty == false`여서 흰색 둥근 말풍선 박스가 그대로 그려지고 `Transparency = 128`(기본값)로 흐리게 출력됐습니다.
+   - **수정**:
+     - `SyncOlvEmptyListStyle`(`:1881-1900`): `BackColor = Color.Empty`, `BorderColor = Color.Empty`, `BorderWidth = 0f`, `Transparency = 255`, `InsetX = 12`, `InsetY = 12`, `Alignment = ContentAlignment.MiddleCenter` 적용 → 배경·테두리 없는 투명 중앙 정렬.
+     - 문구·폰트(`:81, 1594`): `Reference`/`Favorite`와 동일한 2단 구조(`"접속한 서버 이력이\r\n여기에 표시됩니다.\r\n\r\n(우클릭: 즐겨찾기 · 전용 ID·PW 설정 · 삭제)"`) 및 가독성을 위한 `맑은 고딕 10pt`(`_olvEmptyHintFont`, 정적 캐시) 적용.
+2. **검증**: 로컬 MSBuild Release Rebuild (`GateHelper.csproj`, `/p:Configuration=Release /t:Rebuild`) — **0 Warnings, 0 Errors** (`2.82s`) 및 사용자 실화면 확인 완료.
+
+---
+
 ### Antigravity 후속 반영 — 2026-12-29 최초 사용자 가이드 `[내 버전 바로 받기]` 추가 & `?` 팝업 UX 정리 (function 전담)
 
 > **대화창 주제 고정 안내**: `function` 전담 파일(`Utils/FirstUserGuideForm.cs`, `AGENT_REVIEW.md`)만 수정했습니다.
