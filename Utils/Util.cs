@@ -199,7 +199,7 @@ namespace GateHelper
             string metaNotesPath = GetMetaPath("ReleaseNotes.txt");
             string content =
 @"
-v2.7.0 / 26.12.22 / Stable Version
+v2.7.1 / 26.12.29 / Stable Version
 - leejh7830@lgespartner.com
 - 비영리 목적으로 제작한 유틸리티입니다.
 
@@ -287,6 +287,7 @@ v2.6.7 / 26.12.17 신규 - RDP 상단 서버명 배너 옵션 추가 / FAV 스�
 v2.6.8 / 26.12.19 개선 - Cyan·Violet·Emerald 테마 추가 / RDP 배너 반응속도·호버 숨김 개선 / 접속 토스트·전역 단축키(RDP 목록·Main 소환) 추가
 v2.6.9 / 26.12.20 개선 - RDP 목록 메인(전체 최소화) 추가 / 대시보드 배경·테두리·크기 고정 / 옵션 버튼 가독성·툴팁·로그 레벨 정비
 v2.7.0 / 26.12.22 안정화 - UDP 기능 제거 / 서버매핑 공정 검색·병합·4줄 표시 / 대시보드 자동 동기화 및 보안 강화
+v2.7.1 / 26.12.29 개선 - 최초 사용자 가이드(ChromeDriver 3단계·내 버전 바로 받기) 추가 / 워크로그 다단계 되돌리기·백업 복원 / 계정관리 등록 표시·미등록 필터 / 하단 화면잠금 토글·RDP 목록 순서 고정 / History 빈 화면 스타일 통일
         
 ";
             try
