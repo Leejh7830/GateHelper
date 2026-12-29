@@ -343,6 +343,7 @@ namespace GateHelper
     /// </summary>
     public sealed class FirstUserGuideForm : Form
     {
+        private const string OfficialDriverDownloadUrl = "https://googlechromelabs.github.io/chrome-for-testing/";
         private static FirstUserGuideForm _activeInstance;
 
         private sealed class GuideSlide
@@ -359,10 +360,10 @@ namespace GateHelper
             new GuideSlide
             {
                 StepBadge = "STEP 1 / 3",
-                Title = "설치된 Chrome 버전 확인",
-                Description = "Chrome 주소창에 chrome://settings/help 를 입력해 현재 버전(예: 152.0.xxxx.xx)의 앞자리 버전을 확인하세요.\n위 상태 바에 자동 표시된 Chrome 버전이 있다면 바로 참고하실 수 있습니다.",
+                Title = "설치된 Chrome 버전 확인 및 드라이버 다운로드",
+                Description = "Chrome 주소창에 chrome://settings/help 를 입력해 앞자리 버전을 확인한 뒤, 상단 공식 주소에서 같은 버전의 chromedriver(win32/win64)를 받아 주세요.",
                 ResourceName = "GateHelper.Resources.Guide.guide_step_1.png",
-                FallbackText = "[안내 이미지 없음]\nChrome 실행 → 주소창에 chrome://settings/help 입력 → '버전 1xx.0.xxxx.xx' 앞자리 숫자 확인"
+                FallbackText = "[안내 이미지 없음]\nChrome 주소창에 chrome://settings/help 입력 → 앞자리 버전 확인 → 상단 공식 주소에서 동일 버전 chromedriver 다운로드"
             },
             new GuideSlide
             {
@@ -412,6 +413,7 @@ namespace GateHelper
         private Label _lblImageFallback;
         private Button _btnPrev;
         private Button _btnNext;
+        private Button _btnCopyUrl;
         private Button[] _stepButtons;
 
         public static void ShowOrActivate(Form owner, bool isDark, Color accent)
@@ -442,7 +444,7 @@ namespace GateHelper
             this.ShowInTaskbar = false;
             this.DoubleBuffered = true;
             this.KeyPreview = true;
-            this.ClientSize = new Size(760, 624);
+            this.ClientSize = new Size(760, 662);
             this.BackColor = isDark ? Color.FromArgb(15, 20, 30) : Color.FromArgb(248, 250, 253);
 
             BuildUi();
@@ -562,10 +564,62 @@ namespace GateHelper
             btnOpenFolder.Click += (s, e) => OpenDriverFolder();
             statusPanel.Controls.Add(btnOpenFolder);
 
+            // 2-2. 공식 버전별 ChromeDriver 다운로드 주소 바 (클릭 시에만 브라우저 열기/복사, 자동 조회 0)
+            var downloadPanel = new Panel
+            {
+                Bounds = new Rectangle(16, 106, this.ClientSize.Width - 32, 36),
+                BackColor = surfaceBg
+            };
+            downloadPanel.Paint += (s, e) =>
+            {
+                e.Graphics.DrawRectangle(_cardBorderPen, 0, 0, downloadPanel.Width - 1, downloadPanel.Height - 1);
+            };
+            this.Controls.Add(downloadPanel);
+
+            var lblDownloadCaption = new Label
+            {
+                Text = "드라이버 공식 주소:",
+                Font = StatusBoldFont,
+                ForeColor = fgMuted,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(12, 6, 120, 24),
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            downloadPanel.Controls.Add(lblDownloadCaption);
+
+            Color linkColor = _isDark ? _accent : Color.FromArgb(14, 116, 144);
+            var lnkDownloadUrl = new LinkLabel
+            {
+                Text = OfficialDriverDownloadUrl,
+                Font = StatusFont,
+                LinkColor = linkColor,
+                ActiveLinkColor = fgMain,
+                VisitedLinkColor = linkColor,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(134, 6, 406, 24),
+                TextAlign = ContentAlignment.MiddleLeft,
+                LinkBehavior = LinkBehavior.HoverUnderline
+            };
+            lnkDownloadUrl.LinkClicked += (s, e) => OpenDownloadPage();
+            downloadPanel.Controls.Add(lnkDownloadUrl);
+
+            _btnCopyUrl = CreateFlatButton("주소 복사", new Rectangle(downloadPanel.Width - 178, 5, 80, 26),
+                _isDark ? Color.FromArgb(30, 39, 54) : Color.FromArgb(241, 245, 249), fgMain, borderSub);
+            _btnCopyUrl.Click += (s, e) => CopyDownloadUrl();
+            downloadPanel.Controls.Add(_btnCopyUrl);
+
+            var btnOpenUrl = CreateFlatButton("페이지 열기", new Rectangle(downloadPanel.Width - 92, 5, 82, 26),
+                Color.FromArgb(_isDark ? 36 : 24, _accent.R, _accent.G, _accent.B),
+                linkColor, _accent);
+            btnOpenUrl.Click += (s, e) => OpenDownloadPage();
+            downloadPanel.Controls.Add(btnOpenUrl);
+
             // 3. 슬라이드 본문 카드
             var slideCard = new Panel
             {
-                Bounds = new Rectangle(16, 108, this.ClientSize.Width - 32, 454),
+                Bounds = new Rectangle(16, 150, this.ClientSize.Width - 32, 454),
                 BackColor = surfaceBg
             };
             slideCard.Paint += (s, e) =>
@@ -643,14 +697,14 @@ namespace GateHelper
             for (int i = 0; i < Slides.Length; i++)
             {
                 int stepIdx = i;
-                var stepBtn = CreateFlatButton($"STEP {i + 1}", new Rectangle(16 + i * 74, 576, 66, 32),
+                var stepBtn = CreateFlatButton($"STEP {i + 1}", new Rectangle(16 + i * 74, 616, 66, 32),
                     surfaceBg, fgMuted, borderSub);
                 stepBtn.Click += (s, e) => RenderSlide(stepIdx);
                 _stepButtons[i] = stepBtn;
                 this.Controls.Add(stepBtn);
             }
 
-            _btnPrev = CreateFlatButton("◀ 이전", new Rectangle(this.ClientSize.Width - 216, 576, 94, 32),
+            _btnPrev = CreateFlatButton("◀ 이전", new Rectangle(this.ClientSize.Width - 216, 616, 94, 32),
                 surfaceBg, fgMain, borderSub);
             _btnPrev.Click += (s, e) =>
             {
@@ -658,7 +712,7 @@ namespace GateHelper
             };
             this.Controls.Add(_btnPrev);
 
-            _btnNext = CreateFlatButton("다음 ▶", new Rectangle(this.ClientSize.Width - 114, 576, 98, 32),
+            _btnNext = CreateFlatButton("다음 ▶", new Rectangle(this.ClientSize.Width - 114, 616, 98, 32),
                 Color.FromArgb(_isDark ? 42 : 30, _accent.R, _accent.G, _accent.B),
                 _isDark ? _accent : Color.FromArgb(14, 116, 144), _accent);
             _btnNext.Click += (s, e) =>
@@ -846,6 +900,38 @@ namespace GateHelper
             catch (Exception ex)
             {
                 MessageBox.Show(this, $"폴더를 열지 못했습니다: {ex.Message}", "오류", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void CopyDownloadUrl()
+        {
+            try
+            {
+                Clipboard.SetText(OfficialDriverDownloadUrl);
+                if (_btnCopyUrl != null && !_btnCopyUrl.IsDisposed)
+                {
+                    _btnCopyUrl.Text = "복사 완료";
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, $"클립보드 복사에 실패했습니다: {ex.Message}", "오류", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void OpenDownloadPage()
+        {
+            try
+            {
+                if (Uri.TryCreate(OfficialDriverDownloadUrl, UriKind.Absolute, out Uri uri) &&
+                    uri.Scheme == Uri.UriSchemeHttps)
+                {
+                    Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, $"브라우저를 열지 못했습니다: {ex.Message}", "오류", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
