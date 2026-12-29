@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -11,7 +12,7 @@ namespace GateHelper
 {
     /// <summary>
     /// 하단 '?' 버튼 클릭 시 표시되는 도움말 선택 팝업 (릴리즈 노트 열기 / 최초 사용자 가이드).
-    /// 커스텀 카드 렌더링(정적 폰트·브러시 캐시, 유휴 CPU 0%)과 키보드(1/2/ESC)·바깥 클릭 닫기를 지원합니다.
+    /// 커스텀 카드 렌더링(정적 폰트·브러시 캐시, 유휴 CPU 0%)과 바깥 클릭 닫기를 지원합니다.
     /// </summary>
     public sealed class HelpMenuPopupForm : Form
     {
@@ -63,28 +64,13 @@ namespace GateHelper
             this.ShowInTaskbar = false;
             this.TopMost = true;
             this.DoubleBuffered = true;
-            this.KeyPreview = true;
             this.ClientSize = new Size(368, 220);
             this.BackColor = isDark ? Color.FromArgb(16, 21, 31) : Color.FromArgb(248, 250, 253);
 
             PositionNearOwner(owner);
             BuildLayout();
 
-            this.KeyDown += (s, e) =>
-            {
-                if (e.KeyCode == Keys.Escape)
-                {
-                    this.Close();
-                }
-                else if (e.KeyCode == Keys.D1 || e.KeyCode == Keys.NumPad1)
-                {
-                    SelectReleaseNotes();
-                }
-                else if (e.KeyCode == Keys.D2 || e.KeyCode == Keys.NumPad2)
-                {
-                    SelectFirstUserGuide();
-                }
-            };
+            this.Shown += (s, e) => { this.ActiveControl = null; };
 
             this.Deactivate += (s, e) =>
             {
@@ -135,7 +121,7 @@ namespace GateHelper
 
             var lblSub = new Label
             {
-                Text = "원하시는 항목을 선택하세요  (단축키 1 · 2 / ESC 닫기)",
+                Text = "원하시는 항목을 선택하세요",
                 Font = HeaderSubFont,
                 ForeColor = subColor,
                 BackColor = Color.Transparent,
@@ -180,7 +166,7 @@ namespace GateHelper
                 subtitle: "크롬 버전 확인 · 드라이버 수동 설치 3단계 안내",
                 isDark: _isDark,
                 accent: _accent,
-                highlighted: true)
+                highlighted: false)
             {
                 Bounds = new Rectangle(14, 142, this.ClientSize.Width - 28, 64)
             };
@@ -271,7 +257,7 @@ namespace GateHelper
 
                 this.DoubleBuffered = true;
                 this.Cursor = Cursors.Hand;
-                this.TabStop = true;
+                this.TabStop = false;
             }
 
             protected override void OnMouseEnter(EventArgs e)
@@ -345,6 +331,7 @@ namespace GateHelper
     public sealed class FirstUserGuideForm : Form
     {
         private const string OfficialDriverDownloadUrl = "https://googlechromelabs.github.io/chrome-for-testing/";
+        private const string LegacyDriverArchiveUrl = "https://chromedriver.storage.googleapis.com/index.html";
         private static FirstUserGuideForm _activeInstance;
 
         private sealed class GuideSlide
@@ -362,25 +349,25 @@ namespace GateHelper
             {
                 StepBadge = "STEP 1 / 3",
                 Title = "설치된 Chrome 버전 확인 및 드라이버 다운로드",
-                Description = "Chrome 주소창에 chrome://settings/help 를 입력해 앞자리 버전을 확인한 뒤, 상단 공식 주소에서 같은 버전의 chromedriver(win32/win64)를 받아 주세요.",
+                Description = "상단의 [내 버전 바로 받기] 버튼으로 내 Chrome 버전에 맞는 chromedriver(.zip)를 바로 받을 수 있습니다.\n오류 화면이 뜨면 Chrome을 최신 업데이트하거나 상단 공식 주소를 클릭해 앞자리 버전과 같은 드라이버를 받아 주세요.",
                 ResourceName = "GateHelper.Resources.Guide.guide_step_1.png",
-                FallbackText = "[안내 이미지 없음]\nChrome 주소창에 chrome://settings/help 입력 → 앞자리 버전 확인 → 상단 공식 주소에서 동일 버전 chromedriver 다운로드"
+                FallbackText = "[안내 이미지 없음]\n상단 [내 버전 바로 받기]로 내 Chrome 버전 chromedriver(.zip) 다운로드 (오류 시 공식 주소 이용)"
             },
             new GuideSlide
             {
                 StepBadge = "STEP 2 / 3",
-                Title = "ChromeDriver 실행 후 버전 일치 확인 (cmd 창)",
-                Description = "다운로드한 chromedriver.exe를 실행했을 때 콘솔 창에 표시되는 버전이 Chrome 앞자리 버전과 같은지 확인해 주세요.\n버전을 확인한 뒤에는 cmd 창을 닫아 주세요.",
+                Title = "압축 해제 후 ChromeDriver 실행 및 버전 확인 (cmd 창)",
+                Description = "받은 .zip 압축을 풀어 안의 chromedriver.exe를 실행하고, 콘솔 창의 버전이 Chrome 앞자리와 같은지 확인하세요.\n버전을 확인한 뒤에는 cmd 창을 닫아 주세요.",
                 ResourceName = "GateHelper.Resources.Guide.guide_step_2.png",
-                FallbackText = "[안내 이미지 없음]\nchromedriver.exe 실행 → 'Starting ChromeDriver 1xx.0.xxxx.xx' 출력 버전이 Chrome과 일치하는지 확인"
+                FallbackText = "[안내 이미지 없음]\n.zip 압축 해제 → chromedriver.exe 실행 → 'Starting ChromeDriver 1xx.0.xxxx.xx' 버전이 Chrome과 일치하는지 확인"
             },
             new GuideSlide
             {
                 StepBadge = "STEP 3 / 3",
                 Title = "GateHelper.exe와 같은 폴더에 배치",
-                Description = "상단의 [드라이버 폴더 열기] 버튼을 눌러 GateHelper.exe가 있는 폴더에 chromedriver.exe를 나란히 붙여넣으세요.\n붙여넣은 뒤 [새로고침]을 누르면 버전 일치 여부를 바로 확인할 수 있습니다.",
+                Description = "상단의 [드라이버 폴더 열기]를 눌러 GateHelper.exe 옆에 압축 푼 chromedriver.exe 파일만 붙여넣으세요.\n붙여넣은 뒤 [새로고침]을 누르면 버전 일치 여부를 바로 확인할 수 있습니다.",
                 ResourceName = "GateHelper.Resources.Guide.guide_step_3.png",
-                FallbackText = "[안내 이미지 없음]\nGateHelper.exe가 있는 폴더에 chromedriver.exe 파일을 나란히 붙여넣으면 즉시 인식됩니다."
+                FallbackText = "[안내 이미지 없음]\nGateHelper.exe가 있는 폴더에 압축 푼 chromedriver.exe 파일만 나란히 붙여넣으면 즉시 인식됩니다."
             }
         };
 
@@ -416,6 +403,9 @@ namespace GateHelper
         private Button _btnPrev;
         private Button _btnNext;
         private Button _btnCopyUrl;
+        private Button _btnDirectDownload;
+        private ToolTip _toolTip;
+        private string _directDownloadUrl;
         private Button[] _stepButtons;
 
         public static void ShowOrActivate(Form owner, bool isDark, Color accent)
@@ -440,6 +430,7 @@ namespace GateHelper
             _accent = accent;
             _borderPen = new Pen(accent, 1.5f);
             _cardBorderPen = new Pen(isDark ? Color.FromArgb(46, 58, 76) : Color.FromArgb(203, 213, 225), 1f);
+            _toolTip = new ToolTip { InitialDelay = 250, AutoPopDelay = 8000, ShowAlways = true };
 
             this.FormBorderStyle = FormBorderStyle.None;
             this.StartPosition = FormStartPosition.CenterParent;
@@ -580,12 +571,12 @@ namespace GateHelper
 
             var lblDownloadCaption = new Label
             {
-                Text = "드라이버 공식 주소:",
+                Text = "공식 주소:",
                 Font = StatusBoldFont,
                 ForeColor = fgMuted,
                 BackColor = Color.Transparent,
                 AutoSize = false,
-                Bounds = new Rectangle(12, 6, 120, 24),
+                Bounds = new Rectangle(12, 6, 68, 24),
                 TextAlign = ContentAlignment.MiddleLeft
             };
             downloadPanel.Controls.Add(lblDownloadCaption);
@@ -600,23 +591,27 @@ namespace GateHelper
                 VisitedLinkColor = linkColor,
                 BackColor = Color.Transparent,
                 AutoSize = false,
-                Bounds = new Rectangle(134, 6, 366, 24),
+                AutoEllipsis = true,
+                Bounds = new Rectangle(82, 6, 396, 24),
                 TextAlign = ContentAlignment.MiddleLeft,
                 LinkBehavior = LinkBehavior.HoverUnderline
             };
             lnkDownloadUrl.LinkClicked += (s, e) => OpenDownloadPage();
+            _toolTip.SetToolTip(lnkDownloadUrl, "공식 ChromeDriver 다운로드 페이지 열기 (바로 받기 오류 또는 Chrome 미감지 시 이용)");
             downloadPanel.Controls.Add(lnkDownloadUrl);
 
-            _btnCopyUrl = CreateFlatButton("주소 복사", new Rectangle(downloadPanel.Width - 220, 5, 92, 26),
+            _btnCopyUrl = CreateFlatButton("주소 복사", new Rectangle(downloadPanel.Width - 234, 5, 86, 26),
                 _isDark ? Color.FromArgb(30, 39, 54) : Color.FromArgb(241, 245, 249), fgMain, borderSub);
             _btnCopyUrl.Click += (s, e) => CopyDownloadUrl();
+            _toolTip.SetToolTip(_btnCopyUrl, "공식 사이트 주소를 클립보드에 복사합니다.");
             downloadPanel.Controls.Add(_btnCopyUrl);
 
-            var btnOpenUrl = CreateFlatButton("페이지 열기", new Rectangle(downloadPanel.Width - 122, 5, 112, 26),
-                Color.FromArgb(_isDark ? 36 : 24, _accent.R, _accent.G, _accent.B),
-                linkColor, _accent);
-            btnOpenUrl.Click += (s, e) => OpenDownloadPage();
-            downloadPanel.Controls.Add(btnOpenUrl);
+            _btnDirectDownload = CreateFlatButton("내 버전 바로 받기", new Rectangle(downloadPanel.Width - 142, 5, 132, 26),
+                _isDark ? Color.FromArgb(30, 39, 54) : Color.FromArgb(241, 245, 249), fgMuted, borderSub);
+            _btnDirectDownload.Enabled = false;
+            _btnDirectDownload.Click += (s, e) => OpenDirectDownloadUrl();
+            _toolTip.SetToolTip(_btnDirectDownload, "설치된 Chrome 버전을 확인하는 중입니다...");
+            downloadPanel.Controls.Add(_btnDirectDownload);
 
             // 3. 슬라이드 본문 카드
             var slideCard = new Panel
@@ -857,8 +852,11 @@ namespace GateHelper
                 _lblStatusBadge.Text = "수동 확인";
                 _lblStatusBadge.BackColor = _isDark ? Color.FromArgb(44, 52, 66) : Color.FromArgb(226, 232, 240);
                 _lblStatusBadge.ForeColor = _isDark ? Color.FromArgb(165, 180, 200) : Color.FromArgb(71, 85, 105);
+                UpdateDirectDownloadButton(null);
                 return;
             }
+
+            UpdateDirectDownloadButton(status.ChromeVersion);
 
             bool chromeUnknown = string.IsNullOrWhiteSpace(status.ChromeVersion)
                 || string.Equals(status.ChromeVersion.Trim(), "unknown", StringComparison.OrdinalIgnoreCase);
@@ -932,9 +930,25 @@ namespace GateHelper
 
         private void OpenDownloadPage()
         {
+            OpenHttpsUrl(OfficialDriverDownloadUrl);
+        }
+
+        private void OpenDirectDownloadUrl()
+        {
+            if (string.IsNullOrWhiteSpace(_directDownloadUrl))
+            {
+                OpenDownloadPage();
+                return;
+            }
+
+            OpenHttpsUrl(_directDownloadUrl);
+        }
+
+        private void OpenHttpsUrl(string targetUrl)
+        {
             try
             {
-                if (Uri.TryCreate(OfficialDriverDownloadUrl, UriKind.Absolute, out Uri uri) &&
+                if (Uri.TryCreate(targetUrl, UriKind.Absolute, out Uri uri) &&
                     uri.Scheme == Uri.UriSchemeHttps)
                 {
                     Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
@@ -944,6 +958,63 @@ namespace GateHelper
             {
                 MessageBox.Show(this, $"브라우저를 열지 못했습니다: {ex.Message}", "오류", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
+        }
+
+        private void UpdateDirectDownloadButton(string chromeVersion)
+        {
+            if (_btnDirectDownload == null || _btnDirectDownload.IsDisposed) return;
+
+            if (TryBuildDirectDownloadUrl(chromeVersion, out string url, out string cleanVersion, out bool isLegacyArchive))
+            {
+                _directDownloadUrl = url;
+                _btnDirectDownload.Enabled = true;
+                _btnDirectDownload.BackColor = Color.FromArgb(_isDark ? 36 : 24, _accent.R, _accent.G, _accent.B);
+                _btnDirectDownload.ForeColor = _isDark ? _accent : Color.FromArgb(14, 116, 144);
+                _btnDirectDownload.FlatAppearance.BorderColor = _accent;
+
+                string tip = isLegacyArchive
+                    ? $"Chrome {cleanVersion} (114 이하 구버전 아카이브 열기)\n{url}"
+                    : $"Chrome {cleanVersion}용 ChromeDriver 바로 받기\n{url}";
+                _toolTip?.SetToolTip(_btnDirectDownload, tip);
+            }
+            else
+            {
+                _directDownloadUrl = null;
+                _btnDirectDownload.Enabled = false;
+                _btnDirectDownload.BackColor = _isDark ? Color.FromArgb(30, 39, 54) : Color.FromArgb(241, 245, 249);
+                _btnDirectDownload.ForeColor = _isDark ? Color.FromArgb(156, 172, 194) : Color.FromArgb(71, 85, 105);
+                _btnDirectDownload.FlatAppearance.BorderColor = _isDark ? Color.FromArgb(52, 66, 86) : Color.FromArgb(203, 213, 225);
+                _toolTip?.SetToolTip(_btnDirectDownload, "설치된 Chrome 버전을 감지하지 못했습니다. 상단 공식 주소를 클릭해 직접 받아 주세요.");
+            }
+        }
+
+        private static bool TryBuildDirectDownloadUrl(string chromeVersion, out string url, out string cleanVersion, out bool isLegacyArchive)
+        {
+            url = null;
+            cleanVersion = null;
+            isLegacyArchive = false;
+
+            if (string.IsNullOrWhiteSpace(chromeVersion))
+                return false;
+
+            var match = Regex.Match(chromeVersion.Trim(), @"\b(\d+)\.(\d+)\.(\d+)\.(\d+)\b");
+            if (!match.Success)
+                return false;
+
+            cleanVersion = match.Value;
+            if (!int.TryParse(match.Groups[1].Value, out int major))
+                return false;
+
+            if (major >= 115)
+            {
+                string arch = Environment.Is64BitOperatingSystem ? "win64" : "win32";
+                url = $"https://storage.googleapis.com/chrome-for-testing-public/{cleanVersion}/{arch}/chromedriver-{arch}.zip";
+                return true;
+            }
+
+            isLegacyArchive = true;
+            url = LegacyDriverArchiveUrl;
+            return true;
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -964,6 +1035,7 @@ namespace GateHelper
                 }
                 _borderPen?.Dispose();
                 _cardBorderPen?.Dispose();
+                _toolTip?.Dispose();
             }
             base.Dispose(disposing);
         }

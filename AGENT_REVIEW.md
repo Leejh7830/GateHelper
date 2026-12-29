@@ -13,6 +13,26 @@
 
 ## 최신 핸드오프
 
+### Antigravity 후속 반영 — 2026-12-29 최초 사용자 가이드 `[내 버전 바로 받기]` 추가 & `?` 팝업 UX 정리 (function 전담)
+
+> **대화창 주제 고정 안내**: `function` 전담 파일(`Utils/FirstUserGuideForm.cs`, `AGENT_REVIEW.md`)만 수정했습니다.
+
+1. **`[내 버전 바로 받기]` 원클릭 직접 다운로드 버튼 추가 (`Utils/FirstUserGuideForm.cs:334, 406-408, 572-614, 936-1019`)**:
+   - **배경**: 공식 페이지(`googlechromelabs.github.io/chrome-for-testing/`)는 최신 4개 채널만 표시해 구버전 Chrome 사용자가 본인 버전 드라이버를 찾기 어려운 문제가 있었습니다.
+   - **구현 (무네트워크 원칙 유지 — 클릭 시에만 HTTPS 검증 후 브라우저 오픈)**:
+     - 로컬에서 감지된 `status.ChromeVersion`을 정규식(`\b(\d+)\.(\d+)\.(\d+)\.(\d+)\b`)으로 검증(`TryBuildDirectDownloadUrl`, `:991-1019`).
+     - **Chrome 115 이상**: OS 비트에 맞춰 `https://storage.googleapis.com/chrome-for-testing-public/{버전}/win64/chromedriver-win64.zip` (32비트는 `win32`) 자동 조합.
+     - **Chrome 114 이하**: 구 공식 아카이브(`https://chromedriver.storage.googleapis.com/index.html`)로 폴백.
+     - **Chrome 미감지**: 버튼 비활성화 + 안내 툴팁 표시.
+   - **상단 다운로드 바 단순화 및 정렬**: 중복되던 `[페이지 열기]` / `[공식 사이트]` 버튼을 제거하고 클릭 가능한 공식 주소 링크 + `[주소 복사]` + `[내 버전 바로 받기]`(`132px`, 상단 `[드라이버 폴더 열기]`와 우측 정렬) 2버튼 구조로 정리. `ToolTip` 추가 및 `Dispose` 해제(`:1038`).
+   - **STEP 1~3 안내 문구 보강 (`:349-369`)**: `[내 버전 바로 받기]` 우선 사용, `NoSuchKey` 등 오류 시 Chrome 업데이트 또는 공식 주소 이용 안내, `.zip` 압축 해제 후 `chromedriver.exe` 파일만 배치하도록 명시.
+2. **`?` 도움말 팝업(`HelpMenuPopupForm`) UX 정리 (`:17-78, 121-170, 260`)**:
+   - `1` / `2` / `ESC` 키보드 단축키 핸들러(`KeyDown`, `KeyPreview`) 및 안내 부제의 단축키 문구 제거.
+   - 팝업 최초 오픈 시 `최초 사용자 가이드` 카드가 선택/포커스된 것처럼 보이던 문제 수정: `highlighted: false`, `TabStop = false`, `Shown` 시 `ActiveControl = null` 적용(마우스 호버 시에만 강조).
+3. **검증**: 로컬 MSBuild Release Rebuild (`GateHelper.csproj`, `/p:Configuration=Release /t:Rebuild`) — **0 Warnings, 0 Errors** (`1.37s`) 및 사용자 실화면 확인 완료.
+
+---
+
 ### Muse 검토 종결 — 2026-12-29 가이드 실화면 보완 + 낮은 보완 3건 (`fde8bff`·`8f51f43`·`b8eae3c`, function 전담)
 
 - 마지막 커밋 `b8eae3c`까지 포함해 코드 대조했습니다. 반박 균형: 낮은 보완 3건 전면 동의·전량 반영 확인, 부분 동의 0건, 반박 0건. CI PASS 0/0은 Antigravity 기록(`2cebc11`)으로 접수했고, `b8eae3c`는 코드 대조만 했습니다. Windows 실폼 렌더는 미검증입니다.
