@@ -332,6 +332,122 @@ namespace GateHelper
             }
         }
 
+        /// <summary>
+        /// 최초 사용자 가이드용 Config 열기 (메인폼 OPEN CONFIG와 동일 동작, 실패 시 팝업 없이 false 반환).
+        /// </summary>
+        public bool TryOpenConfigFileSilent()
+        {
+            try
+            {
+                if (!File.Exists(_configFilePath))
+                {
+                    LogManager.LogMessage("Configuration file not found. Attempting to create...", Level.Info);
+                    CreateConfigFiles();
+                }
+
+                if (!File.Exists(_configFilePath))
+                    return false;
+
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_configFilePath)
+                {
+                    UseShellExecute = true
+                });
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LogManager.LogException(ex, Level.Warning, $"Guide silent config open failed: {_configFilePath}");
+                return false;
+            }
+        }
+
+        internal enum ConfigGuideState
+        {
+            Unknown,
+            MissingFile,
+            MissingRequired,
+            Ready
+        }
+
+        internal sealed class ConfigGuideStatus
+        {
+            public bool FileExists { get; set; }
+            public ConfigGuideState State { get; set; }
+            public string[] MissingRequiredKeys { get; set; }
+        }
+
+        /// <summary>
+        /// 최초 사용자 가이드용 settings.config 로컬 상태 진단 (네트워크 0, 실제 값 비노출).
+        /// 파일 존재 여부와 필수 4개 항목(GateOneURL, GateUserID, GateUserPW, ChromePath) 비어 있음 여부만 판정합니다.
+        /// </summary>
+        public static ConfigGuideStatus GetLocalConfigGuideStatus()
+        {
+            try
+            {
+                string path = Util.GetMetaPath("settings.config");
+                if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                {
+                    return new ConfigGuideStatus
+                    {
+                        FileExists = false,
+                        State = ConfigGuideState.MissingFile,
+                        MissingRequiredKeys = new string[0]
+                    };
+                }
+
+                var doc = new XmlDocument { XmlResolver = null };
+                var settings = new XmlReaderSettings
+                {
+                    DtdProcessing = DtdProcessing.Prohibit,
+                    XmlResolver = null
+                };
+                using (var reader = XmlReader.Create(path, settings))
+                {
+                    doc.Load(reader);
+                }
+
+                var values = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                XmlNodeList nodes = doc.SelectNodes("/configuration/appSettings/add");
+                if (nodes != null)
+                {
+                    foreach (XmlNode node in nodes)
+                    {
+                        string k = node.Attributes?["key"]?.Value;
+                        if (!string.IsNullOrWhiteSpace(k))
+                        {
+                            values[k.Trim()] = node.Attributes?["value"]?.Value ?? string.Empty;
+                        }
+                    }
+                }
+
+                string[] requiredKeys = { "GateOneURL", "GateUserID", "GateUserPW", "ChromePath" };
+                var missing = new System.Collections.Generic.List<string>();
+                foreach (string key in requiredKeys)
+                {
+                    if (!values.TryGetValue(key, out string val) || string.IsNullOrWhiteSpace(val))
+                    {
+                        missing.Add(key);
+                    }
+                }
+
+                return new ConfigGuideStatus
+                {
+                    FileExists = true,
+                    State = missing.Count == 0 ? ConfigGuideState.Ready : ConfigGuideState.MissingRequired,
+                    MissingRequiredKeys = missing.ToArray()
+                };
+            }
+            catch
+            {
+                return new ConfigGuideStatus
+                {
+                    FileExists = false,
+                    State = ConfigGuideState.Unknown,
+                    MissingRequiredKeys = new string[0]
+                };
+            }
+        }
+
         // --------------------------------------------------------------
         // 새로 추가된 메서드: 평문 암호 검출 후 자동 암호화(마이그레이션)
         // 대상 키: GateUserPW, ManagementUserPW

@@ -1533,7 +1533,11 @@ return [0, cells.length];";
                 isDark: isDark,
                 accent: accent,
                 onOpenReleaseNotes: () => Util.OpenReleaseNotes(),
-                onOpenGuide: () => FirstUserGuideForm.ShowOrActivate(this, isDark, accent));
+                onOpenGuide: () => FirstUserGuideForm.ShowOrActivate(
+                    this,
+                    isDark,
+                    accent,
+                    onOpenConfig: () => configManager != null && configManager.TryOpenConfigFileSilent()));
         }
 
 

@@ -13,6 +13,31 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-29 최초 사용자 가이드 `settings.config` 작성 안내 추가 (1순위, function 전담)
+
+> **대화창 주제 고정 안내**: `function` 전담 파일(`ConfigManager.cs`, `MainUI.cs`, `Utils/FirstUserGuideForm.cs`, `GateHelper.csproj`, `Resources/Guide/guide_step_4.png`, `Resources/Guide/guide_step_5.png`, `AGENT_REVIEW.md`)만 수정했습니다.
+
+#### 항목별 판정 및 구현 근거 (Muse 기록 및 정정본 통합 답변)
+
+1. **사진 정정본 2장 반영 & 개인정보 검수 — [전면 동의 → `EmbeddedResource` 내장 + 텍스트 전용 폴백]**
+   - `Resources/Guide/guide_step_4.png` (14.5 KB): 메인폼 `RE CONFIG` / `OPEN CONFIG` 버튼 위치 화면 (개인정보·서버명·계정 없음).
+   - `Resources/Guide/guide_step_5.png` (64.4 KB): `settings.config` 예시 항목 화면 (`GateOne address`, `GateOne ID/PW`, `Fav1~3` 등 예시 값만 표시, 실제 값 없음).
+   - `GateHelper.csproj:383-387`에 `EmbeddedResource`로 등록하고 빌드된 `GateHelper.exe`에서 `guide_step_1~5.png` 5종 매니페스트 리소스 포함을 확인했습니다. 로드 실패 시 텍스트 전용 `FallbackText`로 정상 동작합니다(`Utils/FirstUserGuideForm.cs:374-390`).
+2. **슬라이드 흐름 확장 (3단계 → 5단계) & 필수/선택 항목 구분 — [전면 동의 → 구현 완료]**
+   - `Utils/FirstUserGuideForm.cs:349-391`:
+     - `STEP 4 / 5`: 메인폼 `[OPEN CONFIG]` 및 가이드 상단 `[Config 열기]`로 설정 파일 열기 → 수정·저장 후 메인폼 `[RE CONFIG]` 반영 안내.
+     - `STEP 5 / 5`: 필수 항목(`GateOneURL`, `GateUserID`, `GateUserPW`, `ChromePath`)과 선택 항목(`EnportalURL`은 필수 아님 명시, `Favorite1~3`, `Management*`) 구분 안내.
+   - `?` 팝업 카드 제목/부제도 5단계 안내에 맞춰 갱신했습니다(`Utils/FirstUserGuideForm.cs:163-167`).
+3. **가이드 내 `[Config 열기]` 버튼 & 조용한 폴백 — [전면 동의 → 구현 완료]**
+   - `ConfigManager.cs:338-360` (`TryOpenConfigFileSilent`): 메인폼 `OPEN CONFIG`와 동일하게 `_meta/settings.config` 미존재 시 기본 파일 생성 후 실행(`UseShellExecute = true`)하되, 예외/실패 시 오류 팝업을 띄우지 않고 `false`를 반환합니다.
+   - `MainUI.cs:1531-1535`에서 콜백으로 연결했고, `Utils/FirstUserGuideForm.cs:674-682, 961-988` (`OpenConfigFileQuietly`)에서 열기 실패 시 오류 팝업 없이 상태 텍스트(`"자동 열기 실패 — 메인 화면의 [OPEN CONFIG] 버튼으로 직접 열어 주세요."`)로 조용히 폴백합니다.
+4. **로컬 자동 상태 표시 (네트워크 0, 값 비노출) — [전면 동의 → 구현 완료]**
+   - `ConfigManager.cs:383-453` (`GetLocalConfigGuideStatus`): `DtdProcessing.Prohibit` / `XmlResolver = null` 적용 `XmlReader`로 `_meta/settings.config` 존재 여부와 필수 4개 키(`GateOneURL`, `GateUserID`, `GateUserPW`, `ChromePath`)의 비어 있음 여부만 판정합니다. 실제 설정 값은 절대 읽거나 노출하지 않으며, 파싱 실패 시 `ConfigGuideState.Unknown`으로 조용히 폴백합니다.
+   - `Utils/FirstUserGuideForm.cs:639-683, 901-959`: STEP 1~3에서는 기존 ChromeDriver 다운로드 바를, STEP 4~5에서는 `settings.config` 상태 바(`설정 완료` / `필수 미입력` / `파일 없음` / `수동 확인` 배지 + `[Config 열기]`)를 전환 표시해 창 높이 증가 없이 깔끔하게 통합했고, `[새로고침]` 시 `_diagGeneration` 가드와 함께 동시 갱신합니다.
+5. **검증**: 로컬 MSBuild Release Rebuild (`GateHelper.csproj`, `/p:Configuration=Release /t:Rebuild`) — **0 Warnings, 0 Errors** (`2.25s`), `GateHelper.exe` 내장 리소스 5종(`guide_step_1~5.png`) 확인 완료. (다음 차례: 2순위 서버 목록 페이지 기록 방식)
+
+---
+
 ### Muse 기록 정정 — 2026-12-29 config 가이드 사진·버튼 (function 전담)
 
 - **사용자 지시(정정)**: 아래 우선순위 기록의 사진 1번(config 파일이 있는 폴더 화면)은 취소합니다. config 위치를 폴더 사진으로 보여주는 대신, 메인폼에 config를 여는 버튼이 있다고 가이드에서 알려주고, 그 버튼이 있는 해당 폼 위치 사진을 첨부해 주세요.

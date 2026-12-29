@@ -162,8 +162,8 @@ namespace GateHelper
 
             var cardGuide = new HelpOptionCard(
                 badgeSymbol: "▶",
-                title: "최초 사용자 가이드 (ChromeDriver)",
-                subtitle: "크롬 버전 확인 · 드라이버 수동 설치 3단계 안내",
+                title: "최초 사용자 가이드 (초기 설정)",
+                subtitle: "ChromeDriver 설치 · settings.config 작성 5단계 안내",
                 isDark: _isDark,
                 accent: _accent,
                 highlighted: false)
@@ -347,7 +347,7 @@ namespace GateHelper
         {
             new GuideSlide
             {
-                StepBadge = "STEP 1 / 3",
+                StepBadge = "STEP 1 / 5",
                 Title = "설치된 Chrome 버전 확인 및 드라이버 다운로드",
                 Description = "상단의 [내 버전 바로 받기] 버튼으로 내 Chrome 버전에 맞는 chromedriver(.zip)를 바로 받을 수 있습니다.\n오류 화면이 뜨면 Chrome을 최신 업데이트하거나 상단 공식 주소를 클릭해 앞자리 버전과 같은 드라이버를 받아 주세요.",
                 ResourceName = "GateHelper.Resources.Guide.guide_step_1.png",
@@ -355,7 +355,7 @@ namespace GateHelper
             },
             new GuideSlide
             {
-                StepBadge = "STEP 2 / 3",
+                StepBadge = "STEP 2 / 5",
                 Title = "압축 해제 후 ChromeDriver 실행 및 버전 확인 (cmd 창)",
                 Description = "받은 .zip 압축을 풀어 안의 chromedriver.exe를 실행하고, 콘솔 창의 버전이 Chrome 앞자리와 같은지 확인하세요.\n버전을 확인한 뒤에는 cmd 창을 닫아 주세요.",
                 ResourceName = "GateHelper.Resources.Guide.guide_step_2.png",
@@ -363,11 +363,27 @@ namespace GateHelper
             },
             new GuideSlide
             {
-                StepBadge = "STEP 3 / 3",
+                StepBadge = "STEP 3 / 5",
                 Title = "GateHelper.exe와 같은 폴더에 배치",
                 Description = "상단의 [드라이버 폴더 열기]를 눌러 GateHelper.exe 옆에 압축 푼 chromedriver.exe 파일만 붙여넣으세요.\n붙여넣은 뒤 [새로고침]을 누르면 버전 일치 여부를 바로 확인할 수 있습니다.",
                 ResourceName = "GateHelper.Resources.Guide.guide_step_3.png",
                 FallbackText = "[안내 이미지 없음]\nGateHelper.exe가 있는 폴더에 압축 푼 chromedriver.exe 파일만 나란히 붙여넣으면 즉시 인식됩니다."
+            },
+            new GuideSlide
+            {
+                StepBadge = "STEP 4 / 5",
+                Title = "메인 화면에서 Config 열기 (OPEN CONFIG / RE CONFIG)",
+                Description = "메인 화면 상단의 [OPEN CONFIG] 버튼 또는 가이드 상단의 [Config 열기]로 settings.config를 열 수 있습니다.\n항목을 입력·저장한 뒤에는 메인 화면의 [RE CONFIG] 버튼을 눌러 변경 사항을 반영해 주세요.",
+                ResourceName = "GateHelper.Resources.Guide.guide_step_4.png",
+                FallbackText = "[안내 이미지 없음]\n메인 화면 상단 [OPEN CONFIG] 또는 가이드 상단 [Config 열기]로 settings.config 열기 → 저장 후 [RE CONFIG] 클릭"
+            },
+            new GuideSlide
+            {
+                StepBadge = "STEP 5 / 5",
+                Title = "settings.config 필수·선택 항목 작성 (예시 기준)",
+                Description = "필수: GateOneURL(접속 주소), GateUserID, GateUserPW, ChromePath(기본값 유지 가능)를 예시처럼 입력·저장하세요.\n선택: EnportalURL(필수 아님), Favorite1~3, Management 항목은 필요할 때만 입력하면 됩니다.",
+                ResourceName = "GateHelper.Resources.Guide.guide_step_5.png",
+                FallbackText = "[안내 이미지 없음]\n필수 항목: GateOneURL, GateUserID, GateUserPW, ChromePath\n선택 항목: EnportalURL(필수 아님), Favorite1~3, ManagementUrl/ID/PW"
             }
         };
 
@@ -383,6 +399,7 @@ namespace GateHelper
 
         private readonly bool _isDark;
         private readonly Color _accent;
+        private readonly Func<bool> _onOpenConfig;
         private readonly Pen _borderPen;
         private readonly Pen _cardBorderPen;
         private readonly Bitmap[] _loadedBitmaps = new Bitmap[Slides.Length];
@@ -395,6 +412,10 @@ namespace GateHelper
         private Label _lblCounter;
         private Label _lblStatusText;
         private Label _lblStatusBadge;
+        private Panel _downloadPanel;
+        private Panel _configPanel;
+        private Label _lblConfigStatusText;
+        private Label _lblConfigStatusBadge;
         private Label _lblStepBadge;
         private Label _lblSlideTitle;
         private Label _lblSlideDesc;
@@ -408,7 +429,7 @@ namespace GateHelper
         private string _directDownloadUrl;
         private Button[] _stepButtons;
 
-        public static void ShowOrActivate(Form owner, bool isDark, Color accent)
+        public static void ShowOrActivate(Form owner, bool isDark, Color accent, Func<bool> onOpenConfig = null)
         {
             if (_activeInstance != null && !_activeInstance.IsDisposed)
             {
@@ -418,16 +439,17 @@ namespace GateHelper
                 return;
             }
 
-            _activeInstance = new FirstUserGuideForm(isDark, accent);
+            _activeInstance = new FirstUserGuideForm(isDark, accent, onOpenConfig);
             _activeInstance.FormClosed += (s, e) => { _activeInstance = null; };
             _activeInstance.Show(owner);
             _activeInstance.Activate();
         }
 
-        private FirstUserGuideForm(bool isDark, Color accent)
+        private FirstUserGuideForm(bool isDark, Color accent, Func<bool> onOpenConfig)
         {
             _isDark = isDark;
             _accent = accent;
+            _onOpenConfig = onOpenConfig;
             _borderPen = new Pen(accent, 1.5f);
             _cardBorderPen = new Pen(isDark ? Color.FromArgb(46, 58, 76) : Color.FromArgb(203, 213, 225), 1f);
             _toolTip = new ToolTip { InitialDelay = 250, AutoPopDelay = 8000, ShowAlways = true };
@@ -471,7 +493,7 @@ namespace GateHelper
 
             var lblHeader = new Label
             {
-                Text = "최초 사용자 가이드 — ChromeDriver 수동 설치",
+                Text = "최초 사용자 가이드 — ChromeDriver · Config 설정",
                 Font = HeaderFont,
                 ForeColor = _accent,
                 BackColor = Color.Transparent,
@@ -557,17 +579,17 @@ namespace GateHelper
             btnOpenFolder.Click += (s, e) => OpenDriverFolder();
             statusPanel.Controls.Add(btnOpenFolder);
 
-            // 2-2. 공식 버전별 ChromeDriver 다운로드 주소 바 (클릭 시에만 브라우저 열기/복사, 자동 조회 0)
-            var downloadPanel = new Panel
+            // 2-2. 공식 버전별 ChromeDriver 다운로드 주소 바 (STEP 1~3 표시, 클릭 시에만 브라우저 열기/복사, 자동 조회 0)
+            _downloadPanel = new Panel
             {
                 Bounds = new Rectangle(16, 106, this.ClientSize.Width - 32, 36),
                 BackColor = surfaceBg
             };
-            downloadPanel.Paint += (s, e) =>
+            _downloadPanel.Paint += (s, e) =>
             {
-                e.Graphics.DrawRectangle(_cardBorderPen, 0, 0, downloadPanel.Width - 1, downloadPanel.Height - 1);
+                e.Graphics.DrawRectangle(_cardBorderPen, 0, 0, _downloadPanel.Width - 1, _downloadPanel.Height - 1);
             };
-            this.Controls.Add(downloadPanel);
+            this.Controls.Add(_downloadPanel);
 
             var lblDownloadCaption = new Label
             {
@@ -579,7 +601,7 @@ namespace GateHelper
                 Bounds = new Rectangle(12, 6, 68, 24),
                 TextAlign = ContentAlignment.MiddleLeft
             };
-            downloadPanel.Controls.Add(lblDownloadCaption);
+            _downloadPanel.Controls.Add(lblDownloadCaption);
 
             Color linkColor = _isDark ? _accent : Color.FromArgb(14, 116, 144);
             var lnkDownloadUrl = new LinkLabel
@@ -598,20 +620,65 @@ namespace GateHelper
             };
             lnkDownloadUrl.LinkClicked += (s, e) => OpenDownloadPage();
             _toolTip.SetToolTip(lnkDownloadUrl, "공식 ChromeDriver 다운로드 페이지 열기 (바로 받기 오류 또는 Chrome 미감지 시 이용)");
-            downloadPanel.Controls.Add(lnkDownloadUrl);
+            _downloadPanel.Controls.Add(lnkDownloadUrl);
 
-            _btnCopyUrl = CreateFlatButton("주소 복사", new Rectangle(downloadPanel.Width - 234, 5, 86, 26),
+            _btnCopyUrl = CreateFlatButton("주소 복사", new Rectangle(_downloadPanel.Width - 234, 5, 86, 26),
                 _isDark ? Color.FromArgb(30, 39, 54) : Color.FromArgb(241, 245, 249), fgMain, borderSub);
             _btnCopyUrl.Click += (s, e) => CopyDownloadUrl();
             _toolTip.SetToolTip(_btnCopyUrl, "공식 사이트 주소를 클립보드에 복사합니다.");
-            downloadPanel.Controls.Add(_btnCopyUrl);
+            _downloadPanel.Controls.Add(_btnCopyUrl);
 
-            _btnDirectDownload = CreateFlatButton("내 버전 바로 받기", new Rectangle(downloadPanel.Width - 142, 5, 132, 26),
+            _btnDirectDownload = CreateFlatButton("내 버전 바로 받기", new Rectangle(_downloadPanel.Width - 142, 5, 132, 26),
                 _isDark ? Color.FromArgb(30, 39, 54) : Color.FromArgb(241, 245, 249), fgMuted, borderSub);
             _btnDirectDownload.Enabled = false;
             _btnDirectDownload.Click += (s, e) => OpenDirectDownloadUrl();
             _toolTip.SetToolTip(_btnDirectDownload, "설치된 Chrome 버전을 확인하는 중입니다...");
-            downloadPanel.Controls.Add(_btnDirectDownload);
+            _downloadPanel.Controls.Add(_btnDirectDownload);
+
+            // 2-3. settings.config 상태 & 바로열기 바 (STEP 4~5 표시, 로컬 전용·값 비노출)
+            _configPanel = new Panel
+            {
+                Bounds = new Rectangle(16, 106, this.ClientSize.Width - 32, 36),
+                BackColor = surfaceBg,
+                Visible = false
+            };
+            _configPanel.Paint += (s, e) =>
+            {
+                e.Graphics.DrawRectangle(_cardBorderPen, 0, 0, _configPanel.Width - 1, _configPanel.Height - 1);
+            };
+            this.Controls.Add(_configPanel);
+
+            _lblConfigStatusText = new Label
+            {
+                Text = "settings.config 상태 확인 중...",
+                Font = StatusFont,
+                ForeColor = fgMain,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                AutoEllipsis = true,
+                Bounds = new Rectangle(12, 6, 444, 24),
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            _configPanel.Controls.Add(_lblConfigStatusText);
+
+            _lblConfigStatusBadge = new Label
+            {
+                Text = "확인 중",
+                Font = StatusBoldFont,
+                ForeColor = fgMuted,
+                BackColor = _isDark ? Color.FromArgb(36, 45, 62) : Color.FromArgb(226, 232, 240),
+                AutoSize = false,
+                Bounds = new Rectangle(_configPanel.Width - 260, 6, 108, 24),
+                TextAlign = ContentAlignment.MiddleCenter
+            };
+            _configPanel.Controls.Add(_lblConfigStatusBadge);
+
+            var btnOpenConfig = CreateFlatButton("Config 열기", new Rectangle(_configPanel.Width - 142, 5, 132, 26),
+                Color.FromArgb(_isDark ? 36 : 24, _accent.R, _accent.G, _accent.B),
+                linkColor, _accent);
+            btnOpenConfig.Click += (s, e) => OpenConfigFileQuietly();
+            _toolTip.SetToolTip(btnOpenConfig, "메인 화면의 [OPEN CONFIG]와 동일하게 settings.config를 바로 엽니다.");
+            _configPanel.Controls.Add(btnOpenConfig);
 
             // 3. 슬라이드 본문 카드
             var slideCard = new Panel
@@ -771,6 +838,10 @@ namespace GateHelper
             _lblSlideTitle.Text = slide.Title;
             _lblSlideDesc.Text = slide.Description;
 
+            bool isConfigSlide = _currentIndex >= 3;
+            if (_downloadPanel != null) _downloadPanel.Visible = !isConfigSlide;
+            if (_configPanel != null) _configPanel.Visible = isConfigSlide;
+
             Bitmap bmp = GetOrLoadSlideBitmap(_currentIndex);
             if (bmp != null)
             {
@@ -831,16 +902,89 @@ namespace GateHelper
             int gen = ++_diagGeneration;
             try
             {
-                var status = await Task.Run(() => ChromeDriverManager.GetLocalDriverGuideStatus());
+                var result = await Task.Run(() => Tuple.Create(
+                    ChromeDriverManager.GetLocalDriverGuideStatus(),
+                    ConfigManager.GetLocalConfigGuideStatus()));
                 if (this.IsDisposed || !this.IsHandleCreated || gen != _diagGeneration) return;
-                ApplyDiagnosticsUi(status);
+                ApplyDiagnosticsUi(result.Item1);
+                ApplyConfigDiagnosticsUi(result.Item2);
             }
             catch
             {
                 if (!this.IsDisposed && this.IsHandleCreated && gen == _diagGeneration)
                 {
                     ApplyDiagnosticsUi(null);
+                    ApplyConfigDiagnosticsUi(null);
                 }
+            }
+        }
+
+        private void ApplyConfigDiagnosticsUi(ConfigManager.ConfigGuideStatus status)
+        {
+            if (_lblConfigStatusText == null || _lblConfigStatusText.IsDisposed) return;
+
+            if (status == null || status.State == ConfigManager.ConfigGuideState.Unknown)
+            {
+                _lblConfigStatusText.Text = "settings.config 자동 확인 불가 — 직접 열어 필수 항목을 확인해 주세요.";
+                _lblConfigStatusBadge.Text = "수동 확인";
+                _lblConfigStatusBadge.BackColor = _isDark ? Color.FromArgb(44, 52, 66) : Color.FromArgb(226, 232, 240);
+                _lblConfigStatusBadge.ForeColor = _isDark ? Color.FromArgb(165, 180, 200) : Color.FromArgb(71, 85, 105);
+                return;
+            }
+
+            switch (status.State)
+            {
+                case ConfigManager.ConfigGuideState.Ready:
+                    _lblConfigStatusText.Text = "settings.config 확인됨 — 필수 4개 항목 입력 완료";
+                    _lblConfigStatusBadge.Text = "설정 완료";
+                    _lblConfigStatusBadge.BackColor = _isDark ? Color.FromArgb(20, 62, 48) : Color.FromArgb(209, 250, 229);
+                    _lblConfigStatusBadge.ForeColor = _isDark ? Color.FromArgb(52, 211, 153) : Color.FromArgb(4, 120, 87);
+                    break;
+                case ConfigManager.ConfigGuideState.MissingRequired:
+                    string missing = (status.MissingRequiredKeys != null && status.MissingRequiredKeys.Length > 0)
+                        ? string.Join(", ", status.MissingRequiredKeys)
+                        : "필수 항목";
+                    _lblConfigStatusText.Text = $"settings.config 필수 항목 비어 있음: {missing}";
+                    _lblConfigStatusBadge.Text = "필수 미입력";
+                    _lblConfigStatusBadge.BackColor = _isDark ? Color.FromArgb(68, 48, 18) : Color.FromArgb(254, 243, 199);
+                    _lblConfigStatusBadge.ForeColor = _isDark ? Color.FromArgb(251, 191, 36) : Color.FromArgb(180, 83, 9);
+                    break;
+                case ConfigManager.ConfigGuideState.MissingFile:
+                    _lblConfigStatusText.Text = "settings.config 파일 없음 — [Config 열기]를 누르면 자동 생성됩니다.";
+                    _lblConfigStatusBadge.Text = "파일 없음";
+                    _lblConfigStatusBadge.BackColor = _isDark ? Color.FromArgb(72, 26, 36) : Color.FromArgb(254, 226, 226);
+                    _lblConfigStatusBadge.ForeColor = _isDark ? Color.FromArgb(251, 113, 133) : Color.FromArgb(185, 28, 28);
+                    break;
+            }
+        }
+
+        private void OpenConfigFileQuietly()
+        {
+            bool opened = false;
+            try
+            {
+                if (_onOpenConfig != null)
+                {
+                    opened = _onOpenConfig();
+                }
+                else
+                {
+                    string path = Util.GetMetaPath("settings.config");
+                    if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
+                    {
+                        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+                        opened = true;
+                    }
+                }
+            }
+            catch
+            {
+                opened = false;
+            }
+
+            if (!opened && _lblConfigStatusText != null && !_lblConfigStatusText.IsDisposed)
+            {
+                _lblConfigStatusText.Text = "자동 열기 실패 — 메인 화면의 [OPEN CONFIG] 버튼으로 직접 열어 주세요.";
             }
         }
 
