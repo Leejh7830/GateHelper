@@ -43,6 +43,9 @@ namespace GateHelper
             UpdateStatusButtonUI(entry.Status);
             UpdatePriorityButtonUI(entry.Priority);
 
+            // 항목별 Undo/Redo 베이스라인 최초 1회 초기화 (타 항목 이동 후 복귀 시 기존 스택 유지)
+            _undoManager.InitializeEntryIfNeeded(entry);
+
             // 이미지 썸네일 스트립 및 뷰어 갱신
             BuildThumbnailStrip();
 
@@ -165,13 +168,29 @@ namespace GateHelper
 
         private void txtDetail_TextChanged(object sender, EventArgs e)
         {
-            if (_isBinding || _selectedEntry == null) return;
+            if (_isBinding || _isApplyingUndoRedo || _selectedEntry == null) return;
+
+            // 자체 다단계 Undo 스택에 편집 기록 (연속 타이핑 묶음 / 삭제·붙여넣기 분리)
+            if (sender is TextBox tb)
+            {
+                WorkLogTextField? field = null;
+                if (ReferenceEquals(tb, txtTitle)) field = WorkLogTextField.Title;
+                else if (ReferenceEquals(tb, txtContent)) field = WorkLogTextField.Content;
+                else if (ReferenceEquals(tb, txtMemo)) field = WorkLogTextField.Memo;
+
+                if (field.HasValue)
+                {
+                    _undoManager.RecordEdit(_selectedEntry, field.Value, tb.Text, tb.SelectionStart, _pendingEditAction);
+                    _pendingEditAction = TextEditAction.Auto;
+                }
+            }
 
             _selectedEntry.Title = txtTitle.Text;
             _selectedEntry.Tags = txtTags.Text;
             _selectedEntry.Content = txtContent.Text;
             _selectedEntry.Memo = txtMemo.Text;
             _selectedEntry.Touch();
+            _isDirty = true;
             ShowAutoSavingStatus();
 
             OlvWorkLog.RefreshObject(_selectedEntry);
@@ -179,11 +198,181 @@ namespace GateHelper
             _saveDebounceTimer.Start();
         }
 
+        private WorkLogTextField ResolveActiveUndoField()
+        {
+            if (txtTitle.Focused) return WorkLogTextField.Title;
+            if (txtContent.Focused) return WorkLogTextField.Content;
+            if (txtMemo.Focused) return WorkLogTextField.Memo;
+            return _undoManager.GetLastEditedField(_selectedEntry);
+        }
+
+        private TextBox GetTextBoxForField(WorkLogTextField field)
+        {
+            switch (field)
+            {
+                case WorkLogTextField.Title: return txtTitle;
+                case WorkLogTextField.Memo: return txtMemo;
+                case WorkLogTextField.Content:
+                default: return txtContent;
+            }
+        }
+
+        private void ApplySnapshotToEditor(WorkLogTextField field, TextSnapshot snapshot)
+        {
+            _isApplyingUndoRedo = true;
+            try
+            {
+                if (field == WorkLogTextField.Memo && !_isMemoTabActive)
+                    SwitchDetailTab(true);
+                else if (field == WorkLogTextField.Content && _isMemoTabActive)
+                    SwitchDetailTab(false);
+
+                TextBox tb = GetTextBoxForField(field);
+                tb.Text = snapshot.Text;
+                int caret = Math.Max(0, Math.Min(snapshot.CaretIndex, tb.Text.Length));
+                tb.SelectionStart = caret;
+                tb.SelectionLength = 0;
+                tb.ScrollToCaret();
+                if (!tb.Focused) tb.Focus();
+
+                _selectedEntry.Title = txtTitle.Text;
+                _selectedEntry.Content = txtContent.Text;
+                _selectedEntry.Memo = txtMemo.Text;
+                _selectedEntry.Touch();
+                _isDirty = true;
+
+                ShowAutoSavingStatus();
+                OlvWorkLog.RefreshObject(_selectedEntry);
+                _saveDebounceTimer.Stop();
+                _saveDebounceTimer.Start();
+            }
+            finally
+            {
+                _isApplyingUndoRedo = false;
+            }
+        }
+
+        private void PerformUndo()
+        {
+            if (_selectedEntry == null) return;
+            WorkLogTextField field = ResolveActiveUndoField();
+            if (_undoManager.TryUndo(_selectedEntry, field, out TextSnapshot restored))
+            {
+                ApplySnapshotToEditor(field, restored);
+            }
+        }
+
+        private void PerformRedo()
+        {
+            if (_selectedEntry == null) return;
+            WorkLogTextField field = ResolveActiveUndoField();
+            if (_undoManager.TryRedo(_selectedEntry, field, out TextSnapshot restored))
+            {
+                ApplySnapshotToEditor(field, restored);
+            }
+        }
+
+        private void lblLastUpdated_Click(object sender, EventArgs e)
+        {
+            if (_selectedEntry == null || _menuBackup == null) return;
+
+            _menuBackup.Items.Clear();
+            DateTime? bakTime = _repo.GetBackupLastWriteTime();
+            if (bakTime.HasValue)
+            {
+                var itemRestore = new ToolStripMenuItem($"↩ 현재 항목 직전 백업에서 복원 ({bakTime.Value:MM-dd HH:mm:ss})")
+                {
+                    BackColor = Color.FromArgb(22, 27, 34),
+                    ForeColor = Color.FromArgb(230, 237, 243),
+                    Padding = new Padding(8, 5, 8, 5)
+                };
+                itemRestore.Click += (s, ev) => RestoreSelectedEntryFromBackup();
+                _menuBackup.Items.Add(itemRestore);
+            }
+            else
+            {
+                var itemNone = new ToolStripMenuItem("복원 가능한 직전 백업(.bak)이 없습니다")
+                {
+                    Enabled = false,
+                    BackColor = Color.FromArgb(22, 27, 34),
+                    ForeColor = Color.FromArgb(140, 150, 165),
+                    Padding = new Padding(8, 5, 8, 5)
+                };
+                _menuBackup.Items.Add(itemNone);
+            }
+
+            _menuBackup.Show(lblLastUpdated, 0, lblLastUpdated.Height);
+        }
+
+        private void RestoreSelectedEntryFromBackup()
+        {
+            if (_selectedEntry == null) return;
+
+            var backupData = _repo.LoadBackup();
+            if (backupData == null || backupData.Items == null)
+            {
+                MessageBox.Show("직전 백업 파일(.bak)을 읽을 수 없습니다.", "복원 불가", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            var backupEntry = backupData.Items.FirstOrDefault(x => x != null && x.No == _selectedEntry.No);
+            if (backupEntry == null)
+            {
+                MessageBox.Show($"직전 백업 파일에 #{_selectedEntry.No} 항목이 존재하지 않습니다.", "복원 불가", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            DateTime? bakTime = _repo.GetBackupLastWriteTime();
+            string bakTimeText = bakTime.HasValue ? bakTime.Value.ToString("yyyy-MM-dd HH:mm:ss") : "알 수 없음";
+            string msg =
+                $"#{_selectedEntry.No} 항목을 직전 백업(.bak) 상태로 복원하시겠습니까?\r\n\r\n" +
+                $"• 백업 시각: {bakTimeText}\r\n" +
+                $"• 현재 제목: {_selectedEntry.Title}\r\n" +
+                $"• 백업 제목: {backupEntry.Title}\r\n\r\n" +
+                $"(다른 항목에는 영향이 없으며, 복원 직후 Ctrl+Z로 되돌릴 수 있습니다.)";
+
+            var res = MessageBox.Show(msg, "직전 백업 복원 확인", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+            if (res != DialogResult.Yes) return;
+
+            // 복원 직전 상태를 Undo 스택에 명시적으로 남겨 복원 자체도 Ctrl+Z로 되돌릴 수 있도록 보장
+            _undoManager.RecordEdit(_selectedEntry, WorkLogTextField.Title, backupEntry.Title, backupEntry.Title.Length, TextEditAction.ExplicitBoundary);
+            _undoManager.RecordEdit(_selectedEntry, WorkLogTextField.Content, backupEntry.Content, backupEntry.Content.Length, TextEditAction.ExplicitBoundary);
+            _undoManager.RecordEdit(_selectedEntry, WorkLogTextField.Memo, backupEntry.Memo, backupEntry.Memo.Length, TextEditAction.ExplicitBoundary);
+
+            _isApplyingUndoRedo = true;
+            try
+            {
+                _selectedEntry.Title = backupEntry.Title ?? "";
+                _selectedEntry.Content = backupEntry.Content ?? "";
+                _selectedEntry.Memo = backupEntry.Memo ?? "";
+                _selectedEntry.Status = backupEntry.Status ?? _selectedEntry.Status;
+                _selectedEntry.Priority = backupEntry.Priority ?? _selectedEntry.Priority;
+                _selectedEntry.Touch();
+                _isDirty = true;
+
+                txtTitle.Text = _selectedEntry.Title;
+                txtContent.Text = _selectedEntry.Content;
+                txtMemo.Text = _selectedEntry.Memo;
+                UpdateStatusButtonUI(_selectedEntry.Status);
+                UpdatePriorityButtonUI(_selectedEntry.Priority);
+                OlvWorkLog.RefreshObject(_selectedEntry);
+                UpdateStatsHud();
+            }
+            finally
+            {
+                _isApplyingUndoRedo = false;
+            }
+
+            SaveData();
+            ToastNotification.Show($"#{_selectedEntry.No} 항목을 직전 백업으로 복원했습니다.", "백업 복원 완료", ToastIcon.Success, 2500);
+        }
+
         private void dtpDate_ValueChanged(object sender, EventArgs e)
         {
             if (_isBinding || _selectedEntry == null) return;
             _selectedEntry.Date = dtpDate.Value;
             _selectedEntry.Touch();
+            _isDirty = true;
             ShowAutoSavingStatus();
             OlvWorkLog.RefreshObject(_selectedEntry);
             _saveDebounceTimer.Stop();
@@ -202,6 +391,7 @@ namespace GateHelper
 
             _selectedEntry.Status = newStatus;
             _selectedEntry.Touch();
+            _isDirty = true;
             ShowAutoSavingStatus();
             UpdateStatusButtonUI(newStatus);
 
@@ -223,6 +413,7 @@ namespace GateHelper
 
             _selectedEntry.Priority = newPriority;
             _selectedEntry.Touch();
+            _isDirty = true;
             ShowAutoSavingStatus();
             UpdatePriorityButtonUI(newPriority);
 
@@ -308,7 +499,7 @@ namespace GateHelper
         {
             lblLastUpdated.Text = $"✓ 자동 저장됨 ({dt:MM-dd HH:mm})";
             lblLastUpdated.ForeColor = CurrentPalette.TextMuted;
-            _toolTip.SetToolTip(lblLastUpdated, $"마지막 자동 저장: {dt:yyyy-MM-dd HH:mm:ss} (Ctrl+S 즉시 저장)");
+            _toolTip.SetToolTip(lblLastUpdated, $"마지막 자동 저장: {dt:yyyy-MM-dd HH:mm:ss} (Ctrl+S 즉시 저장 · 클릭: 직전 백업 복원)");
         }
 
         private void btnSaveEntry_Click(object sender, EventArgs e)
@@ -339,6 +530,7 @@ namespace GateHelper
                 _repo.DeleteImages(_selectedEntry.ImagePaths);
             }
 
+            _undoManager.RemoveEntry(_selectedEntry);
             _items.Remove(_selectedEntry);
             OlvWorkLog.RemoveObject(_selectedEntry);
             SaveData();

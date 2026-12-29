@@ -23,13 +23,26 @@ namespace GateHelper
 
         // --- 데이터 I/O ---
 
-        public WorkLogData Load()
+        public string BackupPath => _dataPath + ".bak";
+
+        public bool HasBackup() => File.Exists(BackupPath);
+
+        public DateTime? GetBackupLastWriteTime()
+        {
+            return File.Exists(BackupPath) ? (DateTime?)File.GetLastWriteTime(BackupPath) : null;
+        }
+
+        public WorkLogData Load() => LoadFromPath(_dataPath);
+
+        public WorkLogData LoadBackup() => File.Exists(BackupPath) ? LoadFromPath(BackupPath) : null;
+
+        private WorkLogData LoadFromPath(string path)
         {
             try
             {
-                if (!File.Exists(_dataPath)) return new WorkLogData();
+                if (!File.Exists(path)) return new WorkLogData();
 
-                string json = File.ReadAllText(_dataPath);
+                string json = File.ReadAllText(path);
                 if (string.IsNullOrWhiteSpace(json)) return new WorkLogData();
 
                 WorkLogData data = null;

@@ -370,6 +370,7 @@
     <Compile Include="WorkLog\WorkLogModel.cs" />
     <Compile Include="WorkLog\WorkLogRepository.cs" />
     <Compile Include="WorkLog\WorkLogService.cs" />
+    <Compile Include="WorkLog\WorkLogUndoManager.cs" />
     <Compile Include="WorkLog\WorkLogDeepZoomViewer.cs">
       <SubType>UserControl</SubType>
     </Compile>

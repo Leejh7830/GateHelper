@@ -13,6 +13,48 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2026-12-28 워크로그 다단계 되돌리기·직전 백업 복원 구현 (worklog 전담)
+
+> **대화창 주제 고정 안내**: `worklog` 전담 항목(`WorkLog/*`, `GateHelper.csproj`, `AGENT_REVIEW.md`)만 수정했습니다.
+
+#### 항목별 판정 및 구현 근거
+
+1. **① 편집 기록 스택 (자체 다단계 Undo/Redo) — [전면 동의 → 구현 완료]**
+   - **구현**: Win32 `TextBox`의 1단계 기본 Undo를 우회하기 위해 전용 메모리 스택 매니저 `WorkLog/WorkLogUndoManager.cs`를 신설하고 `GateHelper.csproj:373`에 등록했습니다.
+   - `WorkLog/WorkLogForm.cs:405-433`: `ProcessCmdKey`에서 `Ctrl+Z`(되돌리기)와 `Ctrl+Y` / `Ctrl+Shift+Z`(다시 실행)를 Win32 Edit 컨트롤보다 먼저 가로채 `PerformUndo()`/`PerformRedo()`(`WorkLog/WorkLogForm.DetailAndImages.cs:255-273`)를 실행합니다. 검색창(`txtSearch`)과 번호 수정창(`_txtEditNo`)은 기존 기본 동작을 유지합니다.
+   - 제목(`txtTitle`), 본문(`txtContent`), 메모(`txtMemo`) 3개 필드를 모두 지원하며, 텍스트박스 외부에 포커스가 있어도 해당 항목의 마지막 편집 필드를 자동 추적해 되돌립니다(`ResolveActiveUndoField`, `:198-204`).
+
+2. **② 묶음 단위 (연속 타이핑 묶음 · 삭제/붙여넣기 분리) — [전면 동의 → 구현 완료]**
+   - `WorkLog/WorkLogUndoManager.cs:136-184` (`RecordEdit`, `ClassifyEdit`):
+     - **연속 타이핑(한글 IME 조합 포함)**: 글자 수 변화 `0`(한글 조합 중) 또는 `+1` 입력이 `1000ms` 이내·연속 커서 위치에서 이어지면 하나의 단계로 묶습니다. 단, `1000ms` 이상 멈춤·커서 점프(`>2자`)·줄바꿈(Enter)·`30자` 연속 입력 도달 시 새 단계로 분리해 한 번에 과도하게 지워지지 않게 했습니다.
+     - **붙여넣기·삭제 분리**: `Ctrl+V`/`Shift+Insert`(또는 `+2자` 이상 급증)는 `Paste`, `Ctrl+X`/`Shift+Delete`(또는 `-2자` 이상 일괄 삭제)는 `BulkDelete`로 판정해 즉시 별도 단계로 분리합니다. 입력↔단일 삭제 전환도 항상 새 단계로 분리합니다.
+
+3. **③ 기록 유지 범위 (항목별 스택 유지) — [전면 동의 → 항목별 스택 유지 구현]**
+   - **설계 근거**: `Dictionary<WorkLogEntry, EntryUndoBundle>`로 항목 인스턴스 참조별·필드별 스택을 유지합니다(`WorkLog/WorkLogUndoManager.cs:76-112`). `BindDetailView`(`WorkLog/WorkLogForm.DetailAndImages.cs:47`)는 `InitializeEntryIfNeeded(entry)`만 호출하므로 다른 항목을 클릭했다가 돌아와도 기존 스택이 초기화되지 않습니다. `#No` 번호를 인라인 수정해도 참조 키라 기록이 유지되며, 항목 삭제 시 `RemoveEntry(entry)`(`WorkLogForm.DetailAndImages.cs:544`)로 즉시 해제합니다.
+   - **메모리·복잡도**: `LinkedList<TextSnapshot>` 기반 O(1) Push/Pop/Evict, 필드당 최대 `50단계`(`MaxStepsPerField`), 전체 총 문자량 `2,000,000자`(~4MB UTF-16, `MaxTotalChars`) 상한을 적용해 초과 시 가장 오래 손대지 않은 항목의 오래된 스냅샷부터 자동 정리합니다(`EnforceLimits`, `:288-334`).
+
+4. **④ 자동 저장 전 스냅샷 (재시작 후 복원) — [부분 동의 → 기존 `.bak` 1세대 백업 재사용 + 종료 시 불필요 덮어쓰기 차단 + 항목 단위 복원 메뉴 제공]**
+   - **부분 동의 사유**: 매 편집마다 별도 스냅샷 파일을 새로 쓰면 Zero-Resource(디스크 I/O 최소화) 원칙에 어긋납니다. 이미 `WorkLogRepository.Save()`(`WorkLog/WorkLogRepository.cs:117-125`)가 `File.Replace`로 직전 1세대 백업(`_meta/WorkLog.json.bak`)을 원자적으로 생성하고 있으므로 이를 재사용하는 것이 가장 안전하고 가볍습니다.
+   - **핵심 보완 2건**:
+     - 기존 `WorkLogForm_FormClosing`은 변경이 없어도 무조건 `SaveData()`를 호출해 창을 닫을 때 `.bak`을 현재 상태와 동일하게 덮어쓰는 문제가 있었습니다. `_isDirty` 플래그를 도입해 **미저장 변경이 있을 때만 종료 저장**하도록 수정(`WorkLog/WorkLogForm.cs:773-786`)해 직전 백업 보존력을 높였습니다.
+     - `WorkLogRepository`에 `HasBackup()`, `GetBackupLastWriteTime()`, `LoadBackup()`(`WorkLog/WorkLogRepository.cs:26-41`)을 추가하고, 우측 상단 자동 저장 상태 라벨(`lblLastUpdated`) 클릭 시 **`↩ 현재 항목 직전 백업에서 복원`** 메뉴(`lblLastUpdated_Click` / `RestoreSelectedEntryFromBackup`, `WorkLog/WorkLogForm.DetailAndImages.cs:275-363`)를 제공합니다. 전체 파일 덮어쓰기 대신 **현재 선택 항목만** 백업 시각·제목 비교 확인창(기본값 '아니오')을 거쳐 복원하며, 복원 직전 상태도 `ExplicitBoundary`로 Undo 스택에 기록해 복원 자체도 `Ctrl+Z`로 되돌릴 수 있습니다.
+
+5. **⑤ 자동 저장과의 상호작용·성능 — [전면 동의 → 구현 완료]**
+   - `SaveData()` 및 `_saveDebounceTimer`는 Undo/Redo 스택을 일절 건드리지 않습니다.
+   - `ApplySnapshotToEditor`(`WorkLog/WorkLogForm.DetailAndImages.cs:220-253`) 실행 중에는 `_isApplyingUndoRedo = true` 가드로 `txtDetail_TextChanged` 재진입(중복 Push)을 차단하고, 복원된 내용을 모델·목록에 반영한 뒤 자동 저장 타이머만 자연스럽게 재시작합니다. 추가 타이머나 백그라운드 스레드 없이 유휴 CPU 0.0%를 유지합니다.
+
+#### 검증 결과
+- **MSBuild Release Rebuild**: **`0 Warnings, 0 Errors`**.
+- **격리 단위 검증 하네스 (6개 시나리오 전수 통과)**:
+  - `ALL_PASS=True | S1_TitleDel=True S2_KoreanCoalesce=True S3_PasteDelSplit=True S4_PerEntry=True S5_Caps=True S6_BakRestore=True`
+  - 제목 전체 삭제 후 Undo/Redo 복원(`S1`), 한글 IME 조합 포함 연속 타이핑 묶음 및 1.2초 휴지 분리(`S2`), 붙여넣기·삭제 단계 분리(`S3`), 타 항목 전환 후 스택 보존 및 삭제 정리(`S4`), 50단계·200만 자 상한 강제(`S5`), 격리 임시 디렉토리 `.bak` 직전 백업 복원(`S6`) 전수 검증 완료.
+- **실제 `WorkLogForm` WinForms UI 사용자 시뮬레이션 (5개 시나리오 전수 통과 + 숨은 결함 1건 추가 수정)**:
+  - `UI_SIM_PASS=True | U1_TitleUndoRedo=True U2_SwitchEntryPersist=True U3_MemoAutoTabUndo=True U4_SearchPassThrough=True U5_ClosePreservesBak=True`
+  - 실제 폼을 격리 임시 데이터 파일로 띄워 제목 삭제→자동저장→`Ctrl+Z`/`Ctrl+Y`/`Ctrl+Shift+Z`(`U1`), 항목 #1↔#2 전환 후 각 스택 보존(`U2`), 메모 편집 후 본문 탭·목록 포커스 상태에서 `Ctrl+Z` 시 메모 탭 자동 전환 및 복원(`U3`), 검색창 `Ctrl+Z` 기본 동작 유지(`U4`), 저장 직후 창 닫기 시 `.bak` 미덮어쓰기(`U5`) 전수 통과.
+  - **UI 시뮬레이션 중 발견·수정**: `SaveData()`(`WorkLog/WorkLogForm.cs:518`)가 `_saveDebounceTimer?.Stop()`을 호출하지 않아 `Ctrl+S` 직후 창을 닫으면 타이머 잔여 상태로 `FormClosing`이 재저장하며 `.bak`을 덮어쓰는 결함을 발견해 즉시 수정 후 재빌드·통과 확인했습니다.
+
+---
+
 ### Muse 기록 — 2026-12-28 워크로그 되돌리기 개선 지시 (worklog 전담)
 
 - **사용자 현장 불편**: 워크로그 자동 저장이 너무 빨라, 기존 항목 제목을 잘못 지웠는데 바로 저장돼 되돌릴 수 없었습니다. 현재 Ctrl+Z는 짧은 단어 단위만 되돌려 이전 기록까지 거슬러 올라가지 못합니다. 윈도우 메모장처럼 자연스러운 속도로 이전 기록까지 되돌리기를 원합니다.

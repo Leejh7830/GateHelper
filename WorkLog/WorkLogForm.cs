@@ -18,6 +18,7 @@ namespace GateHelper
     {
         private readonly WorkLogRepository _repo = new WorkLogRepository();
         private readonly WorkLogService _service = new WorkLogService();
+        private readonly WorkLogUndoManager _undoManager = new WorkLogUndoManager();
         private readonly MaterialSkinManager _materialSkinManager;
 
         private List<WorkLogEntry> _items = new List<WorkLogEntry>();
@@ -30,6 +31,9 @@ namespace GateHelper
         private string _currentSearchQuery = string.Empty;
         private string _quickFilter = "ALL"; // ALL, ING, OPEN, TODAY, HIGH
         private bool _isBinding = false;
+        private bool _isApplyingUndoRedo = false;
+        private bool _isDirty = false;
+        private TextEditAction _pendingEditAction = TextEditAction.Auto;
 
         private Timer _searchDebounceTimer;
         private Timer _saveDebounceTimer;
@@ -37,6 +41,7 @@ namespace GateHelper
 
         private ContextMenuStrip _menuStatus;
         private ContextMenuStrip _menuPriority;
+        private ContextMenuStrip _menuBackup;
         private ToolTip _toolTip;
 
         // GDI+ 캐시 브러시 & 폰트 (제로 리소스 준수)
@@ -198,6 +203,16 @@ namespace GateHelper
                 item.Click += (s, e) => SetEntryPriority(key);
                 _menuPriority.Items.Add(item);
             }
+
+            // 3. 직전 백업(.bak) 복원 메뉴 (자동 저장 상태 라벨 클릭 시 표시)
+            _menuBackup = new ContextMenuStrip();
+            _menuBackup.BackColor = Color.FromArgb(22, 27, 34);
+            _menuBackup.ForeColor = Color.FromArgb(230, 237, 243);
+            _menuBackup.ShowImageMargin = false;
+            _menuBackup.Font = new Font("맑은 고딕", 9F, FontStyle.Regular);
+
+            lblLastUpdated.Cursor = Cursors.Hand;
+            lblLastUpdated.Click += lblLastUpdated_Click;
         }
 
         private void InitToolTips()
@@ -387,6 +402,37 @@ namespace GateHelper
             OlvWorkLog.KeyDown += WorkLogForm_KeyDown;
         }
 
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            // 텍스트 입력창(제목·본문·메모) 및 일반 영역에서 자체 다단계 Undo/Redo 가로채기
+            // (검색창과 #번호 편집창은 기본 TextBox 동작 유지)
+            bool inSearchOrNo = txtSearch.Focused || (_txtEditNo != null && _txtEditNo.Focused);
+            if (!inSearchOrNo && _selectedEntry != null)
+            {
+                if (keyData == (Keys.Control | Keys.Z))
+                {
+                    PerformUndo();
+                    return true;
+                }
+                if (keyData == (Keys.Control | Keys.Y) || keyData == (Keys.Control | Keys.Shift | Keys.Z))
+                {
+                    PerformRedo();
+                    return true;
+                }
+            }
+
+            // 붙여넣기/잘라내기 시 별도 Undo 단계 분리 힌트 기록
+            if (txtTitle.Focused || txtContent.Focused || txtMemo.Focused)
+            {
+                if (keyData == (Keys.Control | Keys.V) || keyData == (Keys.Shift | Keys.Insert))
+                    _pendingEditAction = TextEditAction.Paste;
+                else if (keyData == (Keys.Control | Keys.X) || keyData == (Keys.Shift | Keys.Delete))
+                    _pendingEditAction = TextEditAction.Cut;
+            }
+
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
         private void WorkLogForm_KeyDown(object sender, KeyEventArgs e)
         {
             if (e.Handled) return;
@@ -471,6 +517,7 @@ namespace GateHelper
 
         private bool SaveData()
         {
+            _saveDebounceTimer?.Stop();
             if (_data == null) _data = new WorkLogData();
             _data.Items = _items;
             _data.HideDone = chkHideDone.Checked;
@@ -480,6 +527,9 @@ namespace GateHelper
             _data.DetailFontSize = _detailFontSize;
 
             bool saved = _repo.Save(_data);
+
+            if (saved)
+                _isDirty = false;
 
             if (!this.IsDisposed)
             {
@@ -725,7 +775,14 @@ namespace GateHelper
         {
             ThemeManager.ActiveModeChanged -= OnWorkLogThemeChanged;
             _materialSkinManager?.RemoveFormToManage(this);
-            SaveData();
+
+            // 미저장 변경이 있을 때만 종료 저장 (변경 없이 닫을 때 직전 백업 .bak 덮어쓰기 방지)
+            bool pendingSave = _isDirty || (_saveDebounceTimer != null && _saveDebounceTimer.Enabled);
+            _saveDebounceTimer?.Stop();
+            if (pendingSave)
+            {
+                SaveData();
+            }
 
             _searchDebounceTimer?.Dispose();
             _saveDebounceTimer?.Dispose();
@@ -739,6 +796,7 @@ namespace GateHelper
             _toolTip?.Dispose();
             _menuStatus?.Dispose();
             _menuPriority?.Dispose();
+            _menuBackup?.Dispose();
             _titleWrapperPath?.Dispose();
             _titleWrapperPath = null;
             _badgePath?.Dispose();
