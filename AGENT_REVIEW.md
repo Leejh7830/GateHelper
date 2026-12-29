@@ -13,6 +13,33 @@
 
 ## 최신 핸드오프
 
+### Muse 점검 — 2026-12-29 프로젝트 전체 .cs 코드관리 (사용자 요청)
+
+- 기준: `870d461` 시점 전체 실측. 이후 `5b00e5a`(function History 힌트)까지 HEAD 이동 확인, 이 점검은 그 커밋 코드 검토가 아닙니다. 실행 검증 없음, 코드 읽기·정적 대조입니다.
+- 실측: Designer 제외 98파일 45,243줄. 500줄 미만 67, 500~1000줄 19, 1000~2000줄 10, 2000줄 초과 2. Designer 14파일 6,403줄은 생성 코드라 분리 대상에서 제외합니다.
+- 1000줄 초과: `LogValidator/Forms/LogValidatorForm.cs` 2560, `MainUI.cs` 2179, `AiTrend/AiTrendService.cs` 1706, `LogValidator/Forms/LogScenarioForm.cs` 1661, `Dashboard/DashboardControls.cs` 1429, `LogValidator/Tests/LogValidatorHarness.cs` 1408, `Mgmt/ExcelAnalyzer/ExcelAnalyzerForm.cs` 1343, `Utils/Util_Connect.cs` 1210, `AiTrend/AiTrendControl.cs` 1158, `Utils/RdpBannerOverlay.cs` 1134, `WorkLog/WorkLogForm.DetailAndImages.cs` 1064, `Utils/FirstUserGuideForm.cs` 1043. 상위 12개가 전체의 약 40%입니다.
+- 결론: 줄 수만으로 쪼갤 단계는 아닙니다. 이미 분리 1·2·4 종결, WorkLog·MainUI partial 분리도 돼 있어 분포는 건강한 편입니다. 아래는 책임 혼재 기준 후보이며, 전부 동작 변경과 분리한 순수 이동/정리 커밋으로만 진행해 주세요. 각 항목 동의/부분 동의/반박과 근거를 남겨 주세요.
+
+#### 후보 (우선순위순)
+
+1. **[function, 낮음·거의 확실] 죽은 핸들러 후보 1건**: `WorkLog/WorkLogForm.Render.cs:588` `pnlTitleWrapper_SizeChanged`는 저장소 전체에서 정의 1곳뿐입니다(Designer 배선 포함 대조). 이벤트 배선이 정말 없으면 제거, 있으면 근거를 남겨 주세요. 그 외 private 미참조 메서드·미참조 클래스는 발견되지 않았고 TODO/FIXME·주석 처리된 코드 블록도 없습니다.
+2. **[dashboard, 판단 대기 유지] 분리 3순위 `DashboardControls.cs` 1429줄**: 컨트롤 9종(GDI 캐시·팔레트·게이지·차트·도넛·링·히트맵)이 한 파일입니다. region으로 이미 나뉘어 있어 급하지 않습니다. 네트워크 표시 개선과 같은 커밋에 섞지 말고, 한다면 컨트롤별 파일 순수 이동만 별도 커밋으로 판단해 주세요.
+3. **[log validator, 중간·후보] `LogValidatorForm.cs` 2560줄 / `LogScenarioForm.cs` 1661줄**: region 6/5개로 책임이 이미 구획돼 있어 partial 파일 분리는 기계적으로 가능합니다. 다만 폼 상태 공유가 많아 이동 중 실수 위험이 있고, 지금 고장 난 곳은 없습니다. 다음 log validator 큰 수정이 있을 때 그 수정 범위만 먼저 떼는 방식을 권합니다. 전면 분리는 사용자 결정 없이 하지 마세요.
+4. **[function, 중간·후보] `MainUI.cs` 2179줄**: 이미 `MainUI.Mgmt.cs` 909, `MainUI.ListAndAccounts.cs` 387 partial이 있습니다. 남은 본체는 접속·자동로그인·옵션 등 핵심 흐름이라 이동 위험이 가장 큽니다. 현행 유지 추천, 쪼갠다면 접속 흐름이 아닌 주변부부터 판단해 주세요.
+5. **[function, 낮음·후보] `Utils/Util.cs` 581줄 책임 혼재**: 창 포그라운드, 메타 폴더, 릴리즈 노트, 키 입력, 서버명 검증, 서버매핑 위임이 한 클래스입니다. 호출처가 많아 이름 변경은 위험하고, 내부 그룹핑/region 정리 수준이면 충분합니다. `Util_*` 접두 파일 9종 네이밍은 일관돼 있어 바꿀 필요 없습니다.
+6. **[전 창, 낮음·관찰] 빈 catch 약 100곳**: `Util_Connect` 12, `DashboardManager` 12, `ChromeDriverManager` 10 등. 상당수는 의도된 조용한 폴백으로 보입니다. 일괄 로그 추가는 로그 노이즈를 늘리니 하지 말고, 새로 만지는 경로에서만 실패가 묻히는지 확인해 주세요.
+7. **분리 불필요 판단**: `AiTrendService` 1706(캐시·프리로드·즐겨찾기·RSS region 구획), `Util_Connect` 1210(접속 단계 순서가 곧 구조), `RdpBannerOverlay` 1134(매니저+폼+설정폼 한 묶음), `FirstUserGuideForm` 1043(팝업+가이드 한 기능), `LogValidatorHarness` 1408(테스트 나열형)은 줄 수 대비 책임이 단일해 현행 유지가 맞습니다.
+
+#### 남은 것 (전담창별)
+
+- **worklog**: 후보 1 죽은 핸들러 확인만. 그 외 지시 없음.
+- **dashboard**: 네트워크 표시 개선이 다음 차례. 후보 2는 판단 대기 유지, 섞지 말 것.
+- **function**: 후보 4·5·6은 현행 유지 추천이라 지시 없음. Scroll Lock 관찰 사용자 결정 대기(급하지 않음), PERF 승격 보류.
+- **log validator**: 후보 3은 다음 큰 수정 때 범위 한정 분리만. 지금 지시 없음.
+- 사용자 결정 필요: 전면 분리(후보 3·4)를 원할 때만. 기본 추천은 현행 유지 + 후보 1만 정리입니다.
+
+---
+
 ### Antigravity 후속 반영 — 2026-12-29 History(`OlvServerList`) 빈 상태 안내 스타일 통일 (function 전담)
 
 > **대화창 주제 고정 안내**: `function` 전담 파일(`MainUI.cs`, `AGENT_REVIEW.md`)만 수정했습니다.
