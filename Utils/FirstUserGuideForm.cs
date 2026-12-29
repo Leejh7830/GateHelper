@@ -401,6 +401,7 @@ namespace GateHelper
         private readonly Bitmap[] _loadedBitmaps = new Bitmap[Slides.Length];
 
         private int _currentIndex;
+        private int _diagGeneration;
         private bool _dragging;
         private Point _dragStart;
 
@@ -831,15 +832,16 @@ namespace GateHelper
 
         private async void RefreshDiagnosticsAsync()
         {
+            int gen = ++_diagGeneration;
             try
             {
                 var status = await Task.Run(() => ChromeDriverManager.GetLocalDriverGuideStatus());
-                if (this.IsDisposed || !this.IsHandleCreated) return;
+                if (this.IsDisposed || !this.IsHandleCreated || gen != _diagGeneration) return;
                 ApplyDiagnosticsUi(status);
             }
             catch
             {
-                if (!this.IsDisposed && this.IsHandleCreated)
+                if (!this.IsDisposed && this.IsHandleCreated && gen == _diagGeneration)
                 {
                     ApplyDiagnosticsUi(null);
                 }
@@ -857,10 +859,15 @@ namespace GateHelper
                 return;
             }
 
-            string chromeText = string.IsNullOrWhiteSpace(status.ChromeVersion) ? "확인 불가" : status.ChromeVersion;
+            bool chromeUnknown = string.IsNullOrWhiteSpace(status.ChromeVersion)
+                || string.Equals(status.ChromeVersion.Trim(), "unknown", StringComparison.OrdinalIgnoreCase);
+            bool driverUnknown = string.IsNullOrWhiteSpace(status.DriverVersion)
+                || string.Equals(status.DriverVersion.Trim(), "unknown", StringComparison.OrdinalIgnoreCase);
+
+            string chromeText = chromeUnknown ? "확인 불가" : status.ChromeVersion.Trim();
             string driverText = !status.DriverExists
                 ? "미배치"
-                : (string.IsNullOrWhiteSpace(status.DriverVersion) ? "버전 확인 불가" : status.DriverVersion);
+                : (driverUnknown ? "버전 확인 불가" : status.DriverVersion.Trim());
             _lblStatusText.Text = $"Chrome: {chromeText}   |   Driver: {driverText}";
 
             switch (status.MatchState)
@@ -895,7 +902,9 @@ namespace GateHelper
                 string folder = AppDomain.CurrentDomain.BaseDirectory;
                 if (Directory.Exists(folder))
                 {
-                    Process.Start("explorer.exe", folder);
+                    string normalized = folder.TrimEnd('\\');
+                    if (normalized.EndsWith(":")) normalized += "\\";
+                    Process.Start("explorer.exe", $"\"{normalized}\"");
                 }
             }
             catch (Exception ex)
