@@ -64,7 +64,7 @@ namespace GateHelper
             this.TopMost = true;
             this.DoubleBuffered = true;
             this.KeyPreview = true;
-            this.ClientSize = new Size(346, 220);
+            this.ClientSize = new Size(368, 220);
             this.BackColor = isDark ? Color.FromArgb(16, 21, 31) : Color.FromArgb(248, 250, 253);
 
             PositionNearOwner(owner);
@@ -123,11 +123,12 @@ namespace GateHelper
             var lblTitle = new Label
             {
                 Text = "도움말 & 가이드",
+                UseMnemonic = false,
                 Font = HeaderTitleFont,
                 ForeColor = _accent,
                 BackColor = Color.Transparent,
                 AutoSize = false,
-                Bounds = new Rectangle(16, 12, 260, 22),
+                Bounds = new Rectangle(16, 12, 280, 22),
                 TextAlign = ContentAlignment.MiddleLeft
             };
             this.Controls.Add(lblTitle);
@@ -139,7 +140,7 @@ namespace GateHelper
                 ForeColor = subColor,
                 BackColor = Color.Transparent,
                 AutoSize = false,
-                Bounds = new Rectangle(16, 34, 290, 18),
+                Bounds = new Rectangle(16, 34, 310, 18),
                 TextAlign = ContentAlignment.MiddleLeft
             };
             this.Controls.Add(lblSub);
@@ -176,7 +177,7 @@ namespace GateHelper
             var cardGuide = new HelpOptionCard(
                 badgeSymbol: "▶",
                 title: "최초 사용자 가이드 (ChromeDriver)",
-                subtitle: "크롬 버전 확인 · 드라이버 수동 배치 3단계 안내",
+                subtitle: "크롬 버전 확인 · 드라이버 수동 설치 3단계 안내",
                 isDark: _isDark,
                 accent: _accent,
                 highlighted: true)
@@ -369,7 +370,7 @@ namespace GateHelper
             {
                 StepBadge = "STEP 2 / 3",
                 Title = "ChromeDriver 실행 후 버전 일치 확인 (cmd 창)",
-                Description = "다운로드한 chromedriver.exe를 실행했을 때 콘솔 창에 표시되는 버전이 Chrome 앞자리 버전과 같은지 확인하세요.\n버전을 확인한 뒤에는 cmd 창을 닫아 주세요.",
+                Description = "다운로드한 chromedriver.exe를 실행했을 때 콘솔 창에 표시되는 버전이 Chrome 앞자리 버전과 같은지 확인해 주세요.\n버전을 확인한 뒤에는 cmd 창을 닫아 주세요.",
                 ResourceName = "GateHelper.Resources.Guide.guide_step_2.png",
                 FallbackText = "[안내 이미지 없음]\nchromedriver.exe 실행 → 'Starting ChromeDriver 1xx.0.xxxx.xx' 출력 버전이 Chrome과 일치하는지 확인"
             },
@@ -377,9 +378,9 @@ namespace GateHelper
             {
                 StepBadge = "STEP 3 / 3",
                 Title = "GateHelper.exe와 같은 폴더에 배치",
-                Description = "상단의 [드라이버 폴더 열기] 버튼을 눌러 GateHelper.exe가 있는 폴더에 chromedriver.exe를 나란히 복사하세요.\n배치 후 [새로고침]을 누르면 버전 일치 여부를 바로 확인할 수 있습니다.",
+                Description = "상단의 [드라이버 폴더 열기] 버튼을 눌러 GateHelper.exe가 있는 폴더에 chromedriver.exe를 붙여넣어 주세요.\n붙여넣은 뒤 [새로고침]을 누르면 버전 일치 여부를 바로 확인할 수 있습니다.",
                 ResourceName = "GateHelper.Resources.Guide.guide_step_3.png",
-                FallbackText = "[안내 이미지 없음]\nGateHelper.exe와 같은 폴더에 chromedriver.exe 파일을 나란히 복사하면 즉시 인식됩니다."
+                FallbackText = "[안내 이미지 없음]\nGateHelper.exe가 있는 폴더에 chromedriver.exe 파일을 붙여넣으면 즉시 인식됩니다."
             }
         };
 
@@ -598,19 +599,19 @@ namespace GateHelper
                 VisitedLinkColor = linkColor,
                 BackColor = Color.Transparent,
                 AutoSize = false,
-                Bounds = new Rectangle(134, 6, 406, 24),
+                Bounds = new Rectangle(134, 6, 386, 24),
                 TextAlign = ContentAlignment.MiddleLeft,
                 LinkBehavior = LinkBehavior.HoverUnderline
             };
             lnkDownloadUrl.LinkClicked += (s, e) => OpenDownloadPage();
             downloadPanel.Controls.Add(lnkDownloadUrl);
 
-            _btnCopyUrl = CreateFlatButton("주소 복사", new Rectangle(downloadPanel.Width - 178, 5, 80, 26),
+            _btnCopyUrl = CreateFlatButton("주소 복사", new Rectangle(downloadPanel.Width - 200, 5, 86, 26),
                 _isDark ? Color.FromArgb(30, 39, 54) : Color.FromArgb(241, 245, 249), fgMain, borderSub);
             _btnCopyUrl.Click += (s, e) => CopyDownloadUrl();
             downloadPanel.Controls.Add(_btnCopyUrl);
 
-            var btnOpenUrl = CreateFlatButton("페이지 열기", new Rectangle(downloadPanel.Width - 92, 5, 82, 26),
+            var btnOpenUrl = CreateFlatButton("페이지 열기", new Rectangle(downloadPanel.Width - 108, 5, 98, 26),
                 Color.FromArgb(_isDark ? 36 : 24, _accent.R, _accent.G, _accent.B),
                 linkColor, _accent);
             btnOpenUrl.Click += (s, e) => OpenDownloadPage();
