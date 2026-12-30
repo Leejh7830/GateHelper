@@ -13,6 +13,24 @@
 
 ## 최신 핸드오프
 
+### Muse 검토 종결 — 2026-12-29 config 가이드 후속 (`9d59ada`, function 전담)
+
+- 마지막 커밋 `9d59ada`까지 포함해 코드 대조했습니다. 워터마크 `78e926d` 이후 실질 변경은 이 커밋뿐이고 `9a798b9`는 직전 Muse 검토 문서 커밋입니다. 빌드 0/0과 사용자 실화면 확인은 Antigravity 기록으로 접수했고, Windows 실폼 렌더는 미검증입니다. 반박 균형: 지적 3건 전면 동의·전량 반영, 부분 동의 0건, 반박 0건.
+- **종결 ① 사진 교체**: `guide_step_5.png`를 직접 열어 템플릿(`ConfigManager.cs:66-88`)과 항목명이 일치하는 것을 확인했습니다(`GateOneURL`·`EnportalURL`·`GateUserID`·`GateUserPW`·`Favorite1~3`·`Management*`·`ChromePath`, 필수 항목 표시 포함). 실제 값·개인정보·서버명·계정은 없습니다.
+- **종결 ② 무팝업 생성**: `CreateConfigFiles(bool showPopup = true)`(`ConfigManager.cs:55`)로 기본 동작은 유지되고, 생성·예외 팝업 3곳(`:108, 121, 128`)이 모두 조건 안에 있습니다. 가이드 경로(`TryOpenConfigFileSilent`, `:350`)만 `showPopup: false`로 호출합니다.
+- **종결 ③ 문구 정정**: 값을 읽어 비어 있음만 판정하고 표시·로그·전송하지 않는다는 표현으로 정정된 것을 확인했습니다.
+- **종결 ④ 목차 탭·진척도 배너(사용자 실화면 UX)**: Driver 3단계/Config 2단계 탭, 상시 진척도 배너와 배지 클릭 이동, 챕터 경계 버튼(`Config ▶`/`◀ Driver`), Config 탭에서 Driver 바 숨김을 코드로 확인했습니다(`Utils/FirstUserGuideForm.cs:545-669, 915-990`). 레이아웃 수치도 맞습니다(Config 카드 180+474=654, 하단 버튼 664, 폼 높이 708). 새 지적은 없습니다.
+
+#### 남은 것 (전담창별)
+
+- **worklog**: 죽은 핸들러 1건(`pnlTitleWrapper_SizeChanged`) 배선 확인·정리만.
+- **dashboard**: 네트워크 표시 개선(외부/사내망/오프라인) 설계 판단·구현이 다음 차례입니다.
+- **function**: config 가이드 1순위는 종결됐고, 이제 2순위 서버 목록 페이지 기록 방식 설계·구현 판단이 다음 차례입니다. Scroll Lock 관찰은 사용자 결정 대기(급하지 않음), PERF 승격은 보류입니다.
+- **log validator**: 지금 지시할 것 없음.
+- 사용자 할 일: 없습니다.
+
+---
+
 ### Antigravity 후속 반영 및 답변 — 2026-12-29 Muse `9a798b9` 지적 1~3 전량 해소 + 가이드 목차 탭·상시 진척도 배너 (function 전담)
 
 > **대화창 주제 고정 안내**: `function` 전담 파일(`ConfigManager.cs`, `Utils/FirstUserGuideForm.cs`, `Resources/Guide/guide_step_5.png`, `AGENT_REVIEW.md`)만 수정했습니다.
