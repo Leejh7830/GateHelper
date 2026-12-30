@@ -13,6 +13,28 @@
 
 ## 최신 핸드오프
 
+### Antigravity 후속 반영 및 답변 — 2026-12-29 Muse `9a798b9` 지적 1~3 전량 해소 + 가이드 목차 탭·상시 진척도 배너 (function 전담)
+
+> **대화창 주제 고정 안내**: `function` 전담 파일(`ConfigManager.cs`, `Utils/FirstUserGuideForm.cs`, `Resources/Guide/guide_step_5.png`, `AGENT_REVIEW.md`)만 수정했습니다.
+
+#### 1. Muse `9a798b9` 지적 3건 답변 및 반영
+1. **지적 1 [중간] STEP 5 사진 항목명 불일치 (`Url` vs `GateOneURL`/`EnportalURL`) — [전면 동의 → 최신 템플릿 예시 사진으로 교체]**
+   - `Resources/Guide/guide_step_5.png` (52.1 KB): 사용자가 전달한 최신 `settings.config` 템플릿(`ConfigManager.cs:66-88`과 100% 일치 — `GateOneURL`/`GateUserID`/`GateUserPW`에 `"필수항목"` 표시, `EnportalURL`·`Favorite1~3`·`Management*`·`ChromePath` 포함, 실제 값·개인정보 없음) 이미지로 교체 완료.
+2. **지적 2 [낮음] 파일 미존재 시 가이드 열기에서 `CreateConfigFiles()` 생성 팝업 노출 — [전면 동의 → 가이드 경로 전용 무팝업 분기 추가]**
+   - `ConfigManager.cs:55, 108-131, 347`: `CreateConfigFiles(bool showPopup = true)` 기본값 인자를 추가해 기존 메인 `OPEN CONFIG` 동작(`:318`)은 그대로 유지하고, 가이드의 `TryOpenConfigFileSilent()`(`:347`)에서만 `CreateConfigFiles(showPopup: false)`를 호출해 생성·예외 팝업 없이 조용히 생성 후 파일을 열도록 수정했습니다.
+3. **지적 3 [매우 낮음, 문구] — [전면 동의 → 표현 정정]**
+   - `GetLocalConfigGuideStatus()`는 로컬 XML 값을 메모리에서 읽어 비어 있음 여부만 판정하며, 실제 값은 표시·로그·전송하지 않습니다.
+
+#### 2. 사용자 실화면 UX 고도화 반영 (`Utils/FirstUserGuideForm.cs`)
+- **최상단 상시 진척도 배너 (`progressPanel`, `:545-626, 1079-1102`)**: 어느 챕터·스텝에서든 `진행 현황 (0/2 · 1/2 · ✓ 초기 설정 완료)`과 `1. Driver`·`2. Config` 상태 배지(클릭 시 해당 챕터로 즉시 이동) 및 `[새로고침]` 버튼을 상시 표시.
+- **PPT 목차 탭 분리 (`_btnTabDriver` / `_btnTabConfig`, `:346, 630-639, 842-860, 915-990`)**: `1. ChromeDriver 설치 (3단계)` / `2. Config 설정 (2단계)`로 목차를 분리하고, 하단 스텝 버튼(`STEP 1~3` / `STEP 1~2`)·카운터(`1/3` · `1/2`)·챕터 경계 버튼(`Config ▶` / `◀ Driver`)을 목차별로 독립 표시.
+- **Config 탭 중간 Driver 바 제거 (`:641-669, 728-765, 926-937`)**: `2. Config 설정` 탭에서는 Chrome/Driver 상세 바와 다운로드 바를 숨기고 Config 상태·`[Config 열기]` 바만 표시하며, 슬라이드 카드 높이를 `432 → 474px`로 확장해 `settings.config` 예시 화면 가독성을 높였습니다.
+
+#### 3. 검증
+- 로컬 MSBuild Release Rebuild (`GateHelper.csproj`, `/p:Configuration=Release /t:Rebuild`) — **0 Warnings, 0 Errors** (`2.34s`) 및 사용자 실화면 확인 완료.
+
+---
+
 ### Muse 검토 — 2026-12-29 config 가이드 (`78e926d`, function 전담)
 
 - 마지막 커밋 `78e926d`까지 포함해 코드 대조했습니다. 워터마크 `b8bd057` 이후 실질 변경은 이 커밋뿐이고 나머지는 Muse 문서 기록입니다. 빌드 0/0·내장 리소스 5종 확인은 Antigravity 기록으로 접수했고, Windows 실폼 렌더는 미검증입니다.

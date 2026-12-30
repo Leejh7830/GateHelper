@@ -343,11 +343,13 @@ namespace GateHelper
             public string FallbackText;
         }
 
+        private const int DriverSlideCount = 3;
+
         private static readonly GuideSlide[] Slides =
         {
             new GuideSlide
             {
-                StepBadge = "STEP 1 / 5",
+                StepBadge = "STEP 1 / 3",
                 Title = "설치된 Chrome 버전 확인 및 드라이버 다운로드",
                 Description = "상단의 [내 버전 바로 받기] 버튼으로 내 Chrome 버전에 맞는 chromedriver(.zip)를 바로 받을 수 있습니다.\n오류 화면이 뜨면 Chrome을 최신 업데이트하거나 상단 공식 주소를 클릭해 앞자리 버전과 같은 드라이버를 받아 주세요.",
                 ResourceName = "GateHelper.Resources.Guide.guide_step_1.png",
@@ -355,7 +357,7 @@ namespace GateHelper
             },
             new GuideSlide
             {
-                StepBadge = "STEP 2 / 5",
+                StepBadge = "STEP 2 / 3",
                 Title = "압축 해제 후 ChromeDriver 실행 및 버전 확인 (cmd 창)",
                 Description = "받은 .zip 압축을 풀어 안의 chromedriver.exe를 실행하고, 콘솔 창의 버전이 Chrome 앞자리와 같은지 확인하세요.\n버전을 확인한 뒤에는 cmd 창을 닫아 주세요.",
                 ResourceName = "GateHelper.Resources.Guide.guide_step_2.png",
@@ -363,7 +365,7 @@ namespace GateHelper
             },
             new GuideSlide
             {
-                StepBadge = "STEP 3 / 5",
+                StepBadge = "STEP 3 / 3",
                 Title = "GateHelper.exe와 같은 폴더에 배치",
                 Description = "상단의 [드라이버 폴더 열기]를 눌러 GateHelper.exe 옆에 압축 푼 chromedriver.exe 파일만 붙여넣으세요.\n붙여넣은 뒤 [새로고침]을 누르면 버전 일치 여부를 바로 확인할 수 있습니다.",
                 ResourceName = "GateHelper.Resources.Guide.guide_step_3.png",
@@ -371,7 +373,7 @@ namespace GateHelper
             },
             new GuideSlide
             {
-                StepBadge = "STEP 4 / 5",
+                StepBadge = "STEP 1 / 2",
                 Title = "메인 화면에서 Config 열기 (OPEN CONFIG / RE CONFIG)",
                 Description = "메인 화면 상단의 [OPEN CONFIG] 버튼 또는 가이드 상단의 [Config 열기]로 settings.config를 열 수 있습니다.\n항목을 입력·저장한 뒤에는 메인 화면의 [RE CONFIG] 버튼을 눌러 변경 사항을 반영해 주세요.",
                 ResourceName = "GateHelper.Resources.Guide.guide_step_4.png",
@@ -379,7 +381,7 @@ namespace GateHelper
             },
             new GuideSlide
             {
-                StepBadge = "STEP 5 / 5",
+                StepBadge = "STEP 2 / 2",
                 Title = "settings.config 필수·선택 항목 작성 (예시 기준)",
                 Description = "필수: GateOneURL(접속 주소), GateUserID, GateUserPW, ChromePath(기본값 유지 가능)를 예시처럼 입력·저장하세요.\n선택: EnportalURL(필수 아님), Favorite1~3, Management 항목은 필요할 때만 입력하면 됩니다.",
                 ResourceName = "GateHelper.Resources.Guide.guide_step_5.png",
@@ -406,16 +408,23 @@ namespace GateHelper
 
         private int _currentIndex;
         private int _diagGeneration;
+        private bool _driverReady;
+        private bool _configReady;
         private bool _dragging;
         private Point _dragStart;
 
         private Label _lblCounter;
+        private Label _lblProgressSummary;
+        private Label _lblProgDriverBadge;
+        private Label _lblProgConfigBadge;
+        private Button _btnTabDriver;
+        private Button _btnTabConfig;
         private Label _lblStatusText;
-        private Label _lblStatusBadge;
+        private Panel _driverStatusPanel;
         private Panel _downloadPanel;
         private Panel _configPanel;
+        private Panel _slideCard;
         private Label _lblConfigStatusText;
-        private Label _lblConfigStatusBadge;
         private Label _lblStepBadge;
         private Label _lblSlideTitle;
         private Label _lblSlideDesc;
@@ -459,7 +468,7 @@ namespace GateHelper
             this.ShowInTaskbar = false;
             this.DoubleBuffered = true;
             this.KeyPreview = true;
-            this.ClientSize = new Size(760, 662);
+            this.ClientSize = new Size(760, 708);
             this.BackColor = isDark ? Color.FromArgb(15, 20, 30) : Color.FromArgb(248, 250, 253);
 
             BuildUi();
@@ -532,17 +541,113 @@ namespace GateHelper
             btnClose.Click += (s, e) => this.Close();
             headerPanel.Controls.Add(btnClose);
 
-            // 2. 자동 진단 상태 바 (네트워크 호출 0, 실패 시 조용히 텍스트 폴백)
-            var statusPanel = new Panel
+            // 1-1. 최상단 상시 진척도 배너 (Driver · Config 현재 상태 한눈에 표시, 클릭 시 해당 챕터 이동)
+            var progressPanel = new Panel
             {
-                Bounds = new Rectangle(16, 56, this.ClientSize.Width - 32, 42),
+                Bounds = new Rectangle(16, 52, this.ClientSize.Width - 32, 36),
+                BackColor = _isDark ? Color.FromArgb(18, 25, 38) : Color.FromArgb(241, 245, 249)
+            };
+            progressPanel.Paint += (s, e) =>
+            {
+                e.Graphics.DrawRectangle(_cardBorderPen, 0, 0, progressPanel.Width - 1, progressPanel.Height - 1);
+            };
+            this.Controls.Add(progressPanel);
+
+            _lblProgressSummary = new Label
+            {
+                Text = "진행 현황  확인 중...",
+                Font = StatusBoldFont,
+                ForeColor = fgMain,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(12, 6, 142, 24),
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            progressPanel.Controls.Add(_lblProgressSummary);
+
+            var lblProgDriverCaption = new Label
+            {
+                Text = "1. Driver:",
+                Font = StatusBoldFont,
+                ForeColor = fgMuted,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(160, 6, 62, 24),
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            progressPanel.Controls.Add(lblProgDriverCaption);
+
+            _lblProgDriverBadge = new Label
+            {
+                Text = "확인 중",
+                Font = StatusBoldFont,
+                ForeColor = fgMuted,
+                BackColor = _isDark ? Color.FromArgb(36, 45, 62) : Color.FromArgb(226, 232, 240),
+                AutoSize = false,
+                Bounds = new Rectangle(224, 6, 108, 24),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Cursor = Cursors.Hand
+            };
+            _lblProgDriverBadge.Click += (s, e) => RenderSlide(0);
+            _toolTip.SetToolTip(_lblProgDriverBadge, "클릭하면 1. ChromeDriver 설치 안내로 이동합니다.");
+            progressPanel.Controls.Add(_lblProgDriverBadge);
+
+            var lblProgConfigCaption = new Label
+            {
+                Text = "2. Config:",
+                Font = StatusBoldFont,
+                ForeColor = fgMuted,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(346, 6, 66, 24),
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            progressPanel.Controls.Add(lblProgConfigCaption);
+
+            _lblProgConfigBadge = new Label
+            {
+                Text = "확인 중",
+                Font = StatusBoldFont,
+                ForeColor = fgMuted,
+                BackColor = _isDark ? Color.FromArgb(36, 45, 62) : Color.FromArgb(226, 232, 240),
+                AutoSize = false,
+                Bounds = new Rectangle(414, 6, 108, 24),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Cursor = Cursors.Hand
+            };
+            _lblProgConfigBadge.Click += (s, e) => RenderSlide(DriverSlideCount);
+            _toolTip.SetToolTip(_lblProgConfigBadge, "클릭하면 2. Config 설정 안내로 이동합니다.");
+            progressPanel.Controls.Add(_lblProgConfigBadge);
+
+            var btnRefresh = CreateFlatButton("새로고침", new Rectangle(progressPanel.Width - 84, 5, 74, 26),
+                _isDark ? Color.FromArgb(30, 39, 54) : Color.White, fgMain, borderSub);
+            btnRefresh.Click += (s, e) => RefreshDiagnosticsAsync();
+            _toolTip.SetToolTip(btnRefresh, "로컬 ChromeDriver 및 settings.config 상태를 다시 확인합니다.");
+            progressPanel.Controls.Add(btnRefresh);
+
+            // 1-2. 상단 PPT 목차 탭 (1. ChromeDriver 설치 / 2. Config 설정)
+            int tabW = (this.ClientSize.Width - 32 - 8) / 2;
+            _btnTabDriver = CreateFlatButton("1. ChromeDriver 설치  (3단계)", new Rectangle(16, 96, tabW, 32),
+                surfaceBg, fgMuted, borderSub);
+            _btnTabDriver.Click += (s, e) => RenderSlide(0);
+            this.Controls.Add(_btnTabDriver);
+
+            _btnTabConfig = CreateFlatButton("2. Config 설정  (2단계)", new Rectangle(16 + tabW + 8, 96, tabW, 32),
+                surfaceBg, fgMuted, borderSub);
+            _btnTabConfig.Click += (s, e) => RenderSlide(DriverSlideCount);
+            this.Controls.Add(_btnTabConfig);
+
+            // 2. 자동 진단 상세 바 (Driver 챕터 전용, 네트워크 호출 0, 실패 시 조용히 텍스트 폴백)
+            _driverStatusPanel = new Panel
+            {
+                Bounds = new Rectangle(16, 136, this.ClientSize.Width - 32, 36),
                 BackColor = surfaceBg
             };
-            statusPanel.Paint += (s, e) =>
+            _driverStatusPanel.Paint += (s, e) =>
             {
-                e.Graphics.DrawRectangle(_cardBorderPen, 0, 0, statusPanel.Width - 1, statusPanel.Height - 1);
+                e.Graphics.DrawRectangle(_cardBorderPen, 0, 0, _driverStatusPanel.Width - 1, _driverStatusPanel.Height - 1);
             };
-            this.Controls.Add(statusPanel);
+            this.Controls.Add(_driverStatusPanel);
 
             _lblStatusText = new Label
             {
@@ -551,38 +656,22 @@ namespace GateHelper
                 ForeColor = fgMain,
                 BackColor = Color.Transparent,
                 AutoSize = false,
-                Bounds = new Rectangle(12, 9, 360, 24),
+                AutoEllipsis = true,
+                Bounds = new Rectangle(12, 6, 560, 24),
                 TextAlign = ContentAlignment.MiddleLeft
             };
-            statusPanel.Controls.Add(_lblStatusText);
+            _driverStatusPanel.Controls.Add(_lblStatusText);
 
-            _lblStatusBadge = new Label
-            {
-                Text = "확인 중",
-                Font = StatusBoldFont,
-                ForeColor = fgMuted,
-                BackColor = _isDark ? Color.FromArgb(36, 45, 62) : Color.FromArgb(226, 232, 240),
-                AutoSize = false,
-                Bounds = new Rectangle(378, 9, 108, 24),
-                TextAlign = ContentAlignment.MiddleCenter
-            };
-            statusPanel.Controls.Add(_lblStatusBadge);
-
-            var btnRefresh = CreateFlatButton("새로고침", new Rectangle(statusPanel.Width - 224, 7, 74, 28),
-                _isDark ? Color.FromArgb(30, 39, 54) : Color.FromArgb(241, 245, 249), fgMain, borderSub);
-            btnRefresh.Click += (s, e) => RefreshDiagnosticsAsync();
-            statusPanel.Controls.Add(btnRefresh);
-
-            var btnOpenFolder = CreateFlatButton("드라이버 폴더 열기", new Rectangle(statusPanel.Width - 142, 7, 132, 28),
+            var btnOpenFolder = CreateFlatButton("드라이버 폴더 열기", new Rectangle(_driverStatusPanel.Width - 142, 5, 132, 26),
                 Color.FromArgb(_isDark ? 36 : 24, _accent.R, _accent.G, _accent.B),
                 _isDark ? _accent : Color.FromArgb(14, 116, 144), _accent);
             btnOpenFolder.Click += (s, e) => OpenDriverFolder();
-            statusPanel.Controls.Add(btnOpenFolder);
+            _driverStatusPanel.Controls.Add(btnOpenFolder);
 
             // 2-2. 공식 버전별 ChromeDriver 다운로드 주소 바 (STEP 1~3 표시, 클릭 시에만 브라우저 열기/복사, 자동 조회 0)
             _downloadPanel = new Panel
             {
-                Bounds = new Rectangle(16, 106, this.ClientSize.Width - 32, 36),
+                Bounds = new Rectangle(16, 178, this.ClientSize.Width - 32, 36),
                 BackColor = surfaceBg
             };
             _downloadPanel.Paint += (s, e) =>
@@ -635,10 +724,10 @@ namespace GateHelper
             _toolTip.SetToolTip(_btnDirectDownload, "설치된 Chrome 버전을 확인하는 중입니다...");
             _downloadPanel.Controls.Add(_btnDirectDownload);
 
-            // 2-3. settings.config 상태 & 바로열기 바 (STEP 4~5 표시, 로컬 전용·값 비노출)
+            // 2-3. settings.config 상태 & 바로열기 바 (Config 챕터 전용, 로컬 전용·값 비노출)
             _configPanel = new Panel
             {
-                Bounds = new Rectangle(16, 106, this.ClientSize.Width - 32, 36),
+                Bounds = new Rectangle(16, 136, this.ClientSize.Width - 32, 36),
                 BackColor = surfaceBg,
                 Visible = false
             };
@@ -656,22 +745,10 @@ namespace GateHelper
                 BackColor = Color.Transparent,
                 AutoSize = false,
                 AutoEllipsis = true,
-                Bounds = new Rectangle(12, 6, 444, 24),
+                Bounds = new Rectangle(12, 6, 560, 24),
                 TextAlign = ContentAlignment.MiddleLeft
             };
             _configPanel.Controls.Add(_lblConfigStatusText);
-
-            _lblConfigStatusBadge = new Label
-            {
-                Text = "확인 중",
-                Font = StatusBoldFont,
-                ForeColor = fgMuted,
-                BackColor = _isDark ? Color.FromArgb(36, 45, 62) : Color.FromArgb(226, 232, 240),
-                AutoSize = false,
-                Bounds = new Rectangle(_configPanel.Width - 260, 6, 108, 24),
-                TextAlign = ContentAlignment.MiddleCenter
-            };
-            _configPanel.Controls.Add(_lblConfigStatusBadge);
 
             var btnOpenConfig = CreateFlatButton("Config 열기", new Rectangle(_configPanel.Width - 142, 5, 132, 26),
                 Color.FromArgb(_isDark ? 36 : 24, _accent.R, _accent.G, _accent.B),
@@ -681,16 +758,16 @@ namespace GateHelper
             _configPanel.Controls.Add(btnOpenConfig);
 
             // 3. 슬라이드 본문 카드
-            var slideCard = new Panel
+            _slideCard = new Panel
             {
-                Bounds = new Rectangle(16, 150, this.ClientSize.Width - 32, 454),
+                Bounds = new Rectangle(16, 222, this.ClientSize.Width - 32, 432),
                 BackColor = surfaceBg
             };
-            slideCard.Paint += (s, e) =>
+            _slideCard.Paint += (s, e) =>
             {
-                e.Graphics.DrawRectangle(_cardBorderPen, 0, 0, slideCard.Width - 1, slideCard.Height - 1);
+                e.Graphics.DrawRectangle(_cardBorderPen, 0, 0, _slideCard.Width - 1, _slideCard.Height - 1);
             };
-            this.Controls.Add(slideCard);
+            this.Controls.Add(_slideCard);
 
             _lblStepBadge = new Label
             {
@@ -701,7 +778,7 @@ namespace GateHelper
                 Bounds = new Rectangle(16, 14, 86, 22),
                 TextAlign = ContentAlignment.MiddleCenter
             };
-            slideCard.Controls.Add(_lblStepBadge);
+            _slideCard.Controls.Add(_lblStepBadge);
 
             _lblSlideTitle = new Label
             {
@@ -709,10 +786,10 @@ namespace GateHelper
                 ForeColor = fgMain,
                 BackColor = Color.Transparent,
                 AutoSize = false,
-                Bounds = new Rectangle(112, 12, slideCard.Width - 128, 26),
+                Bounds = new Rectangle(112, 12, _slideCard.Width - 128, 26),
                 TextAlign = ContentAlignment.MiddleLeft
             };
-            slideCard.Controls.Add(_lblSlideTitle);
+            _slideCard.Controls.Add(_lblSlideTitle);
 
             _lblSlideDesc = new Label
             {
@@ -720,14 +797,15 @@ namespace GateHelper
                 ForeColor = fgMuted,
                 BackColor = Color.Transparent,
                 AutoSize = false,
-                Bounds = new Rectangle(16, 44, slideCard.Width - 32, 42),
+                Bounds = new Rectangle(16, 44, _slideCard.Width - 32, 42),
                 TextAlign = ContentAlignment.TopLeft
             };
-            slideCard.Controls.Add(_lblSlideDesc);
+            _slideCard.Controls.Add(_lblSlideDesc);
 
             var imgFrame = new Panel
             {
-                Bounds = new Rectangle(16, 92, slideCard.Width - 32, 346),
+                Bounds = new Rectangle(16, 92, _slideCard.Width - 32, 324),
+                Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
                 BackColor = imageBg,
                 Padding = new Padding(6)
             };
@@ -735,7 +813,7 @@ namespace GateHelper
             {
                 e.Graphics.DrawRectangle(_cardBorderPen, 0, 0, imgFrame.Width - 1, imgFrame.Height - 1);
             };
-            slideCard.Controls.Add(imgFrame);
+            _slideCard.Controls.Add(imgFrame);
 
             _picSlide = new PictureBox
             {
@@ -756,19 +834,20 @@ namespace GateHelper
             };
             imgFrame.Controls.Add(_lblImageFallback);
 
-            // 4. 하단 내비게이션 바
+            // 4. 하단 내비게이션 바 (현재 목차의 스텝 버튼만 표시)
             _stepButtons = new Button[Slides.Length];
             for (int i = 0; i < Slides.Length; i++)
             {
                 int stepIdx = i;
-                var stepBtn = CreateFlatButton($"STEP {i + 1}", new Rectangle(16 + i * 74, 616, 66, 32),
+                int localStep = (i < DriverSlideCount) ? (i + 1) : (i - DriverSlideCount + 1);
+                var stepBtn = CreateFlatButton($"STEP {localStep}", new Rectangle(16 + (localStep - 1) * 74, 664, 66, 32),
                     surfaceBg, fgMuted, borderSub);
                 stepBtn.Click += (s, e) => RenderSlide(stepIdx);
                 _stepButtons[i] = stepBtn;
                 this.Controls.Add(stepBtn);
             }
 
-            _btnPrev = CreateFlatButton("◀ 이전", new Rectangle(this.ClientSize.Width - 216, 616, 94, 32),
+            _btnPrev = CreateFlatButton("◀ 이전", new Rectangle(this.ClientSize.Width - 230, 664, 104, 32),
                 surfaceBg, fgMain, borderSub);
             _btnPrev.Click += (s, e) =>
             {
@@ -776,7 +855,7 @@ namespace GateHelper
             };
             this.Controls.Add(_btnPrev);
 
-            _btnNext = CreateFlatButton("다음 ▶", new Rectangle(this.ClientSize.Width - 114, 616, 98, 32),
+            _btnNext = CreateFlatButton("다음 ▶", new Rectangle(this.ClientSize.Width - 120, 664, 104, 32),
                 Color.FromArgb(_isDark ? 42 : 30, _accent.R, _accent.G, _accent.B),
                 _isDark ? _accent : Color.FromArgb(14, 116, 144), _accent);
             _btnNext.Click += (s, e) =>
@@ -833,14 +912,25 @@ namespace GateHelper
             _currentIndex = Math.Max(0, Math.Min(Slides.Length - 1, index));
             var slide = Slides[_currentIndex];
 
-            _lblCounter.Text = $"{_currentIndex + 1} / {Slides.Length}";
+            bool isConfigSlide = _currentIndex >= DriverSlideCount;
+            int sectionLocalIdx = isConfigSlide ? (_currentIndex - DriverSlideCount + 1) : (_currentIndex + 1);
+            int sectionTotal = isConfigSlide ? (Slides.Length - DriverSlideCount) : DriverSlideCount;
+
+            _lblCounter.Text = $"{sectionLocalIdx} / {sectionTotal}";
             _lblStepBadge.Text = slide.StepBadge;
             _lblSlideTitle.Text = slide.Title;
             _lblSlideDesc.Text = slide.Description;
 
-            bool isConfigSlide = _currentIndex >= 3;
+            if (_driverStatusPanel != null) _driverStatusPanel.Visible = !isConfigSlide;
             if (_downloadPanel != null) _downloadPanel.Visible = !isConfigSlide;
             if (_configPanel != null) _configPanel.Visible = isConfigSlide;
+            if (_slideCard != null)
+            {
+                _slideCard.Bounds = isConfigSlide
+                    ? new Rectangle(16, 180, this.ClientSize.Width - 32, 474)
+                    : new Rectangle(16, 222, this.ClientSize.Width - 32, 432);
+                _slideCard.Invalidate();
+            }
 
             Bitmap bmp = GetOrLoadSlideBitmap(_currentIndex);
             if (bmp != null)
@@ -858,7 +948,13 @@ namespace GateHelper
             }
 
             _btnPrev.Enabled = _currentIndex > 0;
-            _btnNext.Text = (_currentIndex == Slides.Length - 1) ? "완료 (닫기)" : "다음 ▶";
+            _btnPrev.Text = (_currentIndex == DriverSlideCount) ? "◀ Driver" : "◀ 이전";
+            if (_currentIndex == Slides.Length - 1)
+                _btnNext.Text = "완료 (닫기)";
+            else if (_currentIndex == DriverSlideCount - 1)
+                _btnNext.Text = "Config ▶";
+            else
+                _btnNext.Text = "다음 ▶";
 
             Color activeBg = Color.FromArgb(_isDark ? 42 : 28, _accent.R, _accent.G, _accent.B);
             Color idleBg = _isDark ? Color.FromArgb(21, 28, 41) : Color.White;
@@ -866,8 +962,25 @@ namespace GateHelper
             Color idleFg = _isDark ? Color.FromArgb(156, 172, 194) : Color.FromArgb(100, 116, 139);
             Color idleBorder = _isDark ? Color.FromArgb(52, 66, 86) : Color.FromArgb(203, 213, 225);
 
+            if (_btnTabDriver != null && _btnTabConfig != null)
+            {
+                _btnTabDriver.BackColor = !isConfigSlide ? activeBg : idleBg;
+                _btnTabDriver.ForeColor = !isConfigSlide ? activeFg : idleFg;
+                _btnTabDriver.FlatAppearance.BorderColor = !isConfigSlide ? _accent : idleBorder;
+                _btnTabDriver.FlatAppearance.BorderSize = !isConfigSlide ? 2 : 1;
+
+                _btnTabConfig.BackColor = isConfigSlide ? activeBg : idleBg;
+                _btnTabConfig.ForeColor = isConfigSlide ? activeFg : idleFg;
+                _btnTabConfig.FlatAppearance.BorderColor = isConfigSlide ? _accent : idleBorder;
+                _btnTabConfig.FlatAppearance.BorderSize = isConfigSlide ? 2 : 1;
+            }
+
             for (int i = 0; i < _stepButtons.Length; i++)
             {
+                bool inCurrentSection = isConfigSlide ? (i >= DriverSlideCount) : (i < DriverSlideCount);
+                _stepButtons[i].Visible = inCurrentSection;
+                if (!inCurrentSection) continue;
+
                 bool active = (i == _currentIndex);
                 _stepButtons[i].BackColor = active ? activeBg : idleBg;
                 _stepButtons[i].ForeColor = active ? activeFg : idleFg;
@@ -923,38 +1036,72 @@ namespace GateHelper
         {
             if (_lblConfigStatusText == null || _lblConfigStatusText.IsDisposed) return;
 
+            _configReady = false;
             if (status == null || status.State == ConfigManager.ConfigGuideState.Unknown)
             {
                 _lblConfigStatusText.Text = "settings.config 자동 확인 불가 — 직접 열어 필수 항목을 확인해 주세요.";
-                _lblConfigStatusBadge.Text = "수동 확인";
-                _lblConfigStatusBadge.BackColor = _isDark ? Color.FromArgb(44, 52, 66) : Color.FromArgb(226, 232, 240);
-                _lblConfigStatusBadge.ForeColor = _isDark ? Color.FromArgb(165, 180, 200) : Color.FromArgb(71, 85, 105);
+                ApplyBadgeStyle(_lblProgConfigBadge, "수동 확인",
+                    _isDark ? Color.FromArgb(44, 52, 66) : Color.FromArgb(226, 232, 240),
+                    _isDark ? Color.FromArgb(165, 180, 200) : Color.FromArgb(71, 85, 105));
+                UpdateProgressSummaryUi();
                 return;
             }
 
             switch (status.State)
             {
                 case ConfigManager.ConfigGuideState.Ready:
+                    _configReady = true;
                     _lblConfigStatusText.Text = "settings.config 확인됨 — 필수 4개 항목 입력 완료";
-                    _lblConfigStatusBadge.Text = "설정 완료";
-                    _lblConfigStatusBadge.BackColor = _isDark ? Color.FromArgb(20, 62, 48) : Color.FromArgb(209, 250, 229);
-                    _lblConfigStatusBadge.ForeColor = _isDark ? Color.FromArgb(52, 211, 153) : Color.FromArgb(4, 120, 87);
+                    ApplyBadgeStyle(_lblProgConfigBadge, "설정 완료",
+                        _isDark ? Color.FromArgb(20, 62, 48) : Color.FromArgb(209, 250, 229),
+                        _isDark ? Color.FromArgb(52, 211, 153) : Color.FromArgb(4, 120, 87));
                     break;
                 case ConfigManager.ConfigGuideState.MissingRequired:
                     string missing = (status.MissingRequiredKeys != null && status.MissingRequiredKeys.Length > 0)
                         ? string.Join(", ", status.MissingRequiredKeys)
                         : "필수 항목";
                     _lblConfigStatusText.Text = $"settings.config 필수 항목 비어 있음: {missing}";
-                    _lblConfigStatusBadge.Text = "필수 미입력";
-                    _lblConfigStatusBadge.BackColor = _isDark ? Color.FromArgb(68, 48, 18) : Color.FromArgb(254, 243, 199);
-                    _lblConfigStatusBadge.ForeColor = _isDark ? Color.FromArgb(251, 191, 36) : Color.FromArgb(180, 83, 9);
+                    ApplyBadgeStyle(_lblProgConfigBadge, "필수 미입력",
+                        _isDark ? Color.FromArgb(68, 48, 18) : Color.FromArgb(254, 243, 199),
+                        _isDark ? Color.FromArgb(251, 191, 36) : Color.FromArgb(180, 83, 9));
                     break;
                 case ConfigManager.ConfigGuideState.MissingFile:
                     _lblConfigStatusText.Text = "settings.config 파일 없음 — [Config 열기]를 누르면 자동 생성됩니다.";
-                    _lblConfigStatusBadge.Text = "파일 없음";
-                    _lblConfigStatusBadge.BackColor = _isDark ? Color.FromArgb(72, 26, 36) : Color.FromArgb(254, 226, 226);
-                    _lblConfigStatusBadge.ForeColor = _isDark ? Color.FromArgb(251, 113, 133) : Color.FromArgb(185, 28, 28);
+                    ApplyBadgeStyle(_lblProgConfigBadge, "파일 없음",
+                        _isDark ? Color.FromArgb(72, 26, 36) : Color.FromArgb(254, 226, 226),
+                        _isDark ? Color.FromArgb(251, 113, 133) : Color.FromArgb(185, 28, 28));
                     break;
+            }
+
+            UpdateProgressSummaryUi();
+        }
+
+        private void ApplyBadgeStyle(Label badge, string text, Color backColor, Color foreColor)
+        {
+            if (badge == null || badge.IsDisposed) return;
+            badge.Text = text;
+            badge.BackColor = backColor;
+            badge.ForeColor = foreColor;
+        }
+
+        private void UpdateProgressSummaryUi()
+        {
+            if (_lblProgressSummary == null || _lblProgressSummary.IsDisposed) return;
+            int done = (_driverReady ? 1 : 0) + (_configReady ? 1 : 0);
+            if (done == 2)
+            {
+                _lblProgressSummary.Text = "✓ 초기 설정 완료 (2/2)";
+                _lblProgressSummary.ForeColor = _isDark ? Color.FromArgb(52, 211, 153) : Color.FromArgb(4, 120, 87);
+            }
+            else if (done == 1)
+            {
+                _lblProgressSummary.Text = "진행 현황  1 / 2 완료";
+                _lblProgressSummary.ForeColor = _isDark ? _accent : Color.FromArgb(14, 116, 144);
+            }
+            else
+            {
+                _lblProgressSummary.Text = "진행 현황  0 / 2 완료";
+                _lblProgressSummary.ForeColor = _isDark ? Color.FromArgb(251, 191, 36) : Color.FromArgb(180, 83, 9);
             }
         }
 
@@ -990,13 +1137,15 @@ namespace GateHelper
 
         private void ApplyDiagnosticsUi(ChromeDriverManager.DriverGuideStatus status)
         {
+            _driverReady = false;
             if (status == null)
             {
                 _lblStatusText.Text = "자동 버전 확인 불가 — 아래 단계에 따라 직접 확인해 주세요.";
-                _lblStatusBadge.Text = "수동 확인";
-                _lblStatusBadge.BackColor = _isDark ? Color.FromArgb(44, 52, 66) : Color.FromArgb(226, 232, 240);
-                _lblStatusBadge.ForeColor = _isDark ? Color.FromArgb(165, 180, 200) : Color.FromArgb(71, 85, 105);
+                ApplyBadgeStyle(_lblProgDriverBadge, "수동 확인",
+                    _isDark ? Color.FromArgb(44, 52, 66) : Color.FromArgb(226, 232, 240),
+                    _isDark ? Color.FromArgb(165, 180, 200) : Color.FromArgb(71, 85, 105));
                 UpdateDirectDownloadButton(null);
+                UpdateProgressSummaryUi();
                 return;
             }
 
@@ -1016,26 +1165,29 @@ namespace GateHelper
             switch (status.MatchState)
             {
                 case ChromeDriverManager.DriverGuideMatchState.Matched:
-                    _lblStatusBadge.Text = "버전 일치";
-                    _lblStatusBadge.BackColor = _isDark ? Color.FromArgb(20, 62, 48) : Color.FromArgb(209, 250, 229);
-                    _lblStatusBadge.ForeColor = _isDark ? Color.FromArgb(52, 211, 153) : Color.FromArgb(4, 120, 87);
+                    _driverReady = true;
+                    ApplyBadgeStyle(_lblProgDriverBadge, "버전 일치",
+                        _isDark ? Color.FromArgb(20, 62, 48) : Color.FromArgb(209, 250, 229),
+                        _isDark ? Color.FromArgb(52, 211, 153) : Color.FromArgb(4, 120, 87));
                     break;
                 case ChromeDriverManager.DriverGuideMatchState.Mismatch:
-                    _lblStatusBadge.Text = "버전 불일치";
-                    _lblStatusBadge.BackColor = _isDark ? Color.FromArgb(68, 48, 18) : Color.FromArgb(254, 243, 199);
-                    _lblStatusBadge.ForeColor = _isDark ? Color.FromArgb(251, 191, 36) : Color.FromArgb(180, 83, 9);
+                    ApplyBadgeStyle(_lblProgDriverBadge, "버전 불일치",
+                        _isDark ? Color.FromArgb(68, 48, 18) : Color.FromArgb(254, 243, 199),
+                        _isDark ? Color.FromArgb(251, 191, 36) : Color.FromArgb(180, 83, 9));
                     break;
                 case ChromeDriverManager.DriverGuideMatchState.DriverMissing:
-                    _lblStatusBadge.Text = "드라이버 미배치";
-                    _lblStatusBadge.BackColor = _isDark ? Color.FromArgb(72, 26, 36) : Color.FromArgb(254, 226, 226);
-                    _lblStatusBadge.ForeColor = _isDark ? Color.FromArgb(251, 113, 133) : Color.FromArgb(185, 28, 28);
+                    ApplyBadgeStyle(_lblProgDriverBadge, "드라이버 미배치",
+                        _isDark ? Color.FromArgb(72, 26, 36) : Color.FromArgb(254, 226, 226),
+                        _isDark ? Color.FromArgb(251, 113, 133) : Color.FromArgb(185, 28, 28));
                     break;
                 default:
-                    _lblStatusBadge.Text = "수동 확인";
-                    _lblStatusBadge.BackColor = _isDark ? Color.FromArgb(44, 52, 66) : Color.FromArgb(226, 232, 240);
-                    _lblStatusBadge.ForeColor = _isDark ? Color.FromArgb(165, 180, 200) : Color.FromArgb(71, 85, 105);
+                    ApplyBadgeStyle(_lblProgDriverBadge, "수동 확인",
+                        _isDark ? Color.FromArgb(44, 52, 66) : Color.FromArgb(226, 232, 240),
+                        _isDark ? Color.FromArgb(165, 180, 200) : Color.FromArgb(71, 85, 105));
                     break;
             }
+
+            UpdateProgressSummaryUi();
         }
 
         private void OpenDriverFolder()

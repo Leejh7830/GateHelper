@@ -52,7 +52,7 @@ namespace GateHelper
             }
         }
 
-        private void CreateConfigFiles()
+        private void CreateConfigFiles(bool showPopup = true)
         {
             try
             {
@@ -105,8 +105,11 @@ namespace GateHelper
                         xmlDoc.Save(writer);
                     }
 
-                    MessageBox.Show($"Configuration file created. Please enter the information and restart the program.\nFile path: {_configFilePath}",
-                        "Configuration file creation", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    if (showPopup)
+                    {
+                        MessageBox.Show($"Configuration file created. Please enter the information and restart the program.\nFile path: {_configFilePath}",
+                            "Configuration file creation", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
 
                     LogManager.LogMessage($"Configuration file created successfully: {_configFilePath}", Level.Info);
                     LoadedConfig = null;
@@ -115,13 +118,15 @@ namespace GateHelper
             catch (XmlException ex)
             {
                 LogManager.LogException(ex, Level.Error, "Invalid XML format in default app settings.");
-                MessageBox.Show($"Invalid XML format in default app settings.\n{ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                if (showPopup)
+                    MessageBox.Show($"Invalid XML format in default app settings.\n{ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 LoadedConfig = null;
             }
             catch (Exception ex)
             {
                 LogManager.LogException(ex, Level.Error, $"Failed to create or load configuration files: {_configFilePath}");
-                MessageBox.Show($"Failed to create or load configuration files.\n{ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                if (showPopup)
+                    MessageBox.Show($"Failed to create or load configuration files.\n{ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 LoadedConfig = null;
             }
         }
@@ -342,7 +347,7 @@ namespace GateHelper
                 if (!File.Exists(_configFilePath))
                 {
                     LogManager.LogMessage("Configuration file not found. Attempting to create...", Level.Info);
-                    CreateConfigFiles();
+                    CreateConfigFiles(showPopup: false);
                 }
 
                 if (!File.Exists(_configFilePath))
