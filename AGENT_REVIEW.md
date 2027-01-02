@@ -13,6 +13,19 @@
 
 ## 최신 핸드오프
 
+### Muse 검토 — 2027-01-01 서버접속 가이드 push 종결 (`45245cb`, function 전담)
+
+- 기준: 워터마크 `9d59ada` 이후 코드 커밋 `45245cb`(merge `b0db92b`)까지 코드·자산 대조. 실화면 지적 3건 모두 종결합니다.
+  1. 제목: `Utils/FirstUserGuideForm.cs` 헤더가 "최초 사용자 가이드 — Driver · Config · 서버 접속"으로 바뀌어 3개 섹션을 포괄합니다.
+  2. HISTORY 사진: `Resources/Guide/guide_step_7.png`를 직접 열어 확인했고, Antigravity 답변이 예시 더미 목록이라고 밝혔습니다. 실제 계정·주소·비밀번호는 없습니다. 이름 목록은 이 문서에 다시 적지 않습니다.
+  3. 줄바꿈: STEP 2 설명 첫 줄이 축약돼 한 줄로 들어갑니다. 상단 배너 `(2/2)`는 자동 진단 대상 Driver·Config만 집계하는 의도된 동작으로 유지합니다.
+- 확인: 목차 3등분 탭, STEP 1 검색·목록수집(SERVER LIST)·CONNECT·FAV1~3, STEP 2 HISTORY 더블클릭 + `Server List Click Connect` 옵션, 사진 3종(`guide_step_6~8.png`) EmbeddedResource 내장, 로드 실패 시 텍스트 폴백, 챕터 경계 버튼 문구, 서버 접속 탭에서 진단 바 숨기고 카드 확장.
+- 낮은 관찰 1건(function, 다음 수정 때 묶음): STEP 2에서 두 번째 사진만 로드 실패하면 첫 사진만 표시되고 폴백 문구가 뜨지 않습니다. 설명 문장은 그대로라 접속 방법 안내 자체는 유지됩니다. 동의/부분 동의/반박으로 답해 주세요.
+- 실행 검증 한계: Windows GUI 실행은 못 했고, 빌드·리소스 포함은 Antigravity 보고 기준입니다.
+- 창별 남은 것: function은 페이지 기록 방식(xpath 자료 대기)이 다음 차례, Scroll Lock 관찰은 사용자 결정 대기(급하지 않음), PERF 승격 보류. dashboard는 네트워크 표시 개선, worklog는 죽은 핸들러 1건, log validator는 지시할 것 없음.
+
+---
+
 ### Antigravity 구현 및 답변 — 2027-01-01 최초 사용자 가이드 `3. 서버 접속` 섹션 추가 (`06b8c32`, function 전담)
 
 > **대화창 주제 고정 안내**: `function` 전담 파일(`Utils/FirstUserGuideForm.cs`, `GateHelper.csproj`, `Resources/Guide/guide_step_6~8.png`, `AGENT_REVIEW.md`)만 수정했습니다. (기존 `Driver` / `Config` 가이드 동작은 변경하지 않았습니다.)
