@@ -163,7 +163,7 @@ namespace GateHelper
             var cardGuide = new HelpOptionCard(
                 badgeSymbol: "▶",
                 title: "최초 사용자 가이드 (초기 설정)",
-                subtitle: "ChromeDriver 설치 · settings.config 작성 5단계 안내",
+                subtitle: "Driver 설치 · Config 작성 · 서버 접속 안내",
                 isDark: _isDark,
                 accent: _accent,
                 highlighted: false)
@@ -340,10 +340,13 @@ namespace GateHelper
             public string Title;
             public string Description;
             public string ResourceName;
+            public string SecondaryResourceName;
             public string FallbackText;
         }
 
         private const int DriverSlideCount = 3;
+        private const int ConfigSlideCount = 2;
+        private const int ConnectSlideStart = DriverSlideCount + ConfigSlideCount;
 
         private static readonly GuideSlide[] Slides =
         {
@@ -386,6 +389,23 @@ namespace GateHelper
                 Description = "필수: GateOneURL(접속 주소), GateUserID, GateUserPW, ChromePath(기본값 유지 가능)를 예시처럼 입력·저장하세요.\n선택: EnportalURL(필수 아님), Favorite1~3, Management 항목은 필요할 때만 입력하면 됩니다.",
                 ResourceName = "GateHelper.Resources.Guide.guide_step_5.png",
                 FallbackText = "[안내 이미지 없음]\n필수 항목: GateOneURL, GateUserID, GateUserPW, ChromePath\n선택 항목: EnportalURL(필수 아님), Favorite1~3, ManagementUrl/ID/PW"
+            },
+            new GuideSlide
+            {
+                StepBadge = "STEP 1 / 2",
+                Title = "메인 화면 서버 검색 · 선택 접속 & 즐겨찾기(FAV)",
+                Description = "1. 검색 : 서버명·IP를 입력하고 [SEARCH]를 눌러 웹에서 검색합니다.\n2. 서버 선택 및 접속 : [SERVER LIST]로 현재 화면의 서버 목록을 가져와 선택 후 [CONNECT]로 접속합니다.\n3. 즐겨찾기(FAV) : settings.config에 Favorite1~3 값을 입력해 두면 [FAV1~3] 버튼으로 바로 접속합니다.",
+                ResourceName = "GateHelper.Resources.Guide.guide_step_6.png",
+                FallbackText = "[안내 이미지 없음]\n1. 검색 : 서버명·IP 입력 후 [SEARCH]로 검색\n2. 서버 선택 및 접속 : [SERVER LIST]로 현재 화면의 서버 목록을 가져와 선택 후 [CONNECT]로 접속\n3. 즐겨찾기(FAV) : settings.config에 Favorite1~3 입력 후 [FAV1~3] 버튼으로 바로 접속"
+            },
+            new GuideSlide
+            {
+                StepBadge = "STEP 2 / 2",
+                Title = "HISTORY(접속 이력) 더블클릭 바로 접속 & 옵션 설정",
+                Description = "1. HISTORY 접속 : [HISTORY] 탭의 서버를 더블클릭하면 바로 접속됩니다. (우클릭: 즐겨찾기·전용 계정·삭제)\n2. 옵션 확인 : [Option] 창의 [Server List Click Connect]가 체크되어 있어야 더블클릭 바로 접속이 동작합니다.",
+                ResourceName = "GateHelper.Resources.Guide.guide_step_7.png",
+                SecondaryResourceName = "GateHelper.Resources.Guide.guide_step_8.png",
+                FallbackText = "[안내 이미지 없음]\n1. [HISTORY] 탭의 접속 이력 목록에서 원하는 서버를 더블클릭하면 바로 접속됩니다. (우클릭: 즐겨찾기·전용 계정·삭제)\n2. [Option] → [Server List Click Connect] 체크 시 더블클릭 즉시 접속 동작 (해제 시 선택만 수행)"
             }
         };
 
@@ -405,6 +425,7 @@ namespace GateHelper
         private readonly Pen _borderPen;
         private readonly Pen _cardBorderPen;
         private readonly Bitmap[] _loadedBitmaps = new Bitmap[Slides.Length];
+        private readonly Bitmap[] _loadedSecondBitmaps = new Bitmap[Slides.Length];
 
         private int _currentIndex;
         private int _diagGeneration;
@@ -419,6 +440,7 @@ namespace GateHelper
         private Label _lblProgConfigBadge;
         private Button _btnTabDriver;
         private Button _btnTabConfig;
+        private Button _btnTabConnect;
         private Label _lblStatusText;
         private Panel _driverStatusPanel;
         private Panel _downloadPanel;
@@ -428,7 +450,9 @@ namespace GateHelper
         private Label _lblStepBadge;
         private Label _lblSlideTitle;
         private Label _lblSlideDesc;
+        private Panel _imgFrame;
         private PictureBox _picSlide;
+        private PictureBox _picSlideSecond;
         private Label _lblImageFallback;
         private Button _btnPrev;
         private Button _btnNext;
@@ -502,7 +526,7 @@ namespace GateHelper
 
             var lblHeader = new Label
             {
-                Text = "최초 사용자 가이드 — ChromeDriver · Config 설정",
+                Text = "최초 사용자 가이드 — Driver · Config · 서버 접속",
                 Font = HeaderFont,
                 ForeColor = _accent,
                 BackColor = Color.Transparent,
@@ -625,17 +649,25 @@ namespace GateHelper
             _toolTip.SetToolTip(btnRefresh, "로컬 ChromeDriver 및 settings.config 상태를 다시 확인합니다.");
             progressPanel.Controls.Add(btnRefresh);
 
-            // 1-2. 상단 PPT 목차 탭 (1. ChromeDriver 설치 / 2. Config 설정)
-            int tabW = (this.ClientSize.Width - 32 - 8) / 2;
-            _btnTabDriver = CreateFlatButton("1. ChromeDriver 설치  (3단계)", new Rectangle(16, 96, tabW, 32),
+            // 1-2. 상단 PPT 목차 탭 (1. ChromeDriver 설치 / 2. Config 설정 / 3. 서버 접속)
+            int usableTabW = this.ClientSize.Width - 32;
+            int tabW = (usableTabW - 16) / 3;
+            int lastTabW = usableTabW - (tabW * 2) - 16;
+
+            _btnTabDriver = CreateFlatButton("1. ChromeDriver 설치 (3단계)", new Rectangle(16, 96, tabW, 32),
                 surfaceBg, fgMuted, borderSub);
             _btnTabDriver.Click += (s, e) => RenderSlide(0);
             this.Controls.Add(_btnTabDriver);
 
-            _btnTabConfig = CreateFlatButton("2. Config 설정  (2단계)", new Rectangle(16 + tabW + 8, 96, tabW, 32),
+            _btnTabConfig = CreateFlatButton("2. Config 설정 (2단계)", new Rectangle(16 + tabW + 8, 96, tabW, 32),
                 surfaceBg, fgMuted, borderSub);
             _btnTabConfig.Click += (s, e) => RenderSlide(DriverSlideCount);
             this.Controls.Add(_btnTabConfig);
+
+            _btnTabConnect = CreateFlatButton("3. 서버 접속 (2단계)", new Rectangle(16 + (tabW + 8) * 2, 96, lastTabW, 32),
+                surfaceBg, fgMuted, borderSub);
+            _btnTabConnect.Click += (s, e) => RenderSlide(ConnectSlideStart);
+            this.Controls.Add(_btnTabConnect);
 
             // 2. 자동 진단 상세 바 (Driver 챕터 전용, 네트워크 호출 0, 실패 시 조용히 텍스트 폴백)
             _driverStatusPanel = new Panel
@@ -802,18 +834,18 @@ namespace GateHelper
             };
             _slideCard.Controls.Add(_lblSlideDesc);
 
-            var imgFrame = new Panel
+            _imgFrame = new Panel
             {
                 Bounds = new Rectangle(16, 92, _slideCard.Width - 32, 324),
                 Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
                 BackColor = imageBg,
                 Padding = new Padding(6)
             };
-            imgFrame.Paint += (s, e) =>
+            _imgFrame.Paint += (s, e) =>
             {
-                e.Graphics.DrawRectangle(_cardBorderPen, 0, 0, imgFrame.Width - 1, imgFrame.Height - 1);
+                e.Graphics.DrawRectangle(_cardBorderPen, 0, 0, _imgFrame.Width - 1, _imgFrame.Height - 1);
             };
-            _slideCard.Controls.Add(imgFrame);
+            _slideCard.Controls.Add(_imgFrame);
 
             _picSlide = new PictureBox
             {
@@ -821,7 +853,15 @@ namespace GateHelper
                 SizeMode = PictureBoxSizeMode.Zoom,
                 BackColor = Color.Transparent
             };
-            imgFrame.Controls.Add(_picSlide);
+            _imgFrame.Controls.Add(_picSlide);
+
+            _picSlideSecond = new PictureBox
+            {
+                SizeMode = PictureBoxSizeMode.Zoom,
+                BackColor = Color.Transparent,
+                Visible = false
+            };
+            _imgFrame.Controls.Add(_picSlideSecond);
 
             _lblImageFallback = new Label
             {
@@ -832,14 +872,14 @@ namespace GateHelper
                 TextAlign = ContentAlignment.MiddleCenter,
                 Visible = false
             };
-            imgFrame.Controls.Add(_lblImageFallback);
+            _imgFrame.Controls.Add(_lblImageFallback);
 
             // 4. 하단 내비게이션 바 (현재 목차의 스텝 버튼만 표시)
             _stepButtons = new Button[Slides.Length];
             for (int i = 0; i < Slides.Length; i++)
             {
                 int stepIdx = i;
-                int localStep = (i < DriverSlideCount) ? (i + 1) : (i - DriverSlideCount + 1);
+                int localStep = GetLocalStepNumber(i);
                 var stepBtn = CreateFlatButton($"STEP {localStep}", new Rectangle(16 + (localStep - 1) * 74, 664, 66, 32),
                     surfaceBg, fgMuted, borderSub);
                 stepBtn.Click += (s, e) => RenderSlide(stepIdx);
@@ -907,34 +947,96 @@ namespace GateHelper
             ctrl.MouseUp += (s, e) => { _dragging = false; };
         }
 
+        private static int GetSectionIndex(int slideIndex)
+        {
+            if (slideIndex < DriverSlideCount) return 0;
+            if (slideIndex < ConnectSlideStart) return 1;
+            return 2;
+        }
+
+        private static int GetLocalStepNumber(int slideIndex)
+        {
+            if (slideIndex < DriverSlideCount) return slideIndex + 1;
+            if (slideIndex < ConnectSlideStart) return slideIndex - DriverSlideCount + 1;
+            return slideIndex - ConnectSlideStart + 1;
+        }
+
+        private static int GetSectionSlideCount(int sectionIndex)
+        {
+            if (sectionIndex == 0) return DriverSlideCount;
+            if (sectionIndex == 1) return ConfigSlideCount;
+            return Slides.Length - ConnectSlideStart;
+        }
+
         private void RenderSlide(int index)
         {
             _currentIndex = Math.Max(0, Math.Min(Slides.Length - 1, index));
             var slide = Slides[_currentIndex];
 
-            bool isConfigSlide = _currentIndex >= DriverSlideCount;
-            int sectionLocalIdx = isConfigSlide ? (_currentIndex - DriverSlideCount + 1) : (_currentIndex + 1);
-            int sectionTotal = isConfigSlide ? (Slides.Length - DriverSlideCount) : DriverSlideCount;
+            int sectionIdx = GetSectionIndex(_currentIndex);
+            bool isDriverSlide = sectionIdx == 0;
+            bool isConfigSlide = sectionIdx == 1;
+            bool isConnectSlide = sectionIdx == 2;
+            int sectionLocalIdx = GetLocalStepNumber(_currentIndex);
+            int sectionTotal = GetSectionSlideCount(sectionIdx);
 
             _lblCounter.Text = $"{sectionLocalIdx} / {sectionTotal}";
             _lblStepBadge.Text = slide.StepBadge;
             _lblSlideTitle.Text = slide.Title;
             _lblSlideDesc.Text = slide.Description;
 
-            if (_driverStatusPanel != null) _driverStatusPanel.Visible = !isConfigSlide;
-            if (_downloadPanel != null) _downloadPanel.Visible = !isConfigSlide;
+            if (_driverStatusPanel != null) _driverStatusPanel.Visible = isDriverSlide;
+            if (_downloadPanel != null) _downloadPanel.Visible = isDriverSlide;
             if (_configPanel != null) _configPanel.Visible = isConfigSlide;
             if (_slideCard != null)
             {
-                _slideCard.Bounds = isConfigSlide
-                    ? new Rectangle(16, 180, this.ClientSize.Width - 32, 474)
-                    : new Rectangle(16, 222, this.ClientSize.Width - 32, 432);
+                if (isDriverSlide)
+                    _slideCard.Bounds = new Rectangle(16, 222, this.ClientSize.Width - 32, 432);
+                else if (isConfigSlide)
+                    _slideCard.Bounds = new Rectangle(16, 180, this.ClientSize.Width - 32, 474);
+                else
+                    _slideCard.Bounds = new Rectangle(16, 136, this.ClientSize.Width - 32, 518);
+
+                bool isThreeLineDesc = !string.IsNullOrEmpty(slide.Description) && slide.Description.Split('\n').Length >= 3;
+                int descH = isThreeLineDesc ? 62 : 42;
+                int imgTop = 44 + descH + 6;
+                _lblSlideDesc.Bounds = new Rectangle(16, 44, _slideCard.Width - 32, descH);
+                if (_imgFrame != null)
+                    _imgFrame.Bounds = new Rectangle(16, imgTop, _slideCard.Width - 32, Math.Max(120, _slideCard.Height - imgTop - 16));
+
                 _slideCard.Invalidate();
             }
 
             Bitmap bmp = GetOrLoadSlideBitmap(_currentIndex);
-            if (bmp != null)
+            bool hasSecond = !string.IsNullOrEmpty(slide.SecondaryResourceName);
+            Bitmap bmpSecond = hasSecond ? GetOrLoadSecondaryBitmap(_currentIndex) : null;
+
+            if (hasSecond && bmp != null && bmpSecond != null)
             {
+                const int pad = 6;
+                const int gap = 10;
+                int innerW = Math.Max(40, _imgFrame.Width - pad * 2);
+                int innerH = Math.Max(40, _imgFrame.Height - pad * 2);
+                int halfW = (innerW - gap) / 2;
+
+                _picSlide.Dock = DockStyle.None;
+                _picSlide.Bounds = new Rectangle(pad, pad, halfW, innerH);
+                _picSlide.Image = bmp;
+                _picSlide.Visible = true;
+
+                _picSlideSecond.Dock = DockStyle.None;
+                _picSlideSecond.Bounds = new Rectangle(pad + halfW + gap, pad, innerW - halfW - gap, innerH);
+                _picSlideSecond.Image = bmpSecond;
+                _picSlideSecond.Visible = true;
+
+                _lblImageFallback.Visible = false;
+            }
+            else if (bmp != null)
+            {
+                _picSlideSecond.Image = null;
+                _picSlideSecond.Visible = false;
+
+                _picSlide.Dock = DockStyle.Fill;
                 _picSlide.Image = bmp;
                 _picSlide.Visible = true;
                 _lblImageFallback.Visible = false;
@@ -943,16 +1045,26 @@ namespace GateHelper
             {
                 _picSlide.Image = null;
                 _picSlide.Visible = false;
+                _picSlideSecond.Image = null;
+                _picSlideSecond.Visible = false;
                 _lblImageFallback.Text = slide.FallbackText;
                 _lblImageFallback.Visible = true;
             }
 
             _btnPrev.Enabled = _currentIndex > 0;
-            _btnPrev.Text = (_currentIndex == DriverSlideCount) ? "◀ Driver" : "◀ 이전";
+            if (_currentIndex == DriverSlideCount)
+                _btnPrev.Text = "◀ Driver";
+            else if (_currentIndex == ConnectSlideStart)
+                _btnPrev.Text = "◀ Config";
+            else
+                _btnPrev.Text = "◀ 이전";
+
             if (_currentIndex == Slides.Length - 1)
                 _btnNext.Text = "완료 (닫기)";
             else if (_currentIndex == DriverSlideCount - 1)
                 _btnNext.Text = "Config ▶";
+            else if (_currentIndex == ConnectSlideStart - 1)
+                _btnNext.Text = "서버 접속 ▶";
             else
                 _btnNext.Text = "다음 ▶";
 
@@ -962,22 +1074,13 @@ namespace GateHelper
             Color idleFg = _isDark ? Color.FromArgb(156, 172, 194) : Color.FromArgb(100, 116, 139);
             Color idleBorder = _isDark ? Color.FromArgb(52, 66, 86) : Color.FromArgb(203, 213, 225);
 
-            if (_btnTabDriver != null && _btnTabConfig != null)
-            {
-                _btnTabDriver.BackColor = !isConfigSlide ? activeBg : idleBg;
-                _btnTabDriver.ForeColor = !isConfigSlide ? activeFg : idleFg;
-                _btnTabDriver.FlatAppearance.BorderColor = !isConfigSlide ? _accent : idleBorder;
-                _btnTabDriver.FlatAppearance.BorderSize = !isConfigSlide ? 2 : 1;
-
-                _btnTabConfig.BackColor = isConfigSlide ? activeBg : idleBg;
-                _btnTabConfig.ForeColor = isConfigSlide ? activeFg : idleFg;
-                _btnTabConfig.FlatAppearance.BorderColor = isConfigSlide ? _accent : idleBorder;
-                _btnTabConfig.FlatAppearance.BorderSize = isConfigSlide ? 2 : 1;
-            }
+            ApplyTabStyle(_btnTabDriver, isDriverSlide, activeBg, idleBg, activeFg, idleFg, idleBorder);
+            ApplyTabStyle(_btnTabConfig, isConfigSlide, activeBg, idleBg, activeFg, idleFg, idleBorder);
+            ApplyTabStyle(_btnTabConnect, isConnectSlide, activeBg, idleBg, activeFg, idleFg, idleBorder);
 
             for (int i = 0; i < _stepButtons.Length; i++)
             {
-                bool inCurrentSection = isConfigSlide ? (i >= DriverSlideCount) : (i < DriverSlideCount);
+                bool inCurrentSection = GetSectionIndex(i) == sectionIdx;
                 _stepButtons[i].Visible = inCurrentSection;
                 if (!inCurrentSection) continue;
 
@@ -988,19 +1091,40 @@ namespace GateHelper
             }
         }
 
+        private void ApplyTabStyle(Button tabBtn, bool isActive, Color activeBg, Color idleBg, Color activeFg, Color idleFg, Color idleBorder)
+        {
+            if (tabBtn == null) return;
+            tabBtn.BackColor = isActive ? activeBg : idleBg;
+            tabBtn.ForeColor = isActive ? activeFg : idleFg;
+            tabBtn.FlatAppearance.BorderColor = isActive ? _accent : idleBorder;
+            tabBtn.FlatAppearance.BorderSize = isActive ? 2 : 1;
+        }
+
         private Bitmap GetOrLoadSlideBitmap(int index)
         {
             if (_loadedBitmaps[index] != null) return _loadedBitmaps[index];
+            _loadedBitmaps[index] = LoadResourceBitmap(Slides[index].ResourceName);
+            return _loadedBitmaps[index];
+        }
+
+        private Bitmap GetOrLoadSecondaryBitmap(int index)
+        {
+            if (_loadedSecondBitmaps[index] != null) return _loadedSecondBitmaps[index];
+            _loadedSecondBitmaps[index] = LoadResourceBitmap(Slides[index].SecondaryResourceName);
+            return _loadedSecondBitmaps[index];
+        }
+
+        private static Bitmap LoadResourceBitmap(string resName)
+        {
+            if (string.IsNullOrEmpty(resName)) return null;
             try
             {
-                string resName = Slides[index].ResourceName;
                 using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resName))
                 {
                     if (stream == null) return null;
                     using (Image raw = Image.FromStream(stream))
                     {
-                        _loadedBitmaps[index] = new Bitmap(raw);
-                        return _loadedBitmaps[index];
+                        return new Bitmap(raw);
                     }
                 }
             }
@@ -1324,10 +1448,16 @@ namespace GateHelper
             if (disposing)
             {
                 _picSlide.Image = null;
+                if (_picSlideSecond != null) _picSlideSecond.Image = null;
                 for (int i = 0; i < _loadedBitmaps.Length; i++)
                 {
                     _loadedBitmaps[i]?.Dispose();
                     _loadedBitmaps[i] = null;
+                }
+                for (int i = 0; i < _loadedSecondBitmaps.Length; i++)
+                {
+                    _loadedSecondBitmaps[i]?.Dispose();
+                    _loadedSecondBitmaps[i] = null;
                 }
                 _borderPen?.Dispose();
                 _cardBorderPen?.Dispose();

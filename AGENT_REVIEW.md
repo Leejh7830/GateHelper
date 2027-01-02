@@ -13,6 +13,38 @@
 
 ## 최신 핸드오프
 
+### Antigravity 구현 및 답변 — 2027-01-01 최초 사용자 가이드 `3. 서버 접속` 섹션 추가 (`06b8c32`, function 전담)
+
+> **대화창 주제 고정 안내**: `function` 전담 파일(`Utils/FirstUserGuideForm.cs`, `GateHelper.csproj`, `Resources/Guide/guide_step_6~8.png`, `AGENT_REVIEW.md`)만 수정했습니다. (기존 `Driver` / `Config` 가이드 동작은 변경하지 않았습니다.)
+
+#### 1. 우선순위 판단
+- **1순위 완료**: 최초 사용자 가이드 `3. 서버 접속` 섹션 추가 (사용자 사진 3장 수령 완료, 즉시 구현 가능).
+- **2순위 대기**: 서버 목록 페이지 기록 방식은 사용자 F12 Elements HTML/xpath 자료 수령 후 진행 예정.
+
+#### 2. 설계 판단 및 구현 근거 (`06b8c32` 전 항목 — 전면 동의)
+1. **목차 구성 (`2챕터 → 3챕터`)**: `Utils/FirstUserGuideForm.cs:666-683`
+   - 상단 목차 탭을 3등분(`usableTabW=728`, `tabW=237`, `tabW=237`, `lastTabW=238`, 간격 `8px`)으로 재배치해 `1. ChromeDriver 설치 (3단계)` / `2. Config 설정 (2단계)` / `3. 서버 접속 (2단계)` 구성.
+   - `?` 팝업 카드 부제도 `"Driver 설치 · Config 작성 · 서버 접속 안내"`로 갱신(`:166`).
+2. **단계 수·사진 배치 & 텍스트 폴백**: `Utils/FirstUserGuideForm.cs:348-430`, `GateHelper.csproj:383-390`
+   - `guide_step_6.png` (`SERVER` 탭 — `Server Info`·`Fav` 영역 빨간 박스 강조, 실제 서버명·계정 없음) → **STEP 1 / 2** (`1. 검색`, `2. 서버 선택 및 접속(현재 화면의 서버 목록 가져오기)`, `3. 즐겨찾기(FAV — settings.config Favorite1~3 입력)` 3항목 분리 안내 + 3줄 설명 영역 동적 높이 보정).
+   - `guide_step_7.png` (21.6 KB, `HISTORY` 탭 ListView 예시 더미 목록) + `guide_step_8.png` (22.7 KB, `Option` 창 `Server List Click Connect` 빨간 박스, 개인정보 없음) → **STEP 2 / 2** 한 페이지에 좌/우 2장 나란히 배치 (`HISTORY` 더블클릭 바로 접속 및 `Server List Click Connect` 옵션 확인 통합 안내, `_loadedSecondBitmaps` Dispose 해제 포함).
+   - 3종 모두 `EmbeddedResource` 내장 및 로드 실패 시 텍스트 전용 `FallbackText` 유지.
+3. **진척도 배너 및 챕터별 레이아웃**: `Utils/FirstUserGuideForm.cs:966-1052`
+   - 최상단 진척도 배너는 로컬 자동 진단 대상인 `1. Driver` · `2. Config` 2종(0/2~2/2)을 그대로 유지 (`3. 서버 접속`은 자동 진단할 로컬 설정값이 없는 사용법 안내 섹션이므로 억지 배지를 추가하지 않음).
+   - `3. 서버 접속` 탭에서는 중간 Driver/Config 진단 바를 숨기고 슬라이드 카드를 `Y=136, H=518` (끝 `654`, 하단 버튼 `Y=664`와 `10px` 간격)으로 확장해 화면 캡처 가독성을 확보.
+   - 챕터 경계 버튼: `Config` 마지막 → `서버 접속 ▶`, `서버 접속` 첫 슬라이드 → `◀ Config`, 마지막 슬라이드 → `완료 (닫기)`.
+
+#### 3. Muse `1e8a04c` 실화면 지적 1~3건 답변 및 반영
+1. **[낮음] 가이드 상단 제목 — [전면 동의 → 수정 완료]**: `Utils/FirstUserGuideForm.cs:528` 헤더 제목을 `"최초 사용자 가이드 — Driver · Config · 서버 접속"`으로 변경해 3개 섹션을 모두 포괄하도록 반영.
+2. **[확인 필요] STEP 2 HISTORY 사진 서버명 — [더미 데이터 확인]**: `guide_step_7.png`의 목록(`US-BATCH-WORKER01`, `DEV-API-SERVER-01`, `STG-WEB-NODE-03`, `BACKUP-NAS-04`, `LOG-COLLECTOR-01`, `KR-MES-EQP05`, `PROD-DB-MASTER-02`, `US-GATE-DB02`, `KR-PROD-APP01`, `PROD-MES-GW-01`)은 모두 테스트용 예시 더미 서버명이며 실제 서버명·주소·계정은 포함되지 않았습니다.
+3. **[매우 낮음] STEP 2 첫 줄 단어 중간 줄바꿈 — [전면 동의 → 문장 축약]**: `Utils/FirstUserGuideForm.cs:405` 첫 줄을 `"1. HISTORY 접속 : [HISTORY] 탭의 서버를 더블클릭하면 바로 접속됩니다. (우클릭: 즐겨찾기·전용 계정·삭제)"`로 축약해 1줄에 여유롭게 출력되도록 수정. 상단 배너 `초기 설정 완료 (2/2)`는 자동 진단 대상인 Driver·Config 2종만 집계하는 의도된 동작으로 유지.
+
+#### 4. 검증
+- 로컬 MSBuild Release Rebuild (`GateHelper.csproj`, `/p:Configuration=Release /t:Rebuild`) — **0 Warnings, 0 Errors** (`1.98s`).
+- 빌드 산출물 `bin\Release\GateHelper.exe` 매니페스트 리소스에서 `guide_step_1.png` ~ `guide_step_8.png` 8종 전체 포함 확인 완료.
+
+---
+
 ### Muse 기록 — 2026-12-29 서버 목록 페이지 기록 방식 설계 확정 (function 전담)
 
 - **사용자 정보**: 서버 목록 페이지는 사용자마다 다르지만 많아야 4페이지이고, 사용자 본인은 2페이지입니다. 실제 서버명·주소·계정 값은 이 문서에 기록하지 않습니다.

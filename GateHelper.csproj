@@ -385,6 +385,9 @@
     <EmbeddedResource Include="Resources\Guide\guide_step_3.png" />
     <EmbeddedResource Include="Resources\Guide\guide_step_4.png" />
     <EmbeddedResource Include="Resources\Guide\guide_step_5.png" />
+    <EmbeddedResource Include="Resources\Guide\guide_step_6.png" />
+    <EmbeddedResource Include="Resources\Guide\guide_step_7.png" />
+    <EmbeddedResource Include="Resources\Guide\guide_step_8.png" />
     <EmbeddedResource Include="LogValidator\Forms\LogScenarioForm.resx">
       <DependentUpon>LogScenarioForm.cs</DependentUpon>
     </EmbeddedResource>
